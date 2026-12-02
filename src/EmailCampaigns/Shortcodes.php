@@ -54,7 +54,65 @@ class Shortcodes
 
     public function parse($content)
     {
-        return do_shortcode($content);
+        if ( ! is_array($this->posts)) {
+            return do_shortcode($content);
+        }
+
+        /**
+         * Why this exists (posts digest / "code your own" templates):
+         *
+         * Before running any shortcode callback, do_shortcode() first calls do_shortcodes_in_html_tags(), which
+         * expands every *registered* shortcode found inside an HTML attribute (eg href="[post-url]") across the
+         * WHOLE content - including the part sitting between [posts-loop] and [/posts-loop].
+         *
+         * Post shortcodes ([post-url], [post-id], [post-meta] etc.) are registered globally via add_shortcode() and
+         * bound to whichever Shortcodes instance last called define_post_shortcodes(). When the digest is rendered
+         * more than once in a request (eg WPML rendering per language, or preview followed by send), those
+         * shortcodes are still registered from the previous render and point at its last looped post. So every
+         * href="[post-url]" in the loop got replaced with that one URL before the loop even ran. Shortcodes in
+         * plain text (eg <h2>[post-title]</h2>) were unaffected because they are only expanded inside the loop,
+         * after define_post_shortcodes() has re-bound them to the current post.
+         *
+         * The fix: run each [posts-loop] block ourselves BEFORE do_shortcode() sees the template.
+         *
+         * 1. Find every [posts-loop]...[/posts-loop] block with WordPress' own shortcode regex.
+         * 2. Render the block immediately via posts_loop_tag() using its raw, untouched inner content. Inside the
+         *    loop each post calls from()/define_post_shortcodes() and then do_shortcode(), so attribute shortcodes
+         *    are expanded per post and get the correct post's values.
+         * 3. Swap the block for a unique HTML comment placeholder and stash the rendered output.
+         * 4. Run do_shortcode() on the rest of the template ([unsubscribe], [webversion], [company-name] etc.).
+         *    The placeholder contains no shortcodes, so the already rendered loop output can't be altered.
+         * 5. Put the rendered loop output back in place of each placeholder.
+         */
+        $placeholders = [];
+
+        // get_shortcode_regex() match groups: 1 = extra "[" (escape), 3 = attributes, 5 = inner content,
+        // 6 = extra "]" (escape).
+        $content = preg_replace_callback(
+            '/' . get_shortcode_regex(['posts-loop']) . '/',
+            function ($m) use (&$placeholders) {
+                // escaped shortcode eg [[posts-loop]] - leave it for do_shortcode() to un-escape as usual.
+                if ($m[1] == '[' && $m[6] == ']') return $m[0];
+
+                // Unique per block (index + random string) so multiple loops in one template don't clash and
+                // the placeholder can't accidentally match anything in the template. Being an HTML comment, it is
+                // also harmless if it ever leaked into the output.
+                $key = sprintf('<!--mo-posts-loop-%d-%s-->', count($placeholders), wp_generate_password(8, false));
+
+                // Render the loop now, on its raw content. $m[1] and $m[6] are empty for non-escaped shortcodes
+                // and are kept only to mirror do_shortcode_tag() behaviour.
+                $placeholders[$key] = $m[1] . $this->posts_loop_tag(shortcode_parse_atts($m[3]), $m[5]) . $m[6];
+
+                return $key;
+            },
+            $content
+        );
+
+        // Parse everything outside the loop(s). Loop blocks are now just placeholders.
+        $content = do_shortcode($content);
+
+        // Restore the rendered loop output.
+        return ! empty($placeholders) ? strtr($content, $placeholders) : $content;
     }
 
     public function define_general_shortcodes()
