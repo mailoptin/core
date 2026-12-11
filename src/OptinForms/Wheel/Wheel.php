@@ -663,7 +663,7 @@ class Wheel
         $defaults = $class::wheel_defaults();
 
         foreach (self::setting_args() as $key => $sanitize) {
-            $wp_customize->add_setting($option_prefix . '[' . $key . ']', [
+            \MailOptin\Core\Admin\Customizer\CampaignCustomizeSetting::add($wp_customize, $option_prefix . '[' . $key . ']', [
                 'default'           => $defaults[$key] ?? '',
                 'type'              => 'option',
                 'transport'         => 'refresh',

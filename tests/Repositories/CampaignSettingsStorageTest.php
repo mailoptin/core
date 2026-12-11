@@ -419,6 +419,41 @@ class CampaignSettingsStorageTest extends WP_UnitTestCase
         $this->assertNotInstanceOf(CampaignCustomizeSetting::class, $manager->get_setting('blogname'));
     }
 
+    /**
+     * The countdown, wheel, message and related-posts settings register in the table too: as options,
+     * the first one read every campaign's settings through the old row (a doing_it_wrong notice in the
+     * Customizer of every campaign with one of them).
+     */
+    public function test_feature_settings_register_in_the_table_without_reading_the_option_row()
+    {
+        $features = [
+            [\MailOptin\Core\OptinForms\Countdown\Countdown::class, 'BareMetal', 'lightbox', 'countdown_enabled'],
+            [\MailOptin\Core\OptinForms\Wheel\Wheel::class, 'WheelSplit', 'lightbox', null],
+            [\MailOptin\Core\OptinForms\Messages::class, 'AnnouncementPopup', 'lightbox', null],
+            [\MailOptin\Core\OptinForms\RelatedPosts::class, 'ReadNext', 'slidein', null],
+        ];
+
+        foreach ($features as list($feature, $class, $type, $key)) {
+            $id = OptinCampaignsRepository::add_optin_campaign('C' . wp_generate_password(9, false), $class . ' ' . wp_generate_password(6, false), $class, $type);
+
+            $manager = $this->customizer();
+            $prefix  = 'mo_optin_campaign[' . $id . ']';
+            $feature::get_instance()->settings($manager, $prefix, (object)['optin_campaign_id' => $id]);
+
+            $mine = array_filter($manager->settings(), function ($setting) use ($prefix) { return 0 === strpos($setting->id, $prefix . '['); });
+
+            $this->assertNotEmpty($mine, "$feature registers settings for a $class campaign");
+            foreach ($mine as $setting) {
+                $this->assertInstanceOf(CampaignCustomizeSetting::class, $setting, $setting->id);
+                $this->assertSame('refresh', $setting->transport, $setting->id);
+            }
+
+            if ($key) $this->assertArrayHasKey($prefix . '[' . $key . ']', $mine);
+
+            OptinCampaignsRepository::delete_optin_campaign($id);
+        }
+    }
+
     public function test_not_swapped_before_the_move()
     {
         $this->legacy_site([], []);

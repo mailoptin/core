@@ -339,7 +339,7 @@ HTML;
         if ( ! self::customizer_campaign($customizer)) return;
 
         foreach (self::setting_args() as $key => $args) {
-            $wp_customize->add_setting($option_prefix . '[' . $key . ']', $args + ['type' => 'option', 'transport' => 'refresh']);
+            \MailOptin\Core\Admin\Customizer\CampaignCustomizeSetting::add($wp_customize, $option_prefix . '[' . $key . ']', $args + ['type' => 'option', 'transport' => 'refresh']);
         }
     }
 
