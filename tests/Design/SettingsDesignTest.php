@@ -58,4 +58,30 @@ class SettingsDesignTest extends \WP_UnitTestCase
         }
         $this->assertNotEmpty($panels[1]);
     }
+
+    /**
+     * With no country saved the Country select starts blank: without a blank first choice the browser
+     * picked the first country, so saving any Settings tab stored Afghanistan in the postal address.
+     */
+    public function test_postal_address_country_starts_blank()
+    {
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+        set_current_screen('dashboard');
+        $saved = get_option(MAILOPTIN_SETTINGS_DB_OPTION_NAME, []);
+        update_option(MAILOPTIN_SETTINGS_DB_OPTION_NAME, array_diff_key((array)$saved, ['company_country' => '']));
+
+        $settings = Settings::get_instance();
+        do_action('mailoptin_admin_settings_page_pre', 'general');
+
+        ob_start();
+        $settings->settings_admin_page_callback();
+        $html = ob_get_clean();
+
+        $this->assertMatchesRegularExpression('#<select id="company_country"[^>]*>\s*<option value=""[^>]*>#', $html);
+        preg_match('#<select id="company_country".*?</select>#s', $html, $select);
+        // Only the blank choice is selected.
+        preg_match_all('#<option value="([^"]*)"[^>]*selected#', $select[0], $chosen);
+        $this->assertSame([''], $chosen[1]);
+        $this->assertStringContainsString('<option value="US"', $select[0]);
+    }
 }

@@ -258,7 +258,9 @@ class Settings extends AbstractSettingsPage
                     'company_country'   => [
                         'type'    => 'select',
                         'label'   => __('Country', 'mailoptin'),
-                        'options' => \MailOptin\Core\countries_array()
+                        // A blank first choice: without it the browser picks the first country, and saving
+                        // any Settings tab stored Afghanistan as the postal address country.
+                        'options' => ['' => __('Choose…', 'mailoptin')] + \MailOptin\Core\countries_array()
                     ]
                 ]
             )
