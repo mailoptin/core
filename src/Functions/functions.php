@@ -545,11 +545,32 @@ function is_boolean($maybe_bool)
     return false;
 }
 
+/**
+ * The per-request bucket behind cache_transform(), shared by reference so it can be emptied.
+ *
+ * @return array
+ */
+function &cache_transform_bucket()
+{
+    static $mo_cache_transform_bucket = [];
+
+    return $mo_cache_transform_bucket;
+}
+
+/**
+ * Empty cache_transform()'s per-request cache.
+ */
+function cache_transform_flush()
+{
+    $mo_cache_transform_bucket = &cache_transform_bucket();
+    $mo_cache_transform_bucket = [];
+}
+
 function cache_transform($cache_key, $callback)
 {
     if (is_customize_preview()) return $callback();
 
-    static $mo_cache_transform_bucket = [];
+    $mo_cache_transform_bucket = &cache_transform_bucket();
 
     $result = moVar($mo_cache_transform_bucket, $cache_key);
 

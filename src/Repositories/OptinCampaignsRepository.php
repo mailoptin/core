@@ -575,6 +575,8 @@ class OptinCampaignsRepository extends AbstractRepository
     public static function flush_saved_customizer_data_cache()
     {
         CampaignSettingsRepository::flush_cache();
+        // Campaign classes and uuid lookups are cached by id too.
+        \MailOptin\Core\cache_transform_flush();
     }
 
     /**
