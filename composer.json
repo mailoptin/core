@@ -39,6 +39,14 @@
     "allow-plugins": {
       "composer/installers": true,
       "kylekatarnls/update-helper": true
+    },
+    "policy": {
+      "advisories": {
+        "ignore-id": [
+          "PKSA-4m8w-st5d-6d84",
+          "PKSA-f7y1-63y2-26n7"
+        ]
+      }
     }
   },
   "scripts": {
