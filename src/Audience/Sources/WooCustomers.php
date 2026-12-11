@@ -39,6 +39,13 @@ class WooCustomers extends AbstractSource
      */
     public static function analytics_enabled()
     {
+        // WooCommerce 11.1 deprecated Features::is_enabled('analytics') and logs a notice on every
+        // call; FeaturesUtil is the supported check and exists on every WooCommerce that has Analytics
+        // as a feature. The older call stays for WooCommerce versions without it.
+        if (class_exists('\\Automattic\\WooCommerce\\Utilities\\FeaturesUtil') && method_exists('\\Automattic\\WooCommerce\\Utilities\\FeaturesUtil', 'feature_is_enabled')) {
+            return \Automattic\WooCommerce\Utilities\FeaturesUtil::feature_is_enabled('analytics');
+        }
+
         if (class_exists('\\Automattic\\WooCommerce\\Admin\\Features\\Features')) {
             return \Automattic\WooCommerce\Admin\Features\Features::is_enabled('analytics');
         }
