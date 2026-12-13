@@ -109,7 +109,7 @@ class AudienceSourcesSettings
                     <input type="radio" name="<?php echo esc_attr($name); ?>[mode]" value="<?php echo esc_attr(AbstractSource::MODE_AGREED); ?>" <?php checked($agreed); ?>>
                     <span><b><?php esc_html_e('Only people who agreed', 'mailoptin'); ?></b><br>
                         <span class="mo-muted"><?php echo '' !== $place
-                                ? esc_html(sprintf(__('They ticked the box %s, or were already your subscribers.', 'mailoptin'), $place))
+                                ? esc_html(sprintf(__('They checked the box %s, or were already your subscribers.', 'mailoptin'), $place))
                                 : esc_html__('They are already your subscribers. This plugin has no box of its own here.', 'mailoptin'); ?></span></span>
                 </label>
                 <label class="mo-choice">
@@ -122,7 +122,7 @@ class AudienceSourcesSettings
                 <p>
                     <label for="mo-cb-<?php echo esc_attr($id); ?>"><b><?php echo esc_html(sprintf(__('Checkbox text %s', 'mailoptin'), $place)); ?></b></label><br>
                     <input type="text" class="large-text" id="mo-cb-<?php echo esc_attr($id); ?>" name="<?php echo esc_attr($name); ?>[checkbox_text]" value="<?php echo esc_attr($settings['checkbox_text']); ?>" maxlength="500">
-                    <span class="description"><?php esc_html_e('Shown unticked, and only while "Only people who agreed" is chosen. What they ticked and when is kept as their consent.', 'mailoptin'); ?></span>
+                    <span class="description"><?php esc_html_e('Shown unchecked, and only while "Only people who agreed" is chosen. What they checked and when is kept as their consent.', 'mailoptin'); ?></span>
                 </p>
             <?php endif; ?>
             <?php echo $source->settings_fields_html($settings, $name); ?>

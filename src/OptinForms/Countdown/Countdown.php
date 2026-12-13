@@ -760,16 +760,16 @@ class Countdown
             'section'  => self::SECTION,
             'settings' => [],
             'priority' => $priority += 5,
-            'content'  => '<span class="customize-control-title">' . esc_html__('Colours', 'mailoptin') . '</span>'
-                          . '<span class="description customize-control-description">' . esc_html__('Leave a colour empty to use the campaign\'s own. Empty colours also adjust to stay readable.', 'mailoptin') . '</span>',
+            'content'  => '<span class="customize-control-title">' . esc_html__('Colors', 'mailoptin') . '</span>'
+                          . '<span class="description customize-control-description">' . esc_html__('Leave a color empty to use the campaign\'s own. Empty colors also adjust to stay readable.', 'mailoptin') . '</span>',
         ]));
 
         $not_compact = function () use ($value) { return 'compact' !== $value('countdown_style'); };
         $colors      = [
             'countdown_bg_color'     => [__('Background', 'mailoptin'), __('A panel behind the whole countdown. In the compact style, the pill behind the time.', 'mailoptin'), null],
-            'countdown_box_color'    => [__('Boxes colour', 'mailoptin'), __('Empty: a light tint that suits light and dark campaigns.', 'mailoptin'), $when('countdown_style', 'boxes')],
-            'countdown_number_color' => [__('Numbers colour', 'mailoptin'), '', null],
-            'countdown_label_color'  => [__('Labels colour', 'mailoptin'), __('Days, Hours, Minutes and Seconds.', 'mailoptin'), $not_compact],
+            'countdown_box_color'    => [__('Boxes color', 'mailoptin'), __('Empty: a light tint that suits light and dark campaigns.', 'mailoptin'), $when('countdown_style', 'boxes')],
+            'countdown_number_color' => [__('Numbers color', 'mailoptin'), '', null],
+            'countdown_label_color'  => [__('Labels color', 'mailoptin'), __('Days, Hours, Minutes and Seconds.', 'mailoptin'), $not_compact],
         ];
         foreach ($colors as $key => list($label, $description, $active)) {
             $args = [
@@ -805,7 +805,7 @@ class Countdown
 
         return '<p id="mo-countdown-contrast" role="status" hidden style="margin:0;padding:8px 10px;background:#fcf9e8;border-left:4px solid #dba617;font-size:13px;line-height:1.5"></p>'
                . '<script>(function(){var api=window.wp&&wp.customize;if(!api)return;var k=' . wp_json_encode($keys) . ','
-               . 'text=' . wp_json_encode(__('These colours are hard to read together (%s:1). Try a darker background or darker text, or the other way round.', 'mailoptin')) . ';'
+               . 'text=' . wp_json_encode(__('These colors are hard to read together (%s:1). Try a darker background or darker text, or the other way round.', 'mailoptin')) . ';'
                . 'function rgb(h){h=String(h||"").replace("#","");if(h.length===3)h=h.replace(/./g,"$&$&");if(!/^[0-9a-f]{6}/i.test(h))return null;return[0,2,4].map(function(i){return parseInt(h.substr(i,2),16);});}'
                . 'function lum(c){return c.map(function(v){v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4);}).reduce(function(a,v,i){return a+v*[.2126,.7152,.0722][i];},0);}'
                . 'function ratio(a,b){var x=lum(a),y=lum(b);return(Math.max(x,y)+.05)/(Math.min(x,y)+.05);}'

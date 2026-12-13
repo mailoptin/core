@@ -27,7 +27,7 @@ class AnnouncementPopup extends AbstractMessageTheme
     protected function template_defaults()
     {
         return [
-            'mo_optin_form_headline_default'                   => __('Our spring catalogue is here', 'mailoptin'),
+            'mo_optin_form_headline_default'                   => __('Our spring catalog is here', 'mailoptin'),
             'mo_optin_form_description_default'                => __('40 new varieties, from scented narcissus to dwarf tulips.', 'mailoptin'),
             'mo_optin_form_cta_button_default'                 => __('See what\'s new', 'mailoptin'),
             'mo_optin_form_headline_font_size_desktop_default' => 22,

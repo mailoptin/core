@@ -55,9 +55,9 @@ class Consent
     public static function method_label($method)
     {
         $labels = [
-            self::METHOD_CHECKBOX            => __('Ticked the checkbox', 'mailoptin'),
+            self::METHOD_CHECKBOX            => __('Checked the box', 'mailoptin'),
             // Only possible when the form was submitted without the browser's check, for example by a script.
-            self::METHOD_CHECKBOX_NOT_TICKED => __('Checkbox not ticked', 'mailoptin'),
+            self::METHOD_CHECKBOX_NOT_TICKED => __('Box not checked', 'mailoptin'),
             self::METHOD_NOTE                => __('Shown under the form, no checkbox', 'mailoptin'),
             self::METHOD_NONE                => __('No consent text on the form', 'mailoptin'),
             self::METHOD_ADMIN               => __('Added by an admin', 'mailoptin'),

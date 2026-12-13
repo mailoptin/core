@@ -12,7 +12,7 @@
         shown: 'Shown on the wheel',
         prize: 'Prize',
         chance: 'Chance',
-        colours: 'Colours',
+        colours: 'Colors',
         remove: 'Remove this slice',
         add: '+ Add a slice',
         cameUp: function (n) { return n === 1 ? 'came up once' : 'came up ' + n + ' times'; },
@@ -154,8 +154,8 @@
         }
 
         html += '<div class="mo-wheel-row">' + f(i18n.chance + ' (%)', '<input type="number" min="0" max="100" data-key="chance" value="' + esc(s.chance) + '">')
-            + f(i18n.colours, '<span class="mo-wheel-colours"><input type="color" data-key="color" value="' + esc(s.color) + '" aria-label="Slice colour">'
-                + '<input type="color" data-key="ink" value="' + esc(s.ink) + '" aria-label="Text colour"></span>') + '</div>';
+            + f(i18n.colours, '<span class="mo-wheel-colours"><input type="color" data-key="color" value="' + esc(s.color) + '" aria-label="Slice color">'
+                + '<input type="color" data-key="ink" value="' + esc(s.ink) + '" aria-label="Text color"></span>') + '</div>';
 
         if (this.slices.length > (cfg.min || 2)) html += '<button type="button" class="button-link mo-wheel-remove" data-remove="' + i + '">' + esc(i18n.remove) + '</button>';
 

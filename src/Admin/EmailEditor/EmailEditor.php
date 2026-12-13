@@ -346,13 +346,13 @@ HTML;
         return apply_filters('mailoptin_email_editor_design_fields', [
             'page_background_color'         => $color(__('Page background', 'mailoptin'), 'body'),
             'content_background_color'      => $color(__('Content background', 'mailoptin'), 'body'),
-            'content_text_color'            => $color(__('Text colour', 'mailoptin'), 'body'),
-            'content_headline_color'        => $color(__('Headline colour', 'mailoptin'), 'body'),
+            'content_text_color'            => $color(__('Text color', 'mailoptin'), 'body'),
+            'content_headline_color'        => $color(__('Headline color', 'mailoptin'), 'body'),
             'header_removal'                => ['type' => 'checkbox', 'label' => __('Hide the header', 'mailoptin'), 'section' => 'header'],
             'header_logo'                   => ['type' => 'select_image', 'label' => __('Logo', 'mailoptin'), 'section' => 'header'],
             'header_text'                   => ['type' => 'text', 'label' => __('Header text', 'mailoptin'), 'section' => 'header'],
             'header_background_color'       => $color(__('Header background', 'mailoptin'), 'header'),
-            'header_text_color'             => $color(__('Header text colour', 'mailoptin'), 'header'),
+            'header_text_color'             => $color(__('Header text color', 'mailoptin'), 'header'),
             'header_web_version_link_label' => ['type' => 'text', 'label' => __('"View in browser" link text', 'mailoptin'), 'section' => 'header'],
             'footer_removal'                => ['type' => 'checkbox', 'label' => __('Hide the footer', 'mailoptin'), 'section' => 'footer'],
             'footer_copyright_line'         => ['type' => 'text', 'label' => __('Copyright line', 'mailoptin'), 'section' => 'footer'],
@@ -360,7 +360,7 @@ HTML;
             'footer_unsubscribe_line'       => ['type' => 'text', 'label' => __('Unsubscribe line', 'mailoptin'), 'section' => 'footer'],
             'footer_unsubscribe_link_label' => ['type' => 'text', 'label' => __('Unsubscribe link text', 'mailoptin'), 'section' => 'footer'],
             'footer_background_color'       => $color(__('Footer background', 'mailoptin'), 'footer'),
-            'footer_text_color'             => $color(__('Footer text colour', 'mailoptin'), 'footer'),
+            'footer_text_color'             => $color(__('Footer text color', 'mailoptin'), 'footer'),
             'footer_font_size'              => ['type' => 'range', 'label' => __('Footer text size (px)', 'mailoptin'), 'min' => 8, 'max' => 30, 'step' => 1, 'section' => 'footer'],
         ] + $extra, $email_campaign_id);
     }
@@ -904,7 +904,7 @@ HTML;
     {
         return [
             ''        => '',
-            'colours' => __('Colours', 'mailoptin'),
+            'colours' => __('Colors', 'mailoptin'),
             'text'    => __('Text', 'mailoptin'),
             'shape'   => __('Shape and place', 'mailoptin'),
             'spacing' => __('Spacing', 'mailoptin'),

@@ -1367,7 +1367,7 @@ HTML;
                     $this->option_prefix . '[content_post_meta]',
                     apply_filters('mailoptin_template_customizer_content_post_meta_args', array(
                             'label'       => esc_html__('Post Meta Data', 'mailoptin'),
-                            'description' => esc_html__('Tick what to show with each post and drag to change the order.', 'mailoptin'),
+                            'description' => esc_html__('Check what to show with each post and drag to change the order.', 'mailoptin'),
                             'section'     => $this->customizerClassInstance->campaign_content_section_id,
                             'settings'    => $this->option_prefix . '[content_post_meta]',
                             'post_types'  => array_filter([(string)ER::get_merged_customizer_value($this->customizerClassInstance->email_campaign_id, 'custom_post_type')]),

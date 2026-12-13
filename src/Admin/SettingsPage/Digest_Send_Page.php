@@ -148,13 +148,13 @@ class Digest_Send_Page
                 <div class="mo-ui-card mo-ui-card-pad">
                     <h2><?php esc_html_e('Posts in this digest', 'mailoptin'); ?></h2>
                     <?php if ($latest) : ?>
-                        <p class="mo-muted"><?php esc_html_e('The most recent posts that match the digest\'s settings, whenever they were published. Untick any you want to leave out.', 'mailoptin'); ?>
+                        <p class="mo-muted"><?php esc_html_e('The most recent posts that match the digest\'s settings, whenever they were published. Uncheck any you want to leave out.', 'mailoptin'); ?>
                             <a href="<?php echo esc_url(self::url($email_campaign_id)); ?>"><?php esc_html_e('Only new posts', 'mailoptin'); ?></a></p>
                     <?php else : ?>
                         <p class="mo-muted"><?php echo esc_html(sprintf(
                                 '' !== $sent_ago
-                                    ? __('Published since the last digest (%s). Untick any you want to leave out.', 'mailoptin')
-                                    : __('Published since the digest was created (%s). Untick any you want to leave out.', 'mailoptin'),
+                                    ? __('Published since the last digest (%s). Uncheck any you want to leave out.', 'mailoptin')
+                                    : __('Published since the digest was created (%s). Uncheck any you want to leave out.', 'mailoptin'),
                                 self::when($since)
                             )); ?></p>
                     <?php endif; ?>

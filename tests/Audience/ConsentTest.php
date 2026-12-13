@@ -136,7 +136,7 @@ class ConsentTest extends WP_UnitTestCase
 
         $this->assertStringContainsString('Agreed to', $html);
         $this->assertStringContainsString(self::AGREEMENT, $html);
-        $this->assertStringContainsString('Ticked the checkbox', $html);
+        $this->assertStringContainsString('Checked the box', $html);
         $this->assertStringContainsString('<dd>/?page_id=6</dd>', $html);
         $this->assertStringContainsString('on /?page_id=6', $html, 'The timeline shows the query too.');
     }

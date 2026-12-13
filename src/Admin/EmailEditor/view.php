@@ -107,7 +107,7 @@ $is_code  = EmailEditor::is_code($email_campaign_id);
                             </label>
                         <?php endforeach; ?>
                     </div>
-                    <p class="description"><?php esc_html_e('Your content and colours stay when you switch.', 'mailoptin'); ?></p>
+                    <p class="description"><?php esc_html_e('Your content and colors stay when you switch.', 'mailoptin'); ?></p>
                 </details>
                 <div data-group="design">
                 <?php foreach ($sections as $section => $label) : ?>

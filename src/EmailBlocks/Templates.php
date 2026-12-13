@@ -131,7 +131,7 @@ class Templates
             'Ledger'    => __('Newspaper: serif, rules, text first', 'mailoptin'),
             'Letter'    => __('Reads like a personal note', 'mailoptin'),
             'Spotlight' => __('Magazine: a dark bar, bold type', 'mailoptin'),
-            'Shelf'     => __('Shop: clean and centred', 'mailoptin'),
+            'Shelf'     => __('Shop: clean and centered', 'mailoptin'),
             'Market'    => __('Shop: bold, an offer strip', 'mailoptin'),
         ];
         foreach ($looks as $id => $description) {

@@ -125,7 +125,7 @@ class CampaignAudience
                 '<a target="_blank" href="' . esc_url($segments_url) . '">',
                 '</a>'
             ) : sprintf(
-                esc_html__('Segments and leaving out tags need %sMailOptin Premium%s. Choose "Everyone in the list" and untick the tags below to send this campaign.', 'mailoptin'),
+                esc_html__('Segments and leaving out tags need %sMailOptin Premium%s. Choose "Everyone in the list" and uncheck the tags below to send this campaign.', 'mailoptin'),
                 '<a target="_blank" href="' . esc_url(self::upsell_url('builtin_segments_campaign')) . '">',
                 '</a>'
             ),

@@ -63,7 +63,7 @@ class Columns extends AbstractBlock
                 'default' => 'top',
             ],
             'columns_stack'      => ['type' => 'checkbox', 'label' => __('Stack the columns on phones', 'mailoptin'), 'default' => true],
-            'columns_background' => ['type' => 'color_picker', 'label' => __('Background colour', 'mailoptin'), 'default' => ''],
+            'columns_background' => ['type' => 'color_picker', 'label' => __('Background color', 'mailoptin'), 'default' => ''],
             'block_padding'      => ['type' => 'dimension', 'label' => __('Padding', 'mailoptin'), 'default' => ['top' => '0', 'bottom' => '0', 'right' => '0', 'left' => '0']],
         ];
     }

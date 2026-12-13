@@ -142,7 +142,7 @@ class SendingSettings
                 </div>
 
                 <div class="mo-branding-row">
-                    <label for="mo-brand-accent"><strong><?php esc_html_e('Accent colour', 'mailoptin'); ?></strong></label>
+                    <label for="mo-brand-accent"><strong><?php esc_html_e('Accent color', 'mailoptin'); ?></strong></label>
                     <div>
                         <input type="text" class="mo-brand-color" id="mo-brand-accent" data-default-color="<?php echo EmailBranding::DEFAULT_ACCENT; ?>" name="<?php echo $name; ?>[<?php echo EmailBranding::ACCENT; ?>]" value="<?php echo esc_attr($b['accent']); ?>">
                         <p class="description"><?php esc_html_e('Links and the confirmation button.', 'mailoptin'); ?></p>
@@ -150,7 +150,7 @@ class SendingSettings
                 </div>
 
                 <div class="mo-branding-row">
-                    <label for="mo-brand-background"><strong><?php esc_html_e('Background colour', 'mailoptin'); ?></strong></label>
+                    <label for="mo-brand-background"><strong><?php esc_html_e('Background color', 'mailoptin'); ?></strong></label>
                     <div>
                         <input type="text" class="mo-brand-color" id="mo-brand-background" data-default-color="<?php echo EmailBranding::DEFAULT_BACKGROUND; ?>" name="<?php echo $name; ?>[<?php echo EmailBranding::BACKGROUND; ?>]" value="<?php echo esc_attr($b['background']); ?>">
                         <p class="description"><?php esc_html_e('Around the white message card.', 'mailoptin'); ?></p>
@@ -273,7 +273,7 @@ class SendingSettings
                 ],
                 \MailOptin\Core\Audience\PreferenceCentre::LINK_SETTING => [
                     'type'        => 'select',
-                    'label'       => __('Preference centre link', 'mailoptin'),
+                    'label'       => __('Preference center link', 'mailoptin'),
                     'options'     => ['on' => __('Add "Manage preferences" next to Unsubscribe in every email', 'mailoptin'), 'off' => __('Don\'t add it', 'mailoptin')],
                     'value'       => 'on',
                     'description' => __('Subscribers choose their lists and update their name and the custom fields you allow (Subscribers › Custom fields). Use {{preferences}} to place the link yourself.', 'mailoptin'),
@@ -306,7 +306,7 @@ class SendingSettings
                     'label'       => __('Track clicks', 'mailoptin'),
                     'options'     => ['on' => __('Count clicks on links', 'mailoptin'), 'off' => __('Don\'t track clicks', 'mailoptin')],
                     'value'       => 'on',
-                    'description' => __('Links go through your site first, then on to their address. Unsubscribe and preference centre links are never changed.', 'mailoptin'),
+                    'description' => __('Links go through your site first, then on to their address. Unsubscribe and preference center links are never changed.', 'mailoptin'),
                 ],
                 \MailOptin\Core\Audience\Tracking::RETENTION_SETTING => [
                     'type'        => 'select',

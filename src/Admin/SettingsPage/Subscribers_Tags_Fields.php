@@ -367,7 +367,7 @@ class Subscribers_Tags_Fields
 
                     <p>
                         <input type="hidden" name="subscriber_editable" value="0">
-                        <label class="mo-check"><input type="checkbox" name="subscriber_editable" value="1" <?php checked( ! empty($submitted) ? ! empty($submitted['subscriber_editable']) : ! empty($field['subscriber_editable'])); ?>> <?php esc_html_e('Subscribers can change it in the preference centre', 'mailoptin'); ?></label>
+                        <label class="mo-check"><input type="checkbox" name="subscriber_editable" value="1" <?php checked( ! empty($submitted) ? ! empty($submitted['subscriber_editable']) : ! empty($field['subscriber_editable'])); ?>> <?php esc_html_e('Subscribers can change it in the preference center', 'mailoptin'); ?></label>
                         <span class="description"><?php esc_html_e('Off: only you can see and change it.', 'mailoptin'); ?></span>
                     </p>
 
@@ -976,7 +976,7 @@ class Subscribers_Tags_Fields
                     <?php foreach (array_diff(Tags::names(), $current) as $name) : ?><option value="<?php echo esc_attr($name); ?>"></option><?php endforeach; ?>
                 </datalist>
             </p>
-            <p class="description"><?php esc_html_e('Untick a tag to remove it. Changes are saved with "Save changes".', 'mailoptin'); ?></p>
+            <p class="description"><?php esc_html_e('Uncheck a tag to remove it. Changes are saved with "Save changes".', 'mailoptin'); ?></p>
         </div>
         <?php
         return ob_get_clean();
@@ -1176,7 +1176,7 @@ class Subscribers_Tags_Fields
                 $excluded_by = \MailOptin\Core\Repositories\SegmentsRepository::excluded_by($tag_id);
 
                 if ( ! empty($excluded_by)) {
-                    self::set_error(sprintf(__('Campaigns leave out people with this tag: %s. Untick it in those campaigns first.', 'mailoptin'), implode(', ', $excluded_by)));
+                    self::set_error(sprintf(__('Campaigns leave out people with this tag: %s. Uncheck it in those campaigns first.', 'mailoptin'), implode(', ', $excluded_by)));
 
                     return ['error', $tags_url];
                 }

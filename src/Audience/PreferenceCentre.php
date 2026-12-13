@@ -205,7 +205,7 @@ class PreferenceCentre
                         <input type="checkbox" name="lists[]" value="<?php echo absint($list['id']); ?>" <?php checked($on); ?> <?php disabled($blocked); ?>>
                         <span><b><?php echo esc_html($list['name']); ?></b>
                             <?php if ( ! empty($list['description'])) : ?><small><?php echo esc_html($list['description']); ?></small><?php endif; ?>
-                            <?php if (Subscribers::STATUS_PENDING === $membership['status']) : ?><small><?php esc_html_e('Not confirmed yet. Tick it and save to start getting these emails.', 'mailoptin'); ?></small><?php endif; ?>
+                            <?php if (Subscribers::STATUS_PENDING === $membership['status']) : ?><small><?php esc_html_e('Not confirmed yet. Check it and save to start getting these emails.', 'mailoptin'); ?></small><?php endif; ?>
                         </span>
                     </label>
                 <?php endforeach; ?>

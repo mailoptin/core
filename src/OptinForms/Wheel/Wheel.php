@@ -725,7 +725,7 @@ class Wheel
         $wp_customize->add_control($id('wheel_control_preset'), [
             'type'        => 'select',
             'label'       => __('Start from a preset', 'mailoptin'),
-            'description' => __('Sets the wheel\'s and the form\'s colours and the title font. Everything stays editable afterwards.', 'mailoptin'),
+            'description' => __('Sets the wheel\'s and the form\'s colors and the title font. Everything stays editable afterwards.', 'mailoptin'),
             'section'     => 'mo_design_section',
             'settings'    => $id('wheel_preset'),
             'choices'     => array_map(function ($p) { return $p['label']; }, self::presets()),
@@ -733,7 +733,7 @@ class Wheel
         ]);
 
         $priority = 50;
-        foreach (['wheel_side_bg' => __('Wheel background', 'mailoptin'), 'wheel_ring_color' => __('Wheel rim and pointer', 'mailoptin'), 'wheel_eyebrow_color' => __('Small text colour', 'mailoptin')] as $key => $label) {
+        foreach (['wheel_side_bg' => __('Wheel background', 'mailoptin'), 'wheel_ring_color' => __('Wheel rim and pointer', 'mailoptin'), 'wheel_eyebrow_color' => __('Small text color', 'mailoptin')] as $key => $label) {
             $wp_customize->add_control(new \WP_Customize_Color_Control($wp_customize, $id('wheel_design_' . $key), [
                 'label'    => $label,
                 'section'  => 'mo_design_section',

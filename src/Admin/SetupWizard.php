@@ -395,7 +395,7 @@ class SetupWizard
         <?php elseif (empty($forms)) : ?>
             <p class="mo-setup-lead"><?php echo esc_html(sprintf(__('You have no forms to connect yet. After setup, create an optin form and choose "MailOptin (built-in)" and %s as where signups go.', 'mailoptin'), $list['name'])); ?></p>
         <?php else : ?>
-            <p class="mo-setup-lead"><?php echo esc_html(sprintf(__('Tick the forms that should add people to %s. Forms already sending to another service keep doing so as well.', 'mailoptin'), $list['name'])); ?></p>
+            <p class="mo-setup-lead"><?php echo esc_html(sprintf(__('Check the forms that should add people to %s. Forms already sending to another service keep doing so as well.', 'mailoptin'), $list['name'])); ?></p>
             <div class="mo-setup-options">
                 <?php foreach ($forms as $id => $name) : ?>
                     <label class="mo-setup-check"><input type="checkbox" name="form_ids[]" value="<?php echo absint($id); ?>"> <?php echo esc_html($name); ?></label>

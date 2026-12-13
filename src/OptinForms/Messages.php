@@ -238,12 +238,12 @@ class Messages
         ]));
 
         // Design: the colours that live in the hidden Headline, Description and Fields sections.
-        $colors = ['headline_font_color' => $has('text') ? __('Title colour', 'mailoptin') : __('Text colour', 'mailoptin')];
-        if ($has('text')) $colors['description_font_color'] = __('Text colour', 'mailoptin');
-        if ($has('label') || $has('code')) $colors['msg_accent'] = $has('label') ? __('Label colour', 'mailoptin') : __('Code colour', 'mailoptin');
+        $colors = ['headline_font_color' => $has('text') ? __('Title color', 'mailoptin') : __('Text color', 'mailoptin')];
+        if ($has('text')) $colors['description_font_color'] = __('Text color', 'mailoptin');
+        if ($has('label') || $has('code')) $colors['msg_accent'] = $has('label') ? __('Label color', 'mailoptin') : __('Code color', 'mailoptin');
         if ($has('button')) {
-            $colors['cta_button_background'] = __('Button colour', 'mailoptin');
-            $colors['cta_button_color']      = __('Button text colour', 'mailoptin');
+            $colors['cta_button_background'] = __('Button color', 'mailoptin');
+            $colors['cta_button_color']      = __('Button text color', 'mailoptin');
         }
 
         $priority = 50;

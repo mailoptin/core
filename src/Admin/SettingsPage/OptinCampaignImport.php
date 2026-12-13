@@ -237,7 +237,7 @@ class OptinCampaignImport
         $check   = $attention ? sprintf(_n('%d needs a look before you turn it on.', '%d need a look before you turn them on.', $attention, 'mailoptin'), $attention) : __('All are ready.', 'mailoptin');
         ?>
         <div class="mo-import">
-            <?php if ( ! empty($_GET['none'])) echo UI::note(esc_html__('Tick at least one campaign to import.', 'mailoptin'), 'warn'); ?>
+            <?php if ( ! empty($_GET['none'])) echo UI::note(esc_html__('Check at least one campaign to import.', 'mailoptin'), 'warn'); ?>
             <?php echo UI::note('<strong>' . esc_html($summary) . '</strong><br>' . esc_html($from . ' ' . $check), $attention ? 'warn' : 'ok'); ?>
 
             <div class="mo-import-review">

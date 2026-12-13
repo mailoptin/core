@@ -287,7 +287,7 @@ class Automations_Page
             <?php endforeach; ?>
             </tbody>
         </table>
-        <p class="description"><?php esc_html_e('One envelope per email; a grey one is paused. Opened and clicked are for subscribers, whose opens and clicks are tracked.', 'mailoptin'); ?></p>
+        <p class="description"><?php esc_html_e('One envelope per email; a gray one is paused. Opened and clicked are for subscribers, whose opens and clicks are tracked.', 'mailoptin'); ?></p>
         <?php
         return ob_get_clean();
     }

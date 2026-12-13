@@ -649,7 +649,7 @@ class Subscribers_Page extends AbstractSettingsPage
                         <dd><?php echo esc_html($this->local_time($subscriber['confirmed_at']) ?: __('Not yet', 'mailoptin')); ?></dd>
                     </dl>
                     <p>
-                        <label for="mo-prefs-link"><strong><?php esc_html_e('Their preference centre', 'mailoptin'); ?></strong></label><br>
+                        <label for="mo-prefs-link"><strong><?php esc_html_e('Their preference center', 'mailoptin'); ?></strong></label><br>
                         <input type="text" id="mo-prefs-link" class="widefat" readonly value="<?php echo esc_attr(\MailOptin\Core\Audience\PreferenceCentre::url($subscriber)); ?>" onfocus="this.select()">
                         <span class="description"><?php esc_html_e('Personal to them: anyone with it can change their lists and details. Only send it to them.', 'mailoptin'); ?></span>
                     </p>
@@ -848,7 +848,7 @@ class Subscribers_Page extends AbstractSettingsPage
             <div class="notice notice-warning inline"><p><?php esc_html_e('Add your company name and postal address under MailOptin Settings › Email Campaign. Anti-spam law (CAN-SPAM) requires a postal address in marketing email, and it\'s added to the footer automatically.', 'mailoptin'); ?></p></div>
         <?php endif; ?>
         <?php if (empty($list['welcome_email'])) : ?>
-            <div class="notice notice-info inline"><p><?php esc_html_e('The welcome email is off for this list. Turn it on in the list settings, or save here with "Send this email" ticked.', 'mailoptin'); ?></p></div>
+            <div class="notice notice-info inline"><p><?php esc_html_e('The welcome email is off for this list. Turn it on in the list settings, or save here with "Send this email" checked.', 'mailoptin'); ?></p></div>
         <?php endif; ?>
         <div class="mo-columns">
             <form method="post" action="<?php echo esc_url(add_query_arg('welcome', $list_id, self::page_url('lists'))); ?>" class="mo-card mo-col-main">

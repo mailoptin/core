@@ -112,7 +112,7 @@ class EmailBranding
             '<p>%s</p><p>%s</p><p>%s <a href="#">%s</a></p>',
             esc_html__('Hi there,', 'mailoptin'),
             esc_html(sprintf(__('Thanks for joining %s. This is how your welcome and confirmation emails will look.', 'mailoptin'), $name)),
-            esc_html__('Links use your accent colour:', 'mailoptin'),
+            esc_html__('Links use your accent color:', 'mailoptin'),
             esc_html__('an example link', 'mailoptin')
         );
 

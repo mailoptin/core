@@ -57,7 +57,7 @@ class Subscribers_Suppressions
     public static function source_label($source)
     {
         $labels = [
-            'unsubscribe_link'        => __('Unsubscribe link or preference centre', 'mailoptin'),
+            'unsubscribe_link'        => __('Unsubscribe link or preference center', 'mailoptin'),
             'resubscribe'             => __('An earlier unsubscribe', 'mailoptin'),
             'subscriber_status'       => __('A bounce or spam report on the subscriber', 'mailoptin'),
             'mo_leadbank_unsubscribe' => __('MailOptin Leads unsubscribe (older version)', 'mailoptin'),
@@ -250,7 +250,7 @@ class Subscribers_Suppressions
         return [
             'lifted'                => [__('MailOptin can email this address again. It wasn\'t added back to any list.', 'mailoptin'), 'success'],
             'lift_kept_unsubscribe' => [__('The bounce or spam report was lifted. They had unsubscribed before it, so they stay unsubscribed.', 'mailoptin'), 'warning'],
-            'lift_unchecked'        => [__('Tick "I\'ve checked this address works" to allow emails again.', 'mailoptin'), 'error'],
+            'lift_unchecked'        => [__('Check "I\'ve checked this address works" to allow emails again.', 'mailoptin'), 'error'],
             'lift_kept_bounce'      => [__('The hand block was lifted, but this address has bounced or marked an email as spam since, so it stays suppressed for that reason.', 'mailoptin'), 'warning'],
             'lift_unsubscribed'     => [__('Only they can undo an unsubscribe: send them a link to your signup form. When they confirm, MailOptin lifts it.', 'mailoptin'), 'error'],
             'lift_erased'           => [__('An erased person\'s address stays suppressed, so an old import can\'t bring them back.', 'mailoptin'), 'error'],

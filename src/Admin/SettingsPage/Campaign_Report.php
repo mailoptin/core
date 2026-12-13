@@ -259,7 +259,7 @@ class Campaign_Report
                             <?php endif; ?></td>
                     </tr>
                 <?php endforeach; ?>
-                <tr><td class="mo-muted" colspan="3"><?php esc_html_e('Unsubscribe and preference centre links aren\'t counted as clicks.', 'mailoptin'); ?></td></tr>
+                <tr><td class="mo-muted" colspan="3"><?php esc_html_e('Unsubscribe and preference center links aren\'t counted as clicks.', 'mailoptin'); ?></td></tr>
                 </tbody>
             </table>
         </div>
