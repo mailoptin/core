@@ -417,6 +417,39 @@ class BuiltInTriggersTest extends EngineTest
         $this->assertCount(3, $this->runs($id));
     }
 
+    public function test_a_made_up_forwarding_header_does_not_reset_the_sign_up_limit()
+    {
+        $campaign = \MailOptin\Core\Repositories\OptinCampaignsRepository::add_optin_campaign(wp_generate_password(10, false), 'Spoof', 'BareMetal', 'inpost');
+        $id       = $this->automation_for('optin_signup', ['optin_campaign_id' => $campaign], [$this->email_step('Hi')]);
+        $_SERVER['REMOTE_ADDR'] = '203.0.113.61';
+        $limit = function () { return 2; };
+        add_filter('mailoptin_optin_signup_trigger_ip_limit', $limit);
+
+        for ($i = 0; $i < 4; $i++) {
+            $_SERVER['HTTP_X_FORWARDED_FOR'] = '198.51.100.' . ($i + 1);
+            $_SERVER['HTTP_CLIENT_IP']       = '192.0.2.' . ($i + 1);
+            $this->signup($campaign, "spoof$i@example.org");
+        }
+
+        unset($_SERVER['HTTP_X_FORWARDED_FOR'], $_SERVER['HTTP_CLIENT_IP']);
+        $this->assertCount(2, $this->runs($id));
+
+        // The address comes from the same filter as the sign-up limit, so a site behind a proxy sets it once.
+        $other = \MailOptin\Core\Repositories\OptinCampaignsRepository::add_optin_campaign(wp_generate_password(10, false), 'Proxy', 'BareMetal', 'inpost');
+        $id2   = $this->automation_for('optin_signup', ['optin_campaign_id' => $other], [$this->email_step('Hi')]);
+        $real  = function () { return '198.51.100.88'; };
+        add_filter('mo_confirmation_rate_limit_ip', $real);
+        for ($i = 0; $i < 4; $i++) {
+            $_SERVER['REMOTE_ADDR'] = '10.0.0.' . ($i + 1);
+            $this->signup($other, "proxy$i@example.org");
+        }
+
+        remove_filter('mo_confirmation_rate_limit_ip', $real);
+        remove_filter('mailoptin_optin_signup_trigger_ip_limit', $limit);
+        unset($_SERVER['REMOTE_ADDR']);
+        $this->assertCount(2, $this->runs($id2));
+    }
+
     public function test_the_page_placeholder_only_links_to_this_site_and_one_sign_up_starts_once()
     {
         $campaign = \MailOptin\Core\Repositories\OptinCampaignsRepository::add_optin_campaign(wp_generate_password(10, false), 'Links', 'BareMetal', 'inpost');

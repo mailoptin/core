@@ -185,6 +185,59 @@ class WheelTest extends WP_UnitTestCase
         $this->assertSame(0, Spins::counts($draft)['spins']);
     }
 
+    /**
+     * The cap is keyed on the connecting address: forwarding headers, which a visitor can set to anything,
+     * never make a new visitor, whether or not the server gives a REMOTE_ADDR.
+     */
+    public function test_a_made_up_forwarding_header_does_not_reset_the_spin_cap()
+    {
+        $cap = function () { return 2; };
+        add_filter('mailoptin_wheel_spins_per_ip_per_hour', $cap);
+
+        foreach (['203.0.113.41', null] as $remote) {
+            $id = $this->campaign(['wheel_slices' => $this->slices([['chance' => 100], ['chance' => 0]])]);
+            if ($remote) $_SERVER['REMOTE_ADDR'] = $remote;
+            else unset($_SERVER['REMOTE_ADDR']);
+
+            $results = [];
+            for ($i = 0; $i < 4; $i++) {
+                $_SERVER['HTTP_X_FORWARDED_FOR'] = '198.51.100.' . ($i + 1);
+                $_SERVER['HTTP_CLIENT_IP']       = '192.0.2.' . ($i + 1);
+                $results[]                       = Wheel::spin($id, "cap$i@example.com");
+            }
+
+            $this->assertFalse($results[1]['already']);
+            $this->assertTrue($results[2]['already'], 'A new forwarded-for address is the same visitor.');
+            $this->assertTrue($results[3]['already']);
+            $this->assertSame(2, Spins::counts($id)['won'], 'Two prizes, not four.');
+        }
+
+        unset($_SERVER['HTTP_X_FORWARDED_FOR'], $_SERVER['HTTP_CLIENT_IP'], $_SERVER['REMOTE_ADDR']);
+        remove_filter('mailoptin_wheel_spins_per_ip_per_hour', $cap);
+    }
+
+    public function test_the_spin_cap_follows_the_rate_limit_address_filter()
+    {
+        $id   = $this->campaign(['wheel_slices' => $this->slices([['chance' => 100], ['chance' => 0]])]);
+        $cap  = function () { return 1; };
+        $real = function () { return '198.51.100.77'; };
+        add_filter('mailoptin_wheel_spins_per_ip_per_hour', $cap);
+        add_filter('mo_confirmation_rate_limit_ip', $real);
+
+        // Behind a proxy that changes REMOTE_ADDR, the site's own filter says who the visitor is.
+        $_SERVER['REMOTE_ADDR'] = '10.0.0.1';
+        $first                  = Wheel::spin($id, 'px1@example.com');
+        $_SERVER['REMOTE_ADDR'] = '10.0.0.2';
+        $second                 = Wheel::spin($id, 'px2@example.com');
+
+        unset($_SERVER['REMOTE_ADDR']);
+        remove_filter('mo_confirmation_rate_limit_ip', $real);
+        remove_filter('mailoptin_wheel_spins_per_ip_per_hour', $cap);
+
+        $this->assertFalse($first['already']);
+        $this->assertTrue($second['already']);
+    }
+
     public function test_what_reaches_the_page()
     {
         $id = $this->campaign(['wheel_slices' => $this->slices([['label' => '<script>x</script> [mo-optin-form id=1]', 'chance' => 50], ['type' => 'none', 'label' => 'No luck', 'chance' => 50]])]);

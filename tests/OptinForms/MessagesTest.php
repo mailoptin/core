@@ -121,6 +121,46 @@ class MessagesTest extends WP_UnitTestCase
         $this->assertContains('mo_fields_section', (new Messages())->sections(['mo_fields_section']), 'Ordinary optins keep their sections');
     }
 
+    protected function click($id)
+    {
+        $_REQUEST['stat_data'] = ['optin_uuid' => Repository::get_optin_campaign_uuid($id)];
+        try {
+            (new Messages())->track_click();
+        } catch (\WPDieException $e) {
+        }
+        unset($_REQUEST['stat_data']);
+    }
+
+    protected function clicks($id)
+    {
+        global $wpdb;
+
+        return (int)$wpdb->get_var($wpdb->prepare("SELECT meta_value FROM {$wpdb->prefix}mo_optin_campaignmeta WHERE optin_campaign_id = %d AND meta_key = 'mo_conversions'", $id));
+    }
+
+    public function test_a_made_up_forwarding_header_does_not_count_a_click_twice()
+    {
+        global $wpdb;
+        $wpdb->optin_campaignmeta = $wpdb->prefix . \MailOptin\Core\Core::optin_campaign_meta_table_name;
+
+        foreach (['203.0.113.51', null] as $remote) {
+            $id = $this->campaign('NoticeBox', 'inpost');
+            Repository::activate_campaign($id);
+            Repository::flush_saved_customizer_data_cache();
+            if ($remote) $_SERVER['REMOTE_ADDR'] = $remote;
+            else unset($_SERVER['REMOTE_ADDR']);
+
+            foreach (['198.51.100.1', '198.51.100.2', '198.51.100.3'] as $forwarded) {
+                $_SERVER['HTTP_X_FORWARDED_FOR'] = $forwarded;
+                $this->click($id);
+            }
+
+            $this->assertSame(1, $this->clicks($id), 'One visitor, one click.');
+        }
+
+        unset($_SERVER['HTTP_X_FORWARDED_FOR'], $_SERVER['REMOTE_ADDR']);
+    }
+
     public function test_the_list_shows_clicks_for_messages()
     {
         $box  = $this->campaign('SimpleNotice', 'sidebar');

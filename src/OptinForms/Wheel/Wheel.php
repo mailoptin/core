@@ -336,13 +336,16 @@ class Wheel
         return $response;
     }
 
-    /** Spins one IP address may make per hour on one campaign (filterable). */
+    /**
+     * Spins one IP address may make per hour on one campaign (filterable). Keyed on REMOTE_ADDR: forwarding
+     * headers can be made up, a new one per request.
+     */
     protected static function under_ip_cap($optin_campaign_id)
     {
         $cap = (int)apply_filters('mailoptin_wheel_spins_per_ip_per_hour', 10, $optin_campaign_id);
         if ($cap <= 0) return true;
 
-        $ip  = function_exists('MailOptin\Core\get_ip_address') ? (string)\MailOptin\Core\get_ip_address() : (string)($_SERVER['REMOTE_ADDR'] ?? '');
+        $ip  = (string)\MailOptin\Core\Audience\Subscription::request_ip();
         $key = 'mo_wheel_ip_' . md5($optin_campaign_id . '|' . $ip);
         $n   = (int)get_transient($key);
 

@@ -287,8 +287,8 @@ class Messages
         if (apply_filters('mo_disable_message_click_tracking', false, $id)) wp_die('', '', ['response' => 204]);
 
         // One click per visitor (IP address) per message per day: the endpoint is public, and clicks are
-        // what split tests on messages are judged on.
-        $ip  = function_exists('MailOptin\Core\get_ip_address') ? (string)\MailOptin\Core\get_ip_address() : (string)($_SERVER['REMOTE_ADDR'] ?? '');
+        // what split tests on messages are judged on. REMOTE_ADDR, since forwarding headers can be made up.
+        $ip  = (string)\MailOptin\Core\Audience\Subscription::request_ip();
         $key = 'mo_msg_click_' . md5($id . '|' . $ip);
         if (get_transient($key)) wp_die('', '', ['response' => 204]);
         set_transient($key, 1, DAY_IN_SECONDS);

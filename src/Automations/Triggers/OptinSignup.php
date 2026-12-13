@@ -215,7 +215,8 @@ class OptinSignup extends AbstractTrigger
         // A retried sync runs from cron, under the server's own address: not a visitor.
         if (wp_doing_cron()) return true;
 
-        $ip = (string)\MailOptin\Core\get_ip_address();
+        // REMOTE_ADDR, not forwarding headers: those can be made up to reset the limit.
+        $ip = (string)\MailOptin\Core\Audience\Subscription::request_ip();
 
         if ('' === $ip) return true;
 
