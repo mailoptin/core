@@ -18,7 +18,14 @@ class OptinFormFactory
     public static function make($optin_campaign_id)
     {
         $db_optin_class = OptinCampaignsRepository::get_optin_campaign_class($optin_campaign_id);
-        $optin_type = ucfirst(OptinCampaignsRepository::get_optin_campaign_type($optin_campaign_id));
+        $optin_type     = OptinCampaignsRepository::get_optin_campaign_type($optin_campaign_id);
+
+        // No such campaign (deleted, or a stale link): nothing to make.
+        if ( ! is_string($optin_type) || '' === $optin_type || ! is_string($db_optin_class) || '' === $db_optin_class) {
+            return false;
+        }
+
+        $optin_type = ucfirst($optin_type);
 
         // first $db_optin_class is the template class namespace.
         $optin_class = apply_filters(
