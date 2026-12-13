@@ -47,6 +47,10 @@ class PageViewQueriesTest extends WP_UnitTestCase
     {
         global $wpdb;
 
+        // The ALTER TABLEs commit the test's transaction, so the rollback after this test can't undo the
+        // option changes below: put the two options back as they were, and commit that, at the end.
+        $options = $wpdb->get_results($wpdb->prepare("SELECT * FROM $wpdb->options WHERE option_name IN (%s, %s)", Carts::LIVE_OPTION, Sources::OPTION), ARRAY_A);
+
         $subscribers = Subscribers::table();
         $wpdb->query("ALTER TABLE $subscribers DROP INDEX created_at");
         delete_option(Carts::LIVE_OPTION);
@@ -67,6 +71,14 @@ class PageViewQueriesTest extends WP_UnitTestCase
         $this->assertSame('0', (string)get_option(Carts::LIVE_OPTION));
         $this->assertContains($this->autoload(Sources::OPTION), ['yes', 'on']);
         $this->assertSame(['woo' => ['mode' => 'agreed']], get_option(Sources::OPTION), 'Saved settings are kept.');
+
+        $wpdb->query($wpdb->prepare("DELETE FROM $wpdb->options WHERE option_name IN (%s, %s)", Carts::LIVE_OPTION, Sources::OPTION));
+        foreach ($options as $row) $wpdb->insert($wpdb->options, $row);
+        $wpdb->query('COMMIT');
+        wp_cache_delete('alloptions', 'options');
+        wp_cache_delete('notoptions', 'options');
+        wp_cache_delete(Carts::LIVE_OPTION, 'options');
+        wp_cache_delete(Sources::OPTION, 'options');
     }
 
     public function test_db_update_28_keeps_a_live_cart_flag()

@@ -193,6 +193,10 @@ class QueueRunnerTest extends WP_UnitTestCase
         global $wpdb;
 
         $table = $wpdb->prefix . 'mo_send_queue';
+
+        // ALTER TABLE commits the test's transaction, so the rollback after this test can't undo what
+        // set_up() wrote: remove its campaign log first, or every later suite on this database sees it.
+        $wpdb->delete($wpdb->prefix . Core::campaign_log_table_name, ['id' => $this->campaign_log_id]);
         $wpdb->query("ALTER TABLE $table DROP INDEX claim_order");
 
         $wpdb->suppress_errors(false);
