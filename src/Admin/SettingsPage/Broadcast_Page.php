@@ -98,6 +98,18 @@ class Broadcast_Page
 
     public static function html()
     {
+        // The checks, the audience and the review each show the recipient count: count once.
+        Broadcasts::keep_recipient_counts();
+
+        try {
+            return self::page_html();
+        } finally {
+            Broadcasts::keep_recipient_counts(false);
+        }
+    }
+
+    protected static function page_html()
+    {
         $email_campaign_id = self::campaign_id();
 
         if ( ! $email_campaign_id) {

@@ -97,6 +97,8 @@ class EmailCampaignRepository extends AbstractRepository
             )
         );
 
+        if ($response) self::forget_row(parent::wpdb()->insert_id);
+
         return ! $response ? $response : parent::wpdb()->insert_id;
     }
 
@@ -109,11 +111,46 @@ class EmailCampaignRepository extends AbstractRepository
      */
     public static function get_email_campaign_name($email_campaign_id)
     {
-        $table = parent::email_campaigns_table();
+        return self::row($email_campaign_id)['name'];
+    }
 
-        return parent::wpdb()->get_var(
-            parent::wpdb()->prepare("SELECT name FROM $table WHERE id = %d", $email_campaign_id)
-        );
+    const ROW_CACHE_GROUP = 'mo_email_campaign_rows';
+
+    /**
+     * A campaign's name, template and type, read once per request. Rendering the broadcast page asks
+     * for them hundreds of times. Cached for the request only (a non-persistent group), and forgotten
+     * when the row changes here.
+     *
+     * @return array name, template_class, campaign_type; nulls when there is no such campaign
+     */
+    protected static function row($email_campaign_id)
+    {
+        $email_campaign_id = absint($email_campaign_id);
+
+        wp_cache_add_non_persistent_groups([self::ROW_CACHE_GROUP]);
+
+        $row = wp_cache_get($email_campaign_id, self::ROW_CACHE_GROUP);
+
+        if ( ! is_array($row)) {
+            $table = parent::email_campaigns_table();
+            $row   = (array)parent::wpdb()->get_row(
+                parent::wpdb()->prepare("SELECT name, template_class, campaign_type FROM $table WHERE id = %d", $email_campaign_id),
+                'ARRAY_A'
+            );
+            $row   = array_merge(['name' => null, 'template_class' => null, 'campaign_type' => null], $row);
+
+            wp_cache_set($email_campaign_id, $row, self::ROW_CACHE_GROUP);
+        }
+
+        return $row;
+    }
+
+    /**
+     * Forget a campaign's cached name, template and type after changing its row.
+     */
+    public static function forget_row($email_campaign_id)
+    {
+        wp_cache_delete(absint($email_campaign_id), self::ROW_CACHE_GROUP);
     }
 
     /**
@@ -125,11 +162,7 @@ class EmailCampaignRepository extends AbstractRepository
      */
     public static function get_template_class($email_campaign_id)
     {
-        $table = parent::email_campaigns_table();
-
-        return parent::wpdb()->get_var(
-            parent::wpdb()->prepare("SELECT template_class FROM $table WHERE id = %d", $email_campaign_id)
-        );
+        return self::row($email_campaign_id)['template_class'];
     }
 
     /**
@@ -157,11 +190,7 @@ class EmailCampaignRepository extends AbstractRepository
      */
     public static function get_email_campaign_type($email_campaign_id)
     {
-        $table = parent::email_campaigns_table();
-
-        return parent::wpdb()->get_var(
-            parent::wpdb()->prepare("SELECT campaign_type FROM $table WHERE id = %d", $email_campaign_id)
-        );
+        return self::row($email_campaign_id)['campaign_type'];
     }
 
     /**
@@ -367,6 +396,8 @@ class EmailCampaignRepository extends AbstractRepository
     {
         $table = parent::email_campaigns_table();
 
+        self::forget_row($email_campaign_id);
+
         return parent::wpdb()->update(
             $table,
             array(
@@ -390,6 +421,8 @@ class EmailCampaignRepository extends AbstractRepository
     public static function delete_campaign_by_id($email_campaign_id)
     {
         $table = parent::email_campaigns_table();
+
+        self::forget_row($email_campaign_id);
 
         return parent::wpdb()->delete(
             $table,

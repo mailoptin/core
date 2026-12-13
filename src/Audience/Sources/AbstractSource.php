@@ -241,10 +241,32 @@ abstract class AbstractSource
         return ['IN (' . implode(',', array_fill(0, count($values), '%s')) . ')', $values];
     }
 
+    // Autoloaded: which source tables exist, and when that was checked.
+    const TABLES_OPTION = 'mo_audience_source_tables';
+
+    /**
+     * Whether a source plugin's table exists. Asked on every page view (a form showing the consent
+     * checkbox, the store's checkout), so the answer is kept in an autoloaded option rather than
+     * running SHOW TABLES each time. A plugin can be installed or removed, so a table found is
+     * checked again after a day and a missing one after an hour.
+     */
     protected static function table_exists($table)
     {
         global $wpdb;
 
-        return $table === $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table)));
+        $known = get_option(self::TABLES_OPTION, []);
+        $known = is_array($known) ? $known : [];
+        $entry = $known[$table] ?? null;
+
+        if (is_array($entry) && isset($entry[0], $entry[1]) && (int)$entry[1] > time() - ($entry[0] ? DAY_IN_SECONDS : HOUR_IN_SECONDS)) {
+            return (bool)$entry[0];
+        }
+
+        $exists = $table === $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table)));
+
+        $known[$table] = [$exists ? 1 : 0, time()];
+        update_option(self::TABLES_OPTION, $known, true);
+
+        return $exists;
     }
 }

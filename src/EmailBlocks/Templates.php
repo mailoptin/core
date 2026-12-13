@@ -229,6 +229,8 @@ class Templates
     {
         global $wpdb;
 
+        ER::forget_row($email_campaign_id);
+
         return false !== $wpdb->update(ER::email_campaigns_table(), ['template_class' => (string)$template_id], ['id' => absint($email_campaign_id)], ['%s'], ['%d']);
     }
 

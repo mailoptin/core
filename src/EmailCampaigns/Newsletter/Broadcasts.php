@@ -251,7 +251,42 @@ class Broadcasts
      *
      * @return int|\WP_Error|null null for other connections, which count their own lists
      */
+    /** @var array|null counts kept for the rest of the request, or null when counts aren't kept */
+    protected static $counts = null;
+
+    /**
+     * Keep recipient counts for the rest of the request. A screen that shows the count in several
+     * places (the checks, the audience, the review) then counts a large list once, not each time.
+     * Only for rendering: anything that changes subscribers afterwards would read a stale count.
+     */
+    public static function keep_recipient_counts($keep = true)
+    {
+        self::$counts = $keep ? (self::$counts ?? []) : null;
+    }
+
     public static function recipients_count($email_campaign_id)
+    {
+        if ( ! is_array(self::$counts)) return self::count_recipients($email_campaign_id);
+
+        // Keyed by the settings the count depends on, so a change to the audience is counted afresh.
+        $filters = SegmentsRepository::campaign_filters($email_campaign_id);
+
+        if (is_wp_error($filters)) return self::count_recipients($email_campaign_id);
+
+        $key = md5(wp_json_encode([
+            absint($email_campaign_id),
+            self::get($email_campaign_id, 'connection_service'),
+            self::get($email_campaign_id, 'connection_email_list'),
+            $filters,
+            \MailOptin\Core\Audience\Sources\Sources::campaign_audience($email_campaign_id, $filters),
+        ]));
+
+        if ( ! array_key_exists($key, self::$counts)) self::$counts[$key] = self::count_recipients($email_campaign_id);
+
+        return self::$counts[$key];
+    }
+
+    protected static function count_recipients($email_campaign_id)
     {
         if ('MailOptinConnect' !== self::get($email_campaign_id, 'connection_service')) return null;
 

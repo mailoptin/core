@@ -315,7 +315,8 @@ class CreateDBTables
   updated_at datetime NOT NULL,
   PRIMARY KEY  (id),
   UNIQUE KEY email (email),
-  KEY status (status)
+  KEY status (status),
+  KEY created_at (created_at,id)
 ) $collate;";
 
         $sqls[] = "CREATE TABLE $lists_table (

@@ -292,4 +292,25 @@ class TagsFieldsPageTest extends WP_UnitTestCase
         Subscription::add_by_admin('a@example.com', [$this->list_id], [], true);
         $this->assertStringContainsString('mo_prefs=', $this->render('render_subscribers', ['subscriber' => Subscribers::get_by_email('a@example.com')['id']]));
     }
+    public function test_bulk_bar_lists_tag_names_without_counting_their_subscribers()
+    {
+        Tags::create('seeds');
+        Tags::create('vip');
+
+        $links = 0;
+        $count = function ($query) use (&$links) {
+            if (false !== strpos($query, Tags::links_table())) $links++;
+
+            return $query;
+        };
+        add_filter('query', $count);
+
+        $html = Subscribers_Tags_Fields::bulk_bar_html();
+
+        remove_filter('query', $count);
+
+        $this->assertSame(0, $links);
+        $this->assertStringContainsString('data-name="seeds"', $html);
+        $this->assertStringContainsString('data-name="vip"', $html);
+    }
 }

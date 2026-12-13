@@ -13,7 +13,7 @@ class DBUpdates
 {
     public static $instance;
 
-    const DB_VER = 27;
+    const DB_VER = 28;
 
     public function init_options()
     {
@@ -487,6 +487,37 @@ class DBUpdates
 
         if ( ! $wpdb->get_var($wpdb->prepare("SHOW INDEX FROM $queue WHERE Key_name = %s", 'claim_order'))) {
             $wpdb->query("ALTER TABLE $queue ADD KEY claim_order (campaign_log_id,status,id)");
+        }
+    }
+
+    /**
+     * Fewer queries on every page view, and a key for the subscribers list's default order.
+     *
+     * Options read on each front-end request are made to exist, autoloaded: get_option() on an option
+     * that doesn't exist queries the database every time.
+     */
+    public function update_routine_28()
+    {
+        global $wpdb;
+
+        $subscribers = $wpdb->prefix . Core::subscribers_table_name;
+
+        if ( ! $wpdb->get_var($wpdb->prepare("SHOW INDEX FROM $subscribers WHERE Key_name = %s", 'created_at'))) {
+            $wpdb->query("ALTER TABLE $subscribers ADD KEY created_at (created_at,id)");
+        }
+
+        // Cart recording is on while a cart automation is live; most sites have none.
+        add_option(\MailOptin\Core\Automations\Carts::LIVE_OPTION, 0, '', 'yes');
+
+        // Customers and members settings, read by every form with a consent checkbox. Saving them
+        // keeps whatever autoload the option has, so make it autoloaded if it was saved before.
+        if ( ! add_option(\MailOptin\Core\Audience\Sources\Sources::OPTION, [], '', 'yes')) {
+            if (function_exists('wp_set_option_autoload')) {
+                wp_set_option_autoload(\MailOptin\Core\Audience\Sources\Sources::OPTION, true);
+            } else {
+                $wpdb->update($wpdb->options, ['autoload' => 'yes'], ['option_name' => \MailOptin\Core\Audience\Sources\Sources::OPTION]);
+                wp_cache_delete('alloptions', 'options');
+            }
         }
     }
 

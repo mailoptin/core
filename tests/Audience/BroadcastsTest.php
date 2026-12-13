@@ -255,6 +255,57 @@ class BroadcastsTest extends WP_UnitTestCase
         $_GET = $_REQUEST = [];
     }
 
+    public function test_page_counts_recipients_once_and_reads_the_campaign_row_once()
+    {
+        global $wpdb;
+
+        $this->member('a@example.com');
+        $this->member('b@example.com');
+
+        // The review step shows the count too.
+        $_GET = $_REQUEST = ['page' => MAILOPTIN_EMAIL_CAMPAIGNS_SETTINGS_SLUG, 'view' => Broadcast_Page::VIEW, 'id' => $this->campaign_id, 'review' => 1, 'when' => 'now'];
+        wp_cache_delete($this->campaign_id, ER::ROW_CACHE_GROUP);
+
+        $counts = 0;
+        $rows   = 0;
+        $spy    = function ($query) use (&$counts, &$rows) {
+            if (0 === strpos($query, 'SELECT COUNT(*) FROM ' . Subscribers::table())) $counts++;
+            if (false !== strpos($query, 'FROM ' . ER::email_campaigns_table() . ' WHERE id =')) $rows++;
+
+            return $query;
+        };
+        add_filter('query', $spy);
+
+        $html = Broadcast_Page::html();
+
+        remove_filter('query', $spy);
+        $_GET = $_REQUEST = [];
+
+        $this->assertStringContainsString('Before it goes', $html);
+        $this->assertSame(1, $counts);
+        $this->assertSame(1, $rows);
+
+        // Outside the page, a count is fresh each time.
+        $this->member('c@example.com');
+        $this->assertSame(3, Broadcasts::recipients_count($this->campaign_id));
+    }
+
+    public function test_campaign_row_lookups_see_changes_made_through_the_repository()
+    {
+        $this->assertSame('November notes', ER::get_email_campaign_name($this->campaign_id));
+        $this->assertSame('Lucid', ER::get_template_class($this->campaign_id));
+
+        ER::update_campaign_name('December notes', $this->campaign_id);
+        \MailOptin\Core\EmailBlocks\Templates::set_for_email($this->campaign_id, 'Folio');
+
+        $this->assertSame('December notes', ER::get_email_campaign_name($this->campaign_id));
+        $this->assertSame('Folio', ER::get_template_class($this->campaign_id));
+        $this->assertSame(ER::NEWSLETTER, ER::get_email_campaign_type($this->campaign_id));
+
+        ER::delete_campaign_by_id($this->campaign_id);
+        $this->assertNull(ER::get_email_campaign_name($this->campaign_id));
+    }
+
     public function test_sending_any_other_way_clears_the_schedule()
     {
         $this->member('a@example.com');

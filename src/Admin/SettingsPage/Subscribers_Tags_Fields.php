@@ -753,7 +753,8 @@ class Subscribers_Tags_Fields
      */
     public static function bulk_bar_html()
     {
-        $tags   = Tags::all();
+        // Names only: counting each tag's subscribers reads every tag link on each page view.
+        $tags   = Tags::names();
         $fields = Fields::all();
 
         ob_start();
@@ -779,8 +780,8 @@ class Subscribers_Tags_Fields
                     <input type="text" id="mo-tag-search-input" autocomplete="off" placeholder="<?php esc_attr_e('Type to search or create…', 'mailoptin'); ?>">
                 </div>
                 <ul class="mo-tag-options">
-                    <?php foreach ($tags as $tag) : ?>
-                        <li><button type="button" data-name="<?php echo esc_attr($tag['name']); ?>"><span><?php echo esc_html($tag['name']); ?></span><span class="mo-muted"><?php echo esc_html(number_format_i18n($tag['subscribers'])); ?></span></button></li>
+                    <?php foreach ($tags as $tag_name) : ?>
+                        <li><button type="button" data-name="<?php echo esc_attr($tag_name); ?>"><span><?php echo esc_html($tag_name); ?></span></button></li>
                     <?php endforeach; ?>
                     <li class="mo-tag-create" hidden><button type="button"></button></li>
                 </ul>
