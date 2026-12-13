@@ -161,6 +161,26 @@ class MessagesTest extends WP_UnitTestCase
         unset($_SERVER['HTTP_X_FORWARDED_FOR'], $_SERVER['REMOTE_ADDR']);
     }
 
+    /** An in-post message the shortcode shows without it being activated counts its clicks; a pop-up doesn't. */
+    public function test_clicks_on_an_inactive_message_count_only_when_the_shortcode_can_show_it()
+    {
+        global $wpdb;
+        $wpdb->optin_campaignmeta = $wpdb->prefix . \MailOptin\Core\Core::optin_campaign_meta_table_name;
+
+        $inline = $this->campaign('NoticeBox', 'inpost');
+        $popup  = $this->campaign('AnnouncementPopup', 'lightbox');
+        Repository::flush_saved_customizer_data_cache();
+        $this->assertFalse(Repository::is_activated($inline));
+
+        $_SERVER['REMOTE_ADDR'] = '203.0.113.52';
+        $this->click($inline);
+        $this->click($popup);
+        unset($_SERVER['REMOTE_ADDR']);
+
+        $this->assertSame(1, $this->clicks($inline));
+        $this->assertSame(0, $this->clicks($popup));
+    }
+
     public function test_the_list_shows_clicks_for_messages()
     {
         $box  = $this->campaign('SimpleNotice', 'sidebar');

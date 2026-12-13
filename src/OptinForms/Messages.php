@@ -282,7 +282,7 @@ class Messages
         $uuid    = isset($payload['optin_uuid']) && is_string($payload['optin_uuid']) ? $payload['optin_uuid'] : '';
         $id      = '' !== $uuid ? absint(OCR::get_optin_campaign_id_by_uuid($uuid)) : 0;
 
-        if ( ! $id || ! self::is_campaign($id) || ! OCR::is_activated($id)) wp_die('', '', ['response' => 400]);
+        if ( ! $id || ! self::is_campaign($id) || ! OCR::is_shown_to_visitors($id)) wp_die('', '', ['response' => 400]);
 
         if (apply_filters('mo_disable_message_click_tracking', false, $id)) wp_die('', '', ['response' => 204]);
 

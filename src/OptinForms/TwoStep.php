@@ -87,7 +87,7 @@ class TwoStep
         $uuid    = isset($payload['optin_uuid']) && is_string($payload['optin_uuid']) ? $payload['optin_uuid'] : '';
         $id      = '' !== $uuid ? absint(OCR::get_optin_campaign_id_by_uuid($uuid)) : 0;
 
-        if ( ! $id || ! self::supported($id) || ! OCR::is_activated($id) || OCR::get_customizer_value($id, 'twostep_status') !== true) {
+        if ( ! $id || ! self::supported($id) || ! OCR::is_shown_to_visitors($id) || OCR::get_customizer_value($id, 'twostep_status') !== true) {
             wp_die('', '', ['response' => 400]);
         }
 

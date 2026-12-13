@@ -238,6 +238,36 @@ class WheelTest extends WP_UnitTestCase
         $this->assertTrue($second['already']);
     }
 
+    /**
+     * The [mo-optin-form] shortcode shows in-post and sidebar campaigns whether or not they are activated, so
+     * an inline wheel embedded that way gives its prize; a pop-up wheel only shows, and gives one, when live.
+     */
+    public function test_an_inactive_inline_wheel_embedded_by_shortcode_gives_its_prize()
+    {
+        $slices = $this->slices([['code' => 'INLINE10', 'chance' => 100], ['chance' => 0]]);
+        $popup  = $this->campaign(['wheel_slices' => $slices, 'activate_optin' => false], 'WheelSplit', 'lightbox');
+        $inline = $this->campaign(['wheel_slices' => $slices, 'activate_optin' => false], 'WheelInline', 'inpost');
+        $w      = Wheel::get_instance();
+
+        $this->assertFalse(Repository::is_activated($inline));
+        $this->assertStringContainsString('data-slices="2"', do_shortcode('[mo-optin-form id="' . $inline . '"]'), 'The shortcode shows it.');
+
+        $this->assertArrayNotHasKey('wheel', $w->respond(['success' => true], $popup, ['email' => 'pop@example.com']));
+        $this->assertSame(0, Spins::counts($popup)['spins']);
+
+        $r = $w->respond(['success' => true], $inline, ['email' => 'inline@example.com']);
+        $this->assertSame('INLINE10', $r['wheel']['code'] ?? null);
+        $this->assertSame(1, Spins::counts($inline)['won']);
+
+        $this->assertFalse(Repository::is_shown_to_visitors($popup));
+        $this->assertTrue(Repository::is_shown_to_visitors($inline));
+        foreach (['bar', 'slidein'] as $type) {
+            $this->assertFalse(Repository::is_shown_to_visitors($this->campaign(['activate_optin' => false], 'WheelSplit', $type)), $type);
+        }
+        $this->assertTrue(Repository::is_shown_to_visitors($this->campaign(['activate_optin' => false], 'BareMetal', 'sidebar')));
+        $this->assertFalse(Repository::is_shown_to_visitors(0), 'No campaign.');
+    }
+
     public function test_what_reaches_the_page()
     {
         $id = $this->campaign(['wheel_slices' => $this->slices([['label' => '<script>x</script> [mo-optin-form id=1]', 'chance' => 50], ['type' => 'none', 'label' => 'No luck', 'chance' => 50]])]);

@@ -142,6 +142,21 @@ class TwoStepTest extends WP_UnitTestCase
         $this->assertSame(2, TwoStep::yes_count($id));
     }
 
+    /** The shortcode shows in-post and sidebar campaigns that aren't activated: their Yes counts. */
+    public function test_an_inactive_in_post_campaign_counts_its_yes()
+    {
+        $inline = $this->campaign('BareMetal', 'inpost', ['twostep_status' => true]);
+        $popup  = $this->campaign('BareMetal', 'lightbox', ['twostep_status' => true]);
+        $this->assertFalse(Repository::is_activated($inline));
+        $_SERVER['REMOTE_ADDR'] = '203.0.113.21';
+
+        $this->send(Repository::get_optin_campaign_uuid($inline));
+        $this->send(Repository::get_optin_campaign_uuid($popup));
+
+        $this->assertSame(1, TwoStep::yes_count($inline));
+        $this->assertSame(0, TwoStep::yes_count($popup), 'A pop-up that is not activated is never shown.');
+    }
+
     public function test_campaigns_without_two_steps_count_nothing()
     {
         $id = $this->campaign('BareMetal', 'lightbox');

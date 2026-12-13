@@ -881,6 +881,23 @@ class OptinCampaignsRepository extends AbstractRepository
     }
 
     /**
+     * Whether visitors can be shown the campaign, for the public endpoints that act on what they did with it
+     * (a prize, a click, a Yes). Pop-ups, bars and slide-ins are shown only when activated. In-post and
+     * sidebar campaigns are also shown, activated or not, wherever the [mo-optin-form] shortcode embeds them
+     * (see Shortcodes::get_optin()).
+     *
+     * @param int $optin_campaign_id
+     *
+     * @return bool
+     */
+    public static function is_shown_to_visitors($optin_campaign_id)
+    {
+        if (self::is_activated($optin_campaign_id)) return true;
+
+        return in_array(self::get_optin_campaign_type($optin_campaign_id), ['inpost', 'sidebar'], true);
+    }
+
+    /**
      * Check to determine if optin should be shown base on whether global success and interaction cookie is set and active
      *
      * @return bool
