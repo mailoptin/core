@@ -325,6 +325,9 @@ class Wheel
     {
         if ( ! is_array($response) || true !== ($response['success'] ?? false) || ! self::is_campaign($optin_campaign_id)) return $response;
 
+        // Only a live campaign hands out prizes, not one that is switched off or still a draft.
+        if ( ! OCR::is_activated($optin_campaign_id)) return $response;
+
         $email = isset($payload['email']) && is_string($payload['email']) ? sanitize_email($payload['email']) : '';
         if ('' === $email) return $response;
 
@@ -529,7 +532,7 @@ class Wheel
             wp_send_json_error(null, 400);
         }
 
-        if ( ! self::woocommerce() || ! function_exists('WC')) wp_send_json_error(null, 400);
+        if ( ! self::woocommerce() || ! function_exists('WC') || ! OCR::is_activated($spin->optin_id)) wp_send_json_error(null, 400);
 
         // Once: only the request that flips "applied" goes on.
         $wpdb->query($wpdb->prepare('UPDATE ' . Spins::table() . ' SET applied = 1 WHERE id = %d AND applied = 0', $spin->id));

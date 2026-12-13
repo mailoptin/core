@@ -42,7 +42,7 @@ class WheelTest extends WP_UnitTestCase
         $this->made[] = $id;
 
         $all      = Repository::get_settings();
-        $all[$id] = array_merge($all[$id] ?? [], $settings);
+        $all[$id] = array_merge($all[$id] ?? [], ['activate_optin' => true], $settings);
         Repository::updateSettings($all);
         Repository::flush_saved_customizer_data_cache();
 
@@ -167,6 +167,22 @@ class WheelTest extends WP_UnitTestCase
         $this->assertArrayNotHasKey('wheel', $w->respond(['success' => false, 'message' => 'x'], $wheel, ['email' => 'e@example.com']), 'No spin when the subscription failed.');
         $this->assertArrayNotHasKey('wheel', $w->respond(['success' => true], $plain, ['email' => 'f@example.com']), 'Only wheels.');
         $this->assertSame(1, Spins::counts($wheel)['spins']);
+    }
+
+    public function test_a_switched_off_or_draft_wheel_gives_no_prize()
+    {
+        $off   = $this->campaign(['wheel_slices' => $this->slices([['chance' => 100]]), 'activate_optin' => false]);
+        $draft = $this->campaign(['wheel_slices' => $this->slices([['chance' => 100]])]);
+        $all   = Repository::get_settings();
+        unset($all[$draft]['activate_optin']);
+        Repository::updateSettings($all);
+        Repository::flush_saved_customizer_data_cache();
+        $w = Wheel::get_instance();
+
+        $this->assertArrayNotHasKey('wheel', $w->respond(['success' => true], $off, ['email' => 'g@example.com']));
+        $this->assertArrayNotHasKey('wheel', $w->respond(['success' => true], $draft, ['email' => 'h@example.com']));
+        $this->assertSame(0, Spins::counts($off)['spins']);
+        $this->assertSame(0, Spins::counts($draft)['spins']);
     }
 
     public function test_what_reaches_the_page()

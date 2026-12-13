@@ -18,11 +18,6 @@ class PostsEmailDigest extends AbstractTriggers
         parent::__construct();
 
         add_action('mo_hourly_recurring_job', [$this, 'run_job']);
-        add_action('admin_init', function () {
-            if (isset($_GET['mo_ped_debug'])) {
-                $this->run_job();
-            }
-        });
     }
 
     public function last_processed_at($email_campaign_id)
@@ -458,11 +453,6 @@ class PostsEmailDigest extends AbstractTriggers
             $carbon_today = CarbonImmutable::today($timezone);
 
             $schedule_hour = $carbon_today->hour($schedule_time);
-
-            if (isset($_GET['mo_ped_debug'])) {
-                $this->create_and_send_campaign($email_campaign_id);
-                return;
-            }
 
             // A send by hand took this slot's place.
             if (self::SCHEDULE_MANUAL !== $schedule_interval && $this->is_skipped($email_campaign_id, $schedule_hour)) continue;
