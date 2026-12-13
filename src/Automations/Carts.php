@@ -2,6 +2,7 @@
 
 namespace MailOptin\Core\Automations;
 
+use MailOptin\Core\Audience\Subscription;
 use MailOptin\Core\Audience\Tokens;
 use MailOptin\Core\Automations\Triggers\Woo;
 use MailOptin\Core\Automations\Triggers\WooCartAbandoned;
@@ -237,7 +238,8 @@ class Carts
 
     protected static function ip_allows()
     {
-        $ip  = class_exists('\WC_Geolocation') ? \WC_Geolocation::get_ip_address() : ($_SERVER['REMOTE_ADDR'] ?? '');
+        // The connecting address, as the other rate limits use: forwarded-for headers are the sender's to set.
+        $ip  = Subscription::request_ip();
         $key = 'mo_cart_ip_' . md5((string)$ip);
         $n   = (int)get_transient($key);
 
