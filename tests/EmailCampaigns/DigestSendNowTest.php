@@ -158,6 +158,29 @@ class DigestSendNowTest extends WP_UnitTestCase
         $this->assertSame([], $this->digest->post_collection($this->campaign_id));
     }
 
+    public function test_a_query_string_does_not_send_the_digest_outside_its_schedule()
+    {
+        $this->post('Planting tulips in November', '2026-11-07 10:00:00');
+
+        // A visitor, not logged in, on admin-ajax.php (which runs admin_init).
+        wp_set_current_user(0);
+        $_GET['mo_ped_debug'] = $_REQUEST['mo_ped_debug'] = '1';
+
+        // What the digest hooks on admin_init (all of admin_init would send headers here).
+        global $wp_filter;
+        foreach ($wp_filter['admin_init']->callbacks as $callbacks) {
+            foreach ($callbacks as $callback) {
+                $fn = $callback['function'];
+                $owner = $fn instanceof \Closure ? (new \ReflectionFunction($fn))->getClosureThis() : (is_array($fn) && is_object($fn[0]) ? $fn[0] : null);
+                if ($owner instanceof PostsEmailDigest) call_user_func($fn);
+            }
+        }
+        $this->digest->run_job();
+
+        $this->assertSame([], $this->logs());
+        $this->assertSame(0, $this->queued());
+    }
+
     public function test_posts_the_digest_wouldnt_send_are_refused()
     {
         $this->post('Planting tulips in November', '2026-11-07 10:00:00');

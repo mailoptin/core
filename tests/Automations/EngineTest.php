@@ -99,6 +99,8 @@ class EngineTest extends WP_UnitTestCase
         TestEventTrigger::$stop      = '';
         TestEventTrigger::$available = true;
         Repo::flush_cache();
+        // Email IDs can come round again between tests (EmailLaunchTest makes its tables afresh in each).
+        Engine::flush_cache();
         update_option('timezone_string', 'Europe/London');
         reset_phpmailer_instance();
     }

@@ -257,4 +257,26 @@ class CartsTest extends EngineTest
         // records_guests() needs WooCommerce (not loaded in tests): an automation without the setting has it off.
         $this->assertArrayNotHasKey('guests', Repo::get($id)['trigger_settings']);
     }
+
+    public function test_the_guest_email_limit_per_ip_ignores_forwarded_headers()
+    {
+        // As WooCommerce's own geolocation does: a client-sent X-Real-IP wins over the connection.
+        if ( ! class_exists('\WC_Geolocation')) {
+            eval('class WC_Geolocation { public static function get_ip_address() { return isset($_SERVER["HTTP_X_REAL_IP"]) ? $_SERVER["HTTP_X_REAL_IP"] : ($_SERVER["REMOTE_ADDR"] ?? ""); } }');
+        }
+
+        $allows = new \ReflectionMethod(\MailOptin\Core\Automations\Carts::class, 'ip_allows');
+        $allows->setAccessible(true);
+
+        $_SERVER['REMOTE_ADDR'] = '198.51.100.23';
+        for ($i = 0; $i < \MailOptin\Core\Automations\Carts::IP_HOURLY_LIMIT; $i++) {
+            $_SERVER['HTTP_X_REAL_IP'] = '192.0.2.' . $i;
+            $this->assertTrue($allows->invoke(null));
+        }
+
+        $_SERVER['HTTP_X_REAL_IP'] = '192.0.2.200';
+        $this->assertFalse($allows->invoke(null), 'A new X-Real-IP does not reset the limit.');
+
+        unset($_SERVER['HTTP_X_REAL_IP']);
+    }
 }

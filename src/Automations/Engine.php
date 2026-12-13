@@ -673,6 +673,13 @@ class Engine
     /** @var array email campaign ID => campaign log ID, for this request */
     protected static $log_ids = [];
 
+    /** Forget what this request has looked up and queued (for tests, which run many "requests" in one). */
+    public static function flush_cache()
+    {
+        self::$log_ids  = [];
+        self::$to_start = [];
+    }
+
     public static function start_queued()
     {
         $to_start       = self::$to_start;

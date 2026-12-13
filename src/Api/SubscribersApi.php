@@ -42,43 +42,8 @@ class SubscribersApi
     {
         add_action('rest_api_init', [$this, 'routes']);
         add_filter('rest_post_dispatch', [$this, 'retry_after_header'], 10, 3);
-        // Early, so plugins that refuse anonymous REST requests see the key's user.
-        add_filter('determine_current_user', [$this, 'user_from_key'], 30);
-    }
-
-    /**
-     * Whether this request is for one of the Subscriber API's routes (not the rest of the REST API).
-     */
-    public static function is_api_request()
-    {
-        $route = isset($_GET['rest_route']) && is_string($_GET['rest_route']) ? $_GET['rest_route'] : '';
-
-        if ('' === $route) {
-            $path   = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
-            $prefix = '/' . trim(rest_get_url_prefix(), '/') . '/';
-            $at     = strpos($path, $prefix);
-            $route  = false === $at ? '' : substr($path, $at + strlen($prefix) - 1);
-        }
-
-        return (bool)preg_match('#^/' . preg_quote(self::NAMESPACE, '#') . '/(subscribers|lists|tags|fields)(/|$)#', $route);
-    }
-
-    public function user_from_key($user_id)
-    {
-        if ($user_id || ! self::is_api_request()) return $user_id;
-
-        $header = isset($_SERVER['HTTP_AUTHORIZATION']) && is_string($_SERVER['HTTP_AUTHORIZATION']) ? $_SERVER['HTTP_AUTHORIZATION'] : '';
-        if ('' === $header && isset($_SERVER['REDIRECT_HTTP_AUTHORIZATION']) && is_string($_SERVER['REDIRECT_HTTP_AUTHORIZATION'])) $header = $_SERVER['REDIRECT_HTTP_AUTHORIZATION'];
-
-        $key = preg_match('/^Bearer\s+(' . preg_quote(ApiKeys::PREFIX, '/') . '\S+)$/i', trim($header), $m) ? $m[1] : '';
-        if ('' === $key && isset($_SERVER['HTTP_X_MAILOPTIN_KEY']) && is_string($_SERVER['HTTP_X_MAILOPTIN_KEY'])) $key = trim($_SERVER['HTTP_X_MAILOPTIN_KEY']);
-
-        if ('' === $key || ( ! is_ssl() && ! self::insecure_allowed())) return $user_id;
-
-        $record = ApiKeys::verify($key);
-
-        // The permission checks still decide read or write access and apply the rate limit.
-        return $record ? (int)$record['user_id'] : $user_id;
+        // A key sets the current user only in check_access(), the routes' own permission check, never
+        // earlier (determine_current_user): WordPress can route a request elsewhere than its URL says.
     }
 
     /* ---------------------------------------------------------------------------------------------

@@ -82,7 +82,7 @@ class WooOrderStatus extends AbstractTrigger
 
     public function stops_when()
     {
-        return __('The order is refunded, cancelled, failed or deleted, or they unsubscribe.', 'mailoptin');
+        return __('The order moves to refunded, cancelled or failed, or is deleted, or they unsubscribe.', 'mailoptin');
     }
 
     public function listen()
@@ -92,7 +92,7 @@ class WooOrderStatus extends AbstractTrigger
 
     public function status_changed($order_id, $from, $to)
     {
-        $order = Woo::order($order_id);
+        $order = $this->order($order_id);
 
         if ( ! $order || ! is_email(Woo::order_email($order))) return;
 
@@ -103,7 +103,7 @@ class WooOrderStatus extends AbstractTrigger
     {
         if (sanitize_key($settings['status'] ?? 'completed') !== ($context['status'] ?? '')) return false;
 
-        $order = Woo::order($context['order_id'] ?? 0);
+        $order = $this->order($context['order_id'] ?? 0);
 
         if ( ! $order) return false;
 
@@ -118,15 +118,32 @@ class WooOrderStatus extends AbstractTrigger
         return true;
     }
 
+    /**
+     * Before each email: the order still exists and hasn't moved to refunded, cancelled or failed.
+     * The status that started the run doesn't stop it: a "payment failed" follow-up starts on a
+     * failed order, and must still send while the order is failed.
+     */
     public function stop_reason($run)
     {
-        $order = Woo::order($run['context']['order_id'] ?? 0);
+        $order = $this->order($run['context']['order_id'] ?? 0);
 
         if ( ! $order) return 'order_deleted';
 
-        if (in_array($order->get_status(), ['refunded', 'cancelled', 'failed'], true)) return 'order_' . $order->get_status();
+        $status = $order->get_status();
+
+        if ($status === ($run['context']['status'] ?? '')) return '';
+
+        if (in_array($status, ['refunded', 'cancelled', 'failed'], true)) return 'order_' . $status;
 
         return '';
+    }
+
+    /**
+     * @return \WC_Order|null
+     */
+    protected function order($order_id)
+    {
+        return Woo::order($order_id);
     }
 
     public function checks()
