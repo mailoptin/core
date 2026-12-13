@@ -467,4 +467,30 @@ class CampaignSettingsStorageTest extends WP_UnitTestCase
         $this->assertSame('option', $manager->get_setting('mo_optin_campaign[1][headline]')->type);
         $this->assertInstanceOf(\MailOptin\Core\Admin\Customizer\EmailCampaign\EC_Customizer_Setting::class, $manager->get_setting('mo_email_campaigns[1][schedule_digit]'));
     }
+    public function test_front_end_reads_every_optin_campaigns_settings_in_one_query()
+    {
+        if ( ! defined('MAILOPTIN_VERSION_NUMBER')) define('MAILOPTIN_VERSION_NUMBER', 'tests');
+
+        for ($i = 0; $i < 6; $i++) {
+            $id = OptinCampaignsRepository::add_optin_campaign(wp_generate_password(10, false), "Form $i", 'BareMetal', 'lightbox');
+            Settings::save(Settings::TYPE_OPTIN, $id, ['activate_optin' => true]);
+        }
+        Settings::flush_cache();
+        wp_cache_delete('mo_get_optin_ids', 'mailoptin');
+
+        $reads = 0;
+        $count = function ($query) use (&$reads) {
+            if (false !== strpos($query, Settings::table())) $reads++;
+
+            return $query;
+        };
+        add_filter('query', $count);
+
+        \MailOptin\Core\RegisterScripts::get_instance()->mobile_detect_js();
+
+        remove_filter('query', $count);
+
+        $this->assertSame(1, $reads);
+        $this->assertFalse(wp_script_is('mo-mobile-detect', 'enqueued'), 'No form hides on a device.');
+    }
 }

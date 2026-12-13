@@ -6,6 +6,7 @@ namespace MailOptin\Core;
 use MailOptin\Core\OptinForms\Recaptcha;
 use MailOptin\Core\OptinForms\Turnstile;
 use MailOptin\Core\PluginSettings\Settings;
+use MailOptin\Core\Repositories\CampaignSettingsRepository;
 use MailOptin\Core\Repositories\OptinCampaignsRepository;
 
 class RegisterScripts
@@ -93,6 +94,9 @@ class RegisterScripts
         $ids = OptinCampaignsRepository::get_optin_campaign_ids();
 
         if ( ! is_array($ids) || empty($ids)) return;
+
+        // One query for every campaign's settings, not one per campaign on every page view.
+        CampaignSettingsRepository::prime(CampaignSettingsRepository::TYPE_OPTIN, $ids);
 
         $status = false;
 
