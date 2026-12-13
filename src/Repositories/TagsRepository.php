@@ -319,6 +319,24 @@ class TagsRepository extends AbstractRepository
     }
 
     /**
+     * When a subscriber got each of their tags.
+     *
+     * @return array tag_id => created_at (UTC, Y-m-d H:i:s)
+     */
+    public static function added_at($subscriber_id)
+    {
+        $subscriber_id = absint($subscriber_id);
+
+        if ( ! $subscriber_id) return [];
+
+        $rows = self::wpdb()->get_results(self::wpdb()->prepare('SELECT tag_id, created_at FROM ' . self::links_table() . ' WHERE subscriber_id = %d', $subscriber_id), 'ARRAY_A');
+
+        return array_column(array_map(function ($row) {
+            return ['tag_id' => (int)$row['tag_id'], 'created_at' => (string)$row['created_at']];
+        }, (array)$rows), 'created_at', 'tag_id');
+    }
+
+    /**
      * @param int[] $subscriber_ids
      *
      * @return array subscriber_id => [tag_id => name], by name

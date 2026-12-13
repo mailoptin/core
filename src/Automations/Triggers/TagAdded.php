@@ -95,6 +95,17 @@ class TagAdded extends AbstractTrigger
     public function listen()
     {
         add_action('mo_subscriber_tags_added', [$this, 'tagged']);
+        // A double opt-in signup is tagged while it waits for confirmation, when it can't start
+        // anything yet: its tags start their automations once it is confirmed.
+        add_action('mo_subscriber_confirmed', [$this, 'confirmed'], 20);
+    }
+
+    /** They confirmed: start what their tags would have started had they been subscribed. */
+    public function confirmed($subscriber_id)
+    {
+        $tag_ids = TagsRepository::ids_for_subscribers([$subscriber_id])[(int)$subscriber_id] ?? [];
+
+        if ( ! empty($tag_ids)) $this->tagged([(int)$subscriber_id => $tag_ids]);
     }
 
     public function tagged($added)
@@ -116,8 +127,14 @@ class TagAdded extends AbstractTrigger
 
             if ( ! $subscriber) continue;
 
+            // When they got the tag makes each tagging its own event, and the same tagging seen twice
+            // (when it's added, then again when they confirm) one event.
+            $added_at = TagsRepository::added_at($subscriber_id);
+
             foreach ($tag_ids as $tag_id) {
-                $this->start($subscriber['email'], 'tag-' . absint($tag_id) . '-' . gmdate('YmdHis'), ['tag_id' => absint($tag_id)]);
+                $when = preg_replace('/\D/', '', $added_at[$tag_id] ?? '') ?: gmdate('YmdHis');
+
+                $this->start($subscriber['email'], 'tag-' . absint($tag_id) . '-' . $when, ['tag_id' => absint($tag_id)]);
             }
         }
     }

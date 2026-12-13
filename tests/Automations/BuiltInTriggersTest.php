@@ -191,6 +191,62 @@ class BuiltInTriggersTest extends EngineTest
         $this->assertCount(0, $this->deliver());
     }
 
+    public function test_a_tag_from_a_double_opt_in_signup_starts_it_once_they_confirm()
+    {
+        $list = ListsRepository::create(['name' => 'Ebook', 'double_optin' => 1]);
+        $tag  = TagsRepository::create('ebook');
+        $id   = $this->automation_for('tag_added', ['tag_id' => $tag, 'runs' => 'every'], [$this->email_step('Your ebook {{tag.name}}')]);
+
+        Subscription::subscribe('reader@example.org', $list, ['tags' => [$tag]]);
+        $this->assertCount(0, $this->runs($id), 'Nothing starts while they are pending.');
+
+        $subscriber = Subscribers::get_by_email('reader@example.org');
+        Subscription::confirm($subscriber['id']);
+        $this->assertCount(1, $this->runs($id));
+
+        // Clicking the link again isn't a new event.
+        Subscription::confirm($subscriber['id']);
+        $this->assertCount(1, $this->runs($id));
+
+        $sent = $this->deliver();
+        $this->assertCount(1, $sent);
+        $this->assertStringContainsString('Your ebook ebook', $sent[0]['subject']);
+    }
+
+    public function test_confirming_another_list_does_not_start_a_tag_again()
+    {
+        $news   = ListsRepository::create(['name' => 'News', 'double_optin' => 1]);
+        $offers = ListsRepository::create(['name' => 'Offers', 'double_optin' => 1]);
+        $tag    = TagsRepository::create('vip');
+        $id     = $this->automation_for('tag_added', ['tag_id' => $tag, 'runs' => 'every'], [$this->email_step('VIP')]);
+
+        Subscription::subscribe('twice@example.org', $news);
+        $subscriber = Subscribers::get_by_email('twice@example.org');
+        Subscription::confirm($subscriber['id']);
+        $this->assertCount(0, $this->runs($id));
+
+        // Already confirmed: getting the tag starts it, once.
+        TagsRepository::add_to_subscribers([$tag], [$subscriber['id']]);
+        $runs = $this->runs($id);
+        $this->assertCount(1, $runs);
+
+        // As if they got it an hour ago.
+        global $wpdb;
+        $an_hour_ago = gmdate('Y-m-d H:i:s', time() - HOUR_IN_SECONDS);
+        $wpdb->update(TagsRepository::links_table(), ['created_at' => $an_hour_ago], ['subscriber_id' => $subscriber['id'], 'tag_id' => $tag]);
+        $wpdb->update(Repo::runs_table(), ['trigger_ref' => 'tag-' . $tag . '-' . gmdate('YmdHis', time() - HOUR_IN_SECONDS), 'status' => Repo::RUN_COMPLETED], ['id' => $runs[0]['id']]);
+
+        // Confirming a second list sees the same tag, from the same tagging.
+        Subscription::subscribe('twice@example.org', $offers);
+        Subscription::confirm($subscriber['id']);
+        $this->assertCount(1, $this->runs($id));
+
+        // Losing the tag and getting it again is a new event.
+        TagsRepository::remove_from_subscribers([$tag], [$subscriber['id']]);
+        TagsRepository::add_to_subscribers([$tag], [$subscriber['id']]);
+        $this->assertCount(2, $this->runs($id));
+    }
+
     public function test_someone_who_unsubscribes_while_waiting_gets_nothing_more()
     {
         $list = ListsRepository::create(['name' => 'Tagged', 'double_optin' => 0]);
