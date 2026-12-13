@@ -477,8 +477,10 @@ class CampaignActivityRepository extends AbstractRepository
      * "Didn't open" means they were sent the campaign (or, for any campaign, at least one in the
      * period) and no open was seen. Opens are an estimate, so this includes people who read it with
      * images off.
+     *
+     * @param array|null $window see window_sql(): only subscribers in this id range are looked at
      */
-    public static function condition_sql($condition)
+    public static function condition_sql($condition, $window = null)
     {
         $condition = self::clean_condition($condition);
 
@@ -489,11 +491,15 @@ class CampaignActivityRepository extends AbstractRepository
         $queue = SendQueueRepository::table();
         $since = $condition['days'] ? gmdate('Y-m-d H:i:s', time() - $condition['days'] * DAY_IN_SECONDS) : null;
 
-        if ('never_engaged' === $condition['what']) return self::never_engaged_sql($since);
+        if ('never_engaged' === $condition['what']) return self::never_engaged_sql($since, $window);
         $type  = in_array($condition['what'], ['opened', 'not_opened'], true) ? self::TYPE_OPEN : self::TYPE_CLICK;
 
-        $activity = $wpdb->prepare("SELECT 1 FROM $table a WHERE a.subscriber_id = s.id AND a.type = %s", $type);
-        $sent     = "SELECT 1 FROM $queue q WHERE q.recipient_id = s.id AND q.recipient_type = 'subscriber' AND q.status = 'sent'";
+        // Semi-joins on sets computed once (IN / NOT IN a subquery of ids) rather than an EXISTS run for
+        // every subscriber: MySQL materializes each set and probes it, where the correlated form ran
+        // an index lookup per subscriber per condition. Both id columns are NOT NULL, so NOT IN means
+        // the same as NOT EXISTS.
+        $activity = $wpdb->prepare("SELECT a.subscriber_id FROM $table a WHERE a.type = %s", $type);
+        $sent     = "SELECT q.recipient_id FROM $queue q WHERE q.recipient_type = 'subscriber' AND q.status = 'sent'";
 
         if ($condition['campaign']) {
             $activity .= $wpdb->prepare(' AND a.campaign_log_id = %d', $condition['campaign']);
@@ -505,18 +511,56 @@ class CampaignActivityRepository extends AbstractRepository
             $sent     .= $wpdb->prepare(' AND q.sent_at >= %s', $since);
         }
 
-        if (in_array($condition['what'], ['opened', 'clicked'], true)) return "EXISTS ($activity)";
+        $activity .= self::window_sql('a.subscriber_id', $window);
+        $sent     .= self::window_sql('q.recipient_id', $window);
+
+        if (in_array($condition['what'], ['opened', 'clicked'], true)) return "s.id IN ($activity)";
 
         // Only campaigns that were tracked and whose activity is still kept: the others would make
         // everyone they were sent to look unengaged.
-        $stats = self::stats_table();
-        $sent .= $wpdb->prepare(
-            " AND q.campaign_log_id IN (SELECT t.campaign_log_id FROM $stats t WHERE t.metric = %s) AND q.campaign_log_id NOT IN (SELECT p.campaign_log_id FROM $stats p WHERE p.metric = %s)",
-            self::TYPE_OPEN === $type ? self::METRIC_OPEN_TRACKED : self::METRIC_CLICK_TRACKED,
-            self::METRIC_PRUNED
-        ) . self::kept_sends_sql('q');
+        $sent .= self::tracked_campaigns_sql('q', [self::TYPE_OPEN === $type ? self::METRIC_OPEN_TRACKED : self::METRIC_CLICK_TRACKED]) . self::kept_sends_sql('q');
 
-        return "(EXISTS ($sent) AND NOT EXISTS ($activity))";
+        return "(s.id IN ($sent) AND s.id NOT IN ($activity))";
+    }
+
+    /**
+     * Limits the send queue to campaigns tracked for any of $metrics whose activity hasn't been pruned.
+     * The ids are listed rather than left as a subquery: with a list, MySQL reads a window of
+     * subscribers' sends by the recipient key instead of every send of every tracked campaign.
+     *
+     * @param string $alias the send queue table's alias
+     */
+    protected static function tracked_campaigns_sql($alias, $metrics)
+    {
+        $wpdb  = self::wpdb();
+        $stats = self::stats_table();
+
+        $ids = array_map('absint', (array)$wpdb->get_col($wpdb->prepare(
+            "SELECT DISTINCT t.campaign_log_id FROM $stats t WHERE t.metric IN (" . implode(',', array_fill(0, count($metrics), '%s')) . ")
+            AND t.campaign_log_id NOT IN (SELECT p.campaign_log_id FROM $stats p WHERE p.metric = %s)",
+            array_merge(array_values($metrics), [self::METRIC_PRUNED])
+        )));
+
+        // Campaign log ids start at 1, so 0 matches none.
+        return " AND $alias.campaign_log_id IN (" . (empty($ids) ? '0' : implode(',', $ids)) . ')';
+    }
+
+    /**
+     * Limits a subscriber id column to ids above $window[0] and, unless it is 0, up to $window[1].
+     * Queueing reads a list in id windows; without this each batch's query reads the activity and
+     * sends of the whole audience again.
+     *
+     * @param array|null $window [after id, up to id]
+     */
+    protected static function window_sql($column, $window)
+    {
+        if ( ! is_array($window)) return '';
+
+        $sql = self::wpdb()->prepare(" AND $column > %d", absint($window[0] ?? 0));
+
+        if ( ! empty($window[1])) $sql .= self::wpdb()->prepare(" AND $column <= %d", absint($window[1]));
+
+        return $sql;
     }
 
     /**
@@ -545,30 +589,33 @@ class CampaignActivityRepository extends AbstractRepository
      * Sent at least NEVER_ENGAGED_MIN_SENT tracked campaigns in the period, and no open or click seen
      * on any of them. Opens are an estimate, so this is for reviewing people, not for sending to them.
      */
-    protected static function never_engaged_sql($since)
+    protected static function never_engaged_sql($since, $window = null)
     {
         $wpdb  = self::wpdb();
         $table = self::table();
         $queue = SendQueueRepository::table();
-        $stats = self::stats_table();
 
-        $sent = $wpdb->prepare(
-            "SELECT COUNT(DISTINCT q.campaign_log_id) FROM $queue q WHERE q.recipient_id = s.id AND q.recipient_type = 'subscriber' AND q.status = 'sent'
-            AND q.campaign_log_id IN (SELECT t.campaign_log_id FROM $stats t WHERE t.metric IN (%s, %s))
-            AND q.campaign_log_id NOT IN (SELECT p.campaign_log_id FROM $stats p WHERE p.metric = %s)",
-            self::METRIC_OPEN_TRACKED,
-            self::METRIC_CLICK_TRACKED,
-            self::METRIC_PRUNED
-        );
+        $where = "q.recipient_type = 'subscriber' AND q.status = 'sent'" . self::tracked_campaigns_sql('q', [self::METRIC_OPEN_TRACKED, self::METRIC_CLICK_TRACKED]);
 
-        $activity = "SELECT 1 FROM $table a WHERE a.subscriber_id = s.id";
+        $activity = "SELECT a.subscriber_id FROM $table a WHERE 1 = 1";
 
         if ($since) {
-            $sent     .= $wpdb->prepare(' AND q.sent_at >= %s', $since);
+            $where    .= $wpdb->prepare(' AND q.sent_at >= %s', $since);
             $activity .= $wpdb->prepare(' AND a.last_at >= %s', $since);
         }
 
-        return sprintf('((%s) >= %d AND NOT EXISTS (%s))', $sent, self::NEVER_ENGAGED_MIN_SENT, $activity);
+        $where    .= self::window_sql('q.recipient_id', $window);
+        $activity .= self::window_sql('a.subscriber_id', $window);
+
+        // Each set is computed once for the whole audience, not once per subscriber.
+        $sent = sprintf(
+            'SELECT q.recipient_id FROM %s q WHERE %s GROUP BY q.recipient_id HAVING COUNT(DISTINCT q.campaign_log_id) >= %d',
+            $queue,
+            $where,
+            self::NEVER_ENGAGED_MIN_SENT
+        );
+
+        return sprintf('(s.id IN (%s) AND s.id NOT IN (%s))', $sent, $activity);
     }
 
     /**

@@ -280,7 +280,7 @@ class SubscribersRepository extends AbstractRepository
 
         if (CampaignActivityRepository::is_ready()) {
             foreach ((array)($args['engagement'] ?? []) as $condition) {
-                $sql = CampaignActivityRepository::condition_sql($condition);
+                $sql = CampaignActivityRepository::condition_sql($condition, $args['id_window'] ?? null);
                 if ($sql) $where[] = $sql;
             }
         }
@@ -443,6 +443,48 @@ class SubscribersRepository extends AbstractRepository
             self::wpdb()->prepare("SELECT s.id, s.email FROM " . self::table() . " s WHERE $where AND s.id > %d ORDER BY s.id LIMIT %d", $params),
             'ARRAY_A'
         );
+    }
+
+    /**
+     * The next batch of get_list_recipients(), read as a window of the list's next $limit subscribed
+     * members. Opens and clicks conditions then only read that window's activity and sends, rather
+     * than the whole audience's on every batch, so queueing a 180k list reads them once in all.
+     * A window can hold fewer than $limit recipients (or none) before the end of the list.
+     *
+     * @return array [recipients, the after_id for the next batch or null when the list is done]
+     */
+    public static function get_list_recipients_window($list_id, $after_id = 0, $limit = 1000, $filters = [])
+    {
+        $after_id = absint($after_id);
+        $limit    = max(1, absint($limit));
+
+        $upto = (int)self::wpdb()->get_var(self::wpdb()->prepare(
+            'SELECT subscriber_id FROM ' . self::memberships_table() . ' WHERE list_id = %d AND status = %s AND subscriber_id > %d ORDER BY subscriber_id LIMIT 1 OFFSET %d',
+            absint($list_id),
+            self::STATUS_SUBSCRIBED,
+            $after_id,
+            $limit - 1
+        ));
+
+        $filters              = (array)$filters;
+        $filters['id_window'] = [$after_id, $upto];
+
+        list($where, $params) = self::list_recipients_where($list_id, $filters);
+
+        $where    .= ' AND s.id > %d';
+        $params[] = $after_id;
+
+        if ($upto) {
+            $where    .= ' AND s.id <= %d';
+            $params[] = $upto;
+        }
+
+        $recipients = self::wpdb()->get_results(
+            self::wpdb()->prepare("SELECT s.id, s.email FROM " . self::table() . " s WHERE $where ORDER BY s.id", $params),
+            'ARRAY_A'
+        );
+
+        return [(array)$recipients, $upto ?: null];
     }
 
     /**

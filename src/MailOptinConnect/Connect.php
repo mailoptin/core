@@ -2,6 +2,7 @@
 
 namespace MailOptin\MailOptinConnect;
 
+use MailOptin\Core\AsyncHandler\AsyncHandler;
 use MailOptin\Core\Audience\CampaignRenderer;
 use MailOptin\Core\Audience\Consent;
 use MailOptin\Core\Audience\Subscription;
@@ -32,6 +33,15 @@ class Connect extends AbstractConnect implements ConnectionInterface
     // Campaign log meta: every recipient was queued.
     const ENQUEUED_META = 'mo_audience_enqueued';
 
+    // Campaign log meta while queueing is under way: the last list subscriber ID queued, and how many
+    // of the customers, users and members selections are done. A retry picks up from them.
+    const ENQUEUE_AFTER_META = 'mo_audience_enqueue_after';
+    const ENQUEUE_SOURCES_META = 'mo_audience_enqueue_sources';
+
+    // Queueing that runs out of time carries on in a background request, with a cron event as backup.
+    const ENQUEUE_ASYNC_ACTION = 'mo_audience_enqueue';
+    const ENQUEUE_CRON_HOOK = 'mo_audience_enqueue_continue';
+
     public function __construct()
     {
         add_filter('mailoptin_registered_connections', [$this, 'register_connection']);
@@ -39,6 +49,8 @@ class Connect extends AbstractConnect implements ConnectionInterface
         add_filter('mo_optin_integrations_controls_after', [$this, 'integration_customizer_controls']);
         add_action('mo_tag_merged', [$this, 'replace_tag_in_forms'], 10, 2);
         add_action('mo_tag_deleted', [$this, 'replace_tag_in_forms']);
+        add_action('mailoptin_async_handler_job', [$this, 'enqueue_async_job'], 10, 2);
+        add_action(self::ENQUEUE_CRON_HOOK, [$this, 'continue_enqueue'], 10, 2);
 
         new CampaignAudience();
 
@@ -301,6 +313,42 @@ class Connect extends AbstractConnect implements ConnectionInterface
             return ['success' => true, 'status' => QueueRunner::LOG_STATUS_SENDING];
         }
 
+        $audience = $this->campaign_audience($email_campaign_id, $campaign_log_id);
+
+        if ( ! $audience) return ['success' => false];
+
+        // A retry of a send whose queueing was cut short carries on where it stopped.
+        if ( ! $this->enqueue_started($campaign_log_id)) {
+            CampaignRenderer::save_campaign_content($campaign_log_id, $audience['list_id'], $content_html, $content_text);
+        }
+
+        // An earlier attempt that failed may have left recipients to retry.
+        SendQueueRepository::retry_failed($campaign_log_id);
+
+        if ($this->lock_enqueue($campaign_log_id)) {
+            try {
+                $this->enqueue_audience($email_campaign_id, $campaign_log_id, $audience);
+            } finally {
+                $this->unlock_enqueue($campaign_log_id);
+            }
+        } else {
+            // Another request is queueing it. Check back in case that request has died.
+            $this->enqueue_later($email_campaign_id, $campaign_log_id, false);
+        }
+
+        // Still queueing: it goes on in the background and sending starts when it finishes. The log
+        // stays a draft until then, which the broadcast page shows as being queued.
+        return ['success' => true, 'status' => QueueRunner::LOG_STATUS_SENDING];
+    }
+
+    /**
+     * The campaign's list, segment and other audiences, or null (with the error logged) when it
+     * can't be sent: the segment is broken, the list is gone or nobody was chosen.
+     *
+     * @return array|null list_id, filters, sources (Sources::campaign_audience())
+     */
+    protected function campaign_audience($email_campaign_id, $campaign_log_id)
+    {
         $list_id = absint($this->get_email_campaign_list_id($email_campaign_id));
 
         // The segment is applied now, not when it was chosen, so recent matches are included.
@@ -309,62 +357,205 @@ class Connect extends AbstractConnect implements ConnectionInterface
         if (is_wp_error($filters)) {
             self::save_campaign_error_log($filters->get_error_message(), $campaign_log_id, $email_campaign_id);
 
-            return ['success' => false];
+            return null;
         }
 
         // Customers, users and members chosen as well as, or instead of, a list.
-        $audience = Sources::campaign_audience($email_campaign_id, $filters);
+        $sources = Sources::campaign_audience($email_campaign_id, $filters);
 
-        if (($list_id && ! ListsRepository::get($list_id)) || ( ! $list_id && empty($audience['selection']))) {
+        if (($list_id && ! ListsRepository::get($list_id)) || ( ! $list_id && empty($sources['selection']))) {
             self::save_campaign_error_log(
                 $list_id ? __('The selected list no longer exists.', 'mailoptin') : __('Choose a list, or customers, users or members, to send to.', 'mailoptin'),
                 $campaign_log_id,
                 $email_campaign_id
             );
 
-            return ['success' => false];
+            return null;
         }
 
-        CampaignRenderer::save_campaign_content($campaign_log_id, $list_id, $content_html, $content_text);
+        return ['list_id' => $list_id, 'filters' => $filters, 'sources' => $sources];
+    }
 
-        // An earlier attempt that failed may have left recipients to retry.
-        SendQueueRepository::retry_failed($campaign_log_id);
+    protected function enqueue_started($campaign_log_id)
+    {
+        return '' !== (string)AbstractCampaignLogMeta::get_campaignlog_meta($campaign_log_id, self::ENQUEUE_AFTER_META);
+    }
 
-        // A send interrupted while queueing picks up the rest; the queue skips anyone already in it.
-        $after_id = 0;
+    /**
+     * Seconds one request spends queueing before handing the rest to a background request. Segments
+     * on opens and clicks make each batch slower to read, and a 180k list can take minutes. Each
+     * request queues at least one batch, so 0 means one batch per request.
+     */
+    protected static function enqueue_time_budget()
+    {
+        return max(0, (int)apply_filters('mo_audience_enqueue_time_budget', 20));
+    }
 
-        if ($list_id) do {
-            $recipients = SubscribersRepository::get_list_recipients($list_id, $after_id, self::ENQUEUE_BATCH_SIZE, $filters);
+    /**
+     * Queue the campaign's recipients, in batches, saving progress after each so a retry or the
+     * continuation resumes rather than starting over. When everything is queued, sending starts.
+     *
+     * @return bool true when every recipient is queued
+     */
+    protected function enqueue_audience($email_campaign_id, $campaign_log_id, $audience)
+    {
+        $deadline = microtime(true) + self::enqueue_time_budget();
+        $batch    = max(1, (int)apply_filters('mo_audience_enqueue_batch_size', self::ENQUEUE_BATCH_SIZE));
+        $worked   = false;
+        $list_id  = $audience['list_id'];
+        $after_id = absint(AbstractCampaignLogMeta::get_campaignlog_meta($campaign_log_id, self::ENQUEUE_AFTER_META));
+        $done     = absint(AbstractCampaignLogMeta::get_campaignlog_meta($campaign_log_id, self::ENQUEUE_SOURCES_META));
+        $list_done = ! $list_id || $done > 0;
 
-            if (empty($recipients)) break;
+        if ( ! $this->enqueue_started($campaign_log_id)) {
+            AbstractCampaignLogMeta::update_campaignlog_meta($campaign_log_id, self::ENQUEUE_AFTER_META, 0);
+        }
 
-            SendQueueRepository::enqueue($campaign_log_id, $email_campaign_id, array_map(function ($recipient) {
-                return [
-                    'email'          => $recipient['email'],
-                    'recipient_type' => CampaignRenderer::RECIPIENT_TYPE,
-                    'recipient_id'   => $recipient['id'],
-                ];
-            }, $recipients));
+        while ( ! $list_done) {
+            if ($worked && microtime(true) >= $deadline) return $this->enqueue_later($email_campaign_id, $campaign_log_id);
 
-            $after_id = (int)end($recipients)['id'];
+            $worked = true;
 
-        } while (count($recipients) === self::ENQUEUE_BATCH_SIZE);
+            list($recipients, $next_after) = SubscribersRepository::get_list_recipients_window($list_id, $after_id, $batch, $audience['filters']);
+
+            if ( ! empty($recipients)) {
+                SendQueueRepository::enqueue($campaign_log_id, $email_campaign_id, array_map(function ($recipient) {
+                    return [
+                        'email'          => $recipient['email'],
+                        'recipient_type' => CampaignRenderer::RECIPIENT_TYPE,
+                        'recipient_id'   => $recipient['id'],
+                    ];
+                }, $recipients));
+
+            }
+
+            $list_done = null === $next_after;
+
+            if ( ! $list_done) {
+                $after_id = $next_after;
+                AbstractCampaignLogMeta::update_campaignlog_meta($campaign_log_id, self::ENQUEUE_AFTER_META, $after_id);
+            }
+        }
 
         // List subscribers first: someone who's also a customer is queued once, as a subscriber
-        // of the list (the queue ignores the same address and subscriber again).
-        foreach ($audience['selection'] as $item) {
-            $source = Sources::get($item['source']);
+        // of the list (the queue ignores the same address and subscriber again). Selection n is
+        // recorded as done by storing n + 1, so 1 also marks the list itself as done.
+        $selection = array_values($audience['sources']['selection']);
 
-            if ( ! $source) continue;
+        for ($i = max(0, $done - 1); $i < count($selection); $i++) {
+            if ($worked && microtime(true) >= $deadline) {
+                AbstractCampaignLogMeta::update_campaignlog_meta($campaign_log_id, self::ENQUEUE_SOURCES_META, $i + 1);
 
-            Sources::enqueue($campaign_log_id, $email_campaign_id, $source, $item['option'], $audience['narrow']);
+                return $this->enqueue_later($email_campaign_id, $campaign_log_id);
+            }
+
+            $worked = true;
+            $source = Sources::get($selection[$i]['source']);
+
+            if ($source) {
+                Sources::enqueue($campaign_log_id, $email_campaign_id, $source, $selection[$i]['option'], $audience['sources']['narrow']);
+            }
+
+            AbstractCampaignLogMeta::update_campaignlog_meta($campaign_log_id, self::ENQUEUE_SOURCES_META, $i + 2);
         }
 
         AbstractCampaignLogMeta::update_campaignlog_meta($campaign_log_id, self::ENQUEUED_META, 1);
+        AbstractCampaignLogMeta::delete_campaignlog_meta($campaign_log_id, self::ENQUEUE_AFTER_META);
+        AbstractCampaignLogMeta::delete_campaignlog_meta($campaign_log_id, self::ENQUEUE_SOURCES_META);
+        wp_clear_scheduled_hook(self::ENQUEUE_CRON_HOOK, [absint($campaign_log_id), absint($email_campaign_id)]);
 
         QueueRunner::get_instance()->start($campaign_log_id, $email_campaign_id, []);
 
-        return ['success' => true, 'status' => QueueRunner::LOG_STATUS_SENDING];
+        return true;
+    }
+
+    /**
+     * Carry on queueing in a background request, with a cron event in case that request never runs.
+     *
+     * @param bool $now false for the cron event alone
+     *
+     * @return bool false: queueing isn't finished
+     */
+    protected function enqueue_later($email_campaign_id, $campaign_log_id, $now = true)
+    {
+        $args = [absint($campaign_log_id), absint($email_campaign_id)];
+
+        if ($now) {
+            AsyncHandler::push_to_queue(self::ENQUEUE_ASYNC_ACTION, ['campaign_log_id' => $args[0], 'email_campaign_id' => $args[1]]);
+        }
+
+        if ( ! wp_next_scheduled(self::ENQUEUE_CRON_HOOK, $args)) {
+            wp_schedule_single_event(time() + MINUTE_IN_SECONDS, self::ENQUEUE_CRON_HOOK, $args);
+        }
+
+        return false;
+    }
+
+    /**
+     * One request queues a campaign at a time. A lock older than a few minutes belongs to a request
+     * that died.
+     */
+    protected function lock_enqueue($campaign_log_id)
+    {
+        $lock = 'mo_audience_enqueue_lock_' . absint($campaign_log_id);
+
+        if (add_option($lock, time(), '', 'no')) return true;
+
+        if ((int)get_option($lock) > time() - max(5 * MINUTE_IN_SECONDS, 3 * self::enqueue_time_budget())) return false;
+
+        update_option($lock, time(), false);
+
+        return true;
+    }
+
+    protected function unlock_enqueue($campaign_log_id)
+    {
+        delete_option('mo_audience_enqueue_lock_' . absint($campaign_log_id));
+    }
+
+    public function enqueue_async_job($action, $item)
+    {
+        if (self::ENQUEUE_ASYNC_ACTION !== $action || empty($item['campaign_log_id'])) return;
+
+        $this->continue_enqueue($item['campaign_log_id'], $item['email_campaign_id'] ?? 0);
+    }
+
+    /**
+     * Resume queueing a campaign that ran out of time. One request at a time: a background request
+     * and the backup cron event can both arrive.
+     */
+    public function continue_enqueue($campaign_log_id, $email_campaign_id)
+    {
+        $campaign_log_id   = absint($campaign_log_id);
+        $email_campaign_id = absint($email_campaign_id);
+
+        if ( ! $campaign_log_id || AbstractCampaignLogMeta::get_campaignlog_meta($campaign_log_id, self::ENQUEUED_META)) return;
+
+        // Only a send that started queueing and was cut short, not any log ID.
+        if ( ! $this->enqueue_started($campaign_log_id)) return;
+
+        // Another request is queueing it. Check again later in case that request dies part way.
+        if ( ! $this->lock_enqueue($campaign_log_id)) {
+            $this->enqueue_later($email_campaign_id, $campaign_log_id, false);
+
+            return;
+        }
+
+        try {
+            $audience = $this->campaign_audience($email_campaign_id, $campaign_log_id);
+
+            if ( ! $audience) {
+                AbstractCampaignLogMeta::delete_campaignlog_meta($campaign_log_id, self::ENQUEUE_AFTER_META);
+                AbstractCampaignLogMeta::delete_campaignlog_meta($campaign_log_id, self::ENQUEUE_SOURCES_META);
+                \MailOptin\Core\Logging\CampaignLogRepository::instance()->updateStatus($campaign_log_id, 'failed');
+
+                return;
+            }
+
+            $this->enqueue_audience($email_campaign_id, $campaign_log_id, $audience);
+        } finally {
+            $this->unlock_enqueue($campaign_log_id);
+        }
     }
 
     /**
