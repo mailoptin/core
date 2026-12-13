@@ -46,7 +46,31 @@ class Engine
     const LOG_META_KEY = 'mo_automation_email_campaign_id';
     const LOG_RENDERED_KEY = 'mo_automation_rendered_at';
 
+    /**
+     * Triggers load early on "init": the confirm link, the preference centre and the
+     * tracking endpoints are handled on "init" too (priority 5 and 10) and fire
+     * mo_subscriber_confirmed / mo_subscriber_subscribed there. Loading after them meant
+     * a double opt-in confirmation never started a "Tag added", "List joined" or
+     * "Optin signup" automation.
+     */
+    const LOAD_TRIGGERS_PRIORITY = 1;
+
     protected $worker_id;
+
+    /**
+     * Load the trigger registry on "init" before any MailOptin endpoint runs. Created after
+     * "init" (a late include, or tests): load now rather than never.
+     */
+    public static function register_trigger_loading()
+    {
+        if (did_action('init')) {
+            Triggers::get_instance()->load();
+
+            return;
+        }
+
+        add_action('init', [Triggers::get_instance(), 'load'], self::LOAD_TRIGGERS_PRIORITY);
+    }
 
     public function __construct()
     {
@@ -54,12 +78,7 @@ class Engine
 
         Carts::get_instance();
 
-        // Created after "init" (a late include, or tests): load now rather than never.
-        if (did_action('init')) {
-            Triggers::get_instance()->load();
-        } else {
-            add_action('init', [Triggers::get_instance(), 'load'], 20);
-        }
+        self::register_trigger_loading();
         add_action(self::TICK_HOOK, [$this, 'tick']);
 
         // Automation emails are personal and have no web version: no "View this email in your browser".

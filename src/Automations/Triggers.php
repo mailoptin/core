@@ -3,7 +3,8 @@
 namespace MailOptin\Core\Automations;
 
 /**
- * The registry of triggers. Filled on "init" through the mailoptin_automation_triggers action.
+ * The registry of triggers. Filled early on "init" (Engine::LOAD_TRIGGERS_PRIORITY) through the
+ * mailoptin_automation_triggers action; a trigger added later still listens (see add()).
  */
 class Triggers
 {
