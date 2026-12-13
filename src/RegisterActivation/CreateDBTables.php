@@ -381,6 +381,7 @@ class CreateDBTables
   PRIMARY KEY  (id),
   UNIQUE KEY campaign_recipient (campaign_log_id,email,recipient_id),
   KEY claim (campaign_log_id,status,next_attempt_at),
+  KEY claim_order (campaign_log_id,status,id),
   KEY sent_at (status,sent_at),
   KEY recipient (recipient_id,sent_at)
 ) $collate;";

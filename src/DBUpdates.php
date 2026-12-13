@@ -13,7 +13,7 @@ class DBUpdates
 {
     public static $instance;
 
-    const DB_VER = 26;
+    const DB_VER = 27;
 
     public function init_options()
     {
@@ -473,6 +473,21 @@ class DBUpdates
         dbDelta(CreateDBTables::email_log_table_sql($collate));
 
         \MailOptin\Core\Sending\Sending::add_site_mailer_option();
+    }
+
+    /**
+     * The send queue claims a campaign's next pending rows in id order. Without this key MySQL reads
+     * every pending row in the queue and sorts them on each claim.
+     */
+    public function update_routine_27()
+    {
+        global $wpdb;
+
+        $queue = $wpdb->prefix . Core::send_queue_table_name;
+
+        if ( ! $wpdb->get_var($wpdb->prepare("SHOW INDEX FROM $queue WHERE Key_name = %s", 'claim_order'))) {
+            $wpdb->query("ALTER TABLE $queue ADD KEY claim_order (campaign_log_id,status,id)");
+        }
     }
 
     public static function get_instance()

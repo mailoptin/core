@@ -98,20 +98,42 @@ class SendQueueRepository extends AbstractRepository
 
         self::release_expired($campaign_log_id);
 
-        self::wpdb()->query(
-            self::wpdb()->prepare(
-                "UPDATE $table SET status = %s, claimed_by = %s, claimed_until = %s
-                WHERE campaign_log_id = %d AND status = %s AND next_attempt_at <= %s
-                ORDER BY id LIMIT %d",
-                self::STATUS_CLAIMED,
-                $worker_id,
-                self::now($lease_seconds),
-                $campaign_log_id,
-                self::STATUS_PENDING,
-                self::now(),
-                $limit
-            )
-        );
+        // Two small steps rather than one UPDATE ... ORDER BY id LIMIT: MySQL runs that as a read of
+        // every pending row of every campaign plus a sort, and locks each row it reads. Here a plain
+        // read walks the (campaign_log_id, status, id) key for the first $limit ready rows, and the
+        // UPDATE locks only those, re-checking they are still pending so two workers never both take
+        // one. A worker that lost every row to another tries the next ones.
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+
+            $now = self::now();
+
+            $ids = array_map('intval', (array)self::wpdb()->get_col(
+                self::wpdb()->prepare(
+                    "SELECT id FROM $table WHERE campaign_log_id = %d AND status = %s AND next_attempt_at <= %s ORDER BY id LIMIT %d",
+                    $campaign_log_id,
+                    self::STATUS_PENDING,
+                    $now,
+                    $limit
+                )
+            ));
+
+            if (empty($ids)) break;
+
+            $claimed = (int)self::wpdb()->query(
+                self::wpdb()->prepare(
+                    "UPDATE $table SET status = %s, claimed_by = %s, claimed_until = %s
+                    WHERE id IN (" . implode(',', $ids) . ") AND campaign_log_id = %d AND status = %s AND next_attempt_at <= %s",
+                    self::STATUS_CLAIMED,
+                    $worker_id,
+                    self::now($lease_seconds),
+                    $campaign_log_id,
+                    self::STATUS_PENDING,
+                    $now
+                )
+            );
+
+            if ($claimed > 0) break;
+        }
 
         return self::wpdb()->get_results(
             self::wpdb()->prepare(

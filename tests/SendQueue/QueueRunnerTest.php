@@ -134,6 +134,77 @@ class QueueRunnerTest extends WP_UnitTestCase
         $this->assertEmpty(Queue::claim($this->campaign_log_id, 'worker-three', 2, 300));
     }
 
+    public function test_overlapping_claims_never_share_a_row()
+    {
+        global $wpdb;
+
+        Queue::enqueue($this->campaign_log_id, 7, $this->recipients(['a@example.com', 'b@example.com', 'c@example.com', 'd@example.com', 'e@example.com']));
+
+        // Worker two claims between worker one's read of the ready ids and its UPDATE, taking the same rows.
+        $second  = [];
+        $hijack  = function ($query) use (&$second, &$hijack) {
+            if (false !== strpos($query, "'worker-one'") && 0 === strpos(ltrim($query), 'UPDATE')) {
+                remove_filter('query', $hijack);
+                $second = Queue::claim($this->campaign_log_id, 'worker-two', 2, 300);
+            }
+
+            return $query;
+        };
+        add_filter('query', $hijack);
+
+        $first = Queue::claim($this->campaign_log_id, 'worker-one', 2, 300);
+
+        $this->assertCount(2, $second);
+        $this->assertCount(2, $first, 'The worker that lost the race takes the next ready rows instead.');
+        $this->assertEmpty(array_intersect(wp_list_pluck($first, 'id'), wp_list_pluck($second, 'id')));
+        $this->assertSame(['a@example.com', 'b@example.com'], wp_list_pluck($second, 'email'));
+        $this->assertSame(['c@example.com', 'd@example.com'], wp_list_pluck($first, 'email'));
+
+        foreach (array_merge($first, $second) as $row) {
+            $this->assertSame('claimed', $row['status']);
+        }
+
+        $claimed_by = $wpdb->get_col($wpdb->prepare("SELECT claimed_by FROM {$wpdb->prefix}mo_send_queue WHERE campaign_log_id = %d ORDER BY id", $this->campaign_log_id));
+        // get_col() reads an empty string as null: the last row is still unclaimed.
+        $this->assertSame(['worker-two', 'worker-two', 'worker-one', 'worker-one', null], $claimed_by);
+    }
+
+    public function test_claim_waits_for_next_attempt_and_keeps_to_its_campaign()
+    {
+        global $wpdb;
+
+        Queue::enqueue($this->campaign_log_id, 7, $this->recipients(['later@example.com', 'now@example.com']));
+        $wpdb->update($wpdb->prefix . 'mo_send_queue', ['next_attempt_at' => Queue::now(HOUR_IN_SECONDS)], ['email' => 'later@example.com']);
+
+        // Another campaign's ready rows are never taken.
+        Queue::enqueue($this->campaign_log_id + 1000, 7, $this->recipients(['other@example.com']));
+
+        $rows = Queue::claim($this->campaign_log_id, 'worker-one', 10, 300);
+        $this->assertSame(['now@example.com'], wp_list_pluck($rows, 'email'));
+
+        // Once the retry time passes the row is ready.
+        $wpdb->update($wpdb->prefix . 'mo_send_queue', ['next_attempt_at' => Queue::now(-1)], ['email' => 'later@example.com']);
+        $this->assertSame(['later@example.com', 'now@example.com'], wp_list_pluck(Queue::claim($this->campaign_log_id, 'worker-one', 10, 300), 'email'), 'A claim returns every row this worker holds for the campaign.');
+        $this->assertSame('pending', $wpdb->get_var("SELECT status FROM {$wpdb->prefix}mo_send_queue WHERE email = 'other@example.com'"));
+    }
+
+    public function test_claim_order_key_routine_is_idempotent()
+    {
+        global $wpdb;
+
+        $table = $wpdb->prefix . 'mo_send_queue';
+        $wpdb->query("ALTER TABLE $table DROP INDEX claim_order");
+
+        $wpdb->suppress_errors(false);
+        $wpdb->last_error = '';
+
+        \MailOptin\Core\DBUpdates::get_instance()->update_routine_27();
+        \MailOptin\Core\DBUpdates::get_instance()->update_routine_27();
+
+        $this->assertSame('', $wpdb->last_error);
+        $this->assertSame(['campaign_log_id', 'status', 'id'], $wpdb->get_col("SELECT Column_name FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '$table' AND INDEX_NAME = 'claim_order' ORDER BY SEQ_IN_INDEX"));
+    }
+
     public function test_sends_everyone_and_completes_the_campaign()
     {
         $this->runner->start($this->campaign_log_id, 7, $this->recipients(['a@example.com', 'b@example.com', 'c@example.com']));
