@@ -204,7 +204,10 @@ class CampaignRenderer
 
         Subscribers::log_event($row['recipient_id'], Subscribers::EVENT_SENT, [], $campaign_log_id);
 
-        if (\MailOptin\Core\Repositories\CampaignActivityRepository::is_ready()) \MailOptin\Core\Repositories\CampaignActivityRepository::record_sent($campaign_log_id);
+        if (\MailOptin\Core\Repositories\CampaignActivityRepository::is_ready()) {
+            \MailOptin\Core\Repositories\CampaignActivityRepository::record_sent($campaign_log_id);
+            \MailOptin\Core\Repositories\CampaignActivityRepository::mark_first_sent($campaign_log_id);
+        }
     }
 
     /**

@@ -13,7 +13,7 @@ class DBUpdates
 {
     public static $instance;
 
-    const DB_VER = 28;
+    const DB_VER = 29;
 
     public function init_options()
     {
@@ -519,6 +519,16 @@ class DBUpdates
                 wp_cache_delete('alloptions', 'options');
             }
         }
+    }
+
+    /**
+     * When each campaign first went to a subscriber, for listing sent campaigns from the campaign
+     * totals rather than the send queue (which old sends are now pruned from).
+     */
+    public function update_routine_29()
+    {
+        // Update 22 made the campaign totals table, so it exists by now.
+        \MailOptin\Core\Repositories\CampaignActivityRepository::backfill_first_sent();
     }
 
     public static function get_instance()

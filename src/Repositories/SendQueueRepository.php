@@ -378,7 +378,95 @@ class SendQueueRepository extends AbstractRepository
             $counts[$row['status']] = (int)$row['total'];
         }
 
+        // Rows deleted after the retention period still count.
+        if (CampaignActivityRepository::is_ready()) {
+            foreach (self::wpdb()->get_results(self::wpdb()->prepare(
+                'SELECT metric, value FROM ' . CampaignActivityRepository::stats_table() . ' WHERE campaign_log_id = %d AND metric IN (%s, %s)',
+                $campaign_log_id, self::METRIC_PRUNED_SENT, self::METRIC_PRUNED_SKIPPED
+            ), 'ARRAY_A') as $row) {
+                $counts[self::METRIC_PRUNED_SENT === $row['metric'] ? self::STATUS_SENT : self::STATUS_SKIPPED] += (int)$row['value'];
+            }
+        }
+
         return $counts;
+    }
+
+    // Campaign totals (campaign_stats) of sent and skipped rows deleted by prune_finished().
+    const METRIC_PRUNED_SENT = 'queue_pruned_sent';
+    const METRIC_PRUNED_SKIPPED = 'queue_pruned_skipped';
+
+    /**
+     * Delete sent and skipped rows older than $before_utc, in batches, keeping what the engagement
+     * filters still read: sends of campaigns that are tracked, still have their opens and clicks,
+     * and aren't welcome emails. Those count towards "didn't open" and "never engaged" for as long
+     * as the campaign's activity is kept, so they go once the campaign's activity is pruned. Welcome
+     * emails' sends older than the retention period are already ignored (see
+     * CampaignActivityRepository::kept_sends_sql()). The numbers deleted are added to the
+     * campaign's totals, so counts() and the reports built on it don't change.
+     *
+     * @param string $before_utc
+     * @param int $batches
+     * @param int $batch_size
+     *
+     * @return int rows deleted
+     */
+    public static function prune_finished($before_utc, $batches = 40, $batch_size = 5000)
+    {
+        if ( ! CampaignActivityRepository::is_ready()) return 0;
+
+        $wpdb    = self::wpdb();
+        $table   = self::table();
+        $stats   = CampaignActivityRepository::stats_table();
+        $ongoing = $wpdb->prepare('SELECT m.campaign_log_id FROM ' . $wpdb->prefix . Core::campaign_log_meta_table_name . ' m WHERE m.meta_key = %s', 'mo_welcome_list_id');
+        $deleted = 0;
+
+        $sql = $wpdb->prepare(
+            "SELECT id, campaign_log_id, status FROM $table WHERE (
+                (status = %s AND sent_at < %s AND (
+                    campaign_log_id IN (SELECT p.campaign_log_id FROM $stats p WHERE p.metric = %s)
+                    OR campaign_log_id IN ($ongoing)
+                    OR campaign_log_id NOT IN (SELECT t.campaign_log_id FROM $stats t WHERE t.metric IN (%s, %s))
+                ))
+                OR (status = %s AND COALESCE(sent_at, next_attempt_at) < %s)
+            ) LIMIT %d",
+            self::STATUS_SENT,
+            $before_utc,
+            CampaignActivityRepository::METRIC_PRUNED,
+            CampaignActivityRepository::METRIC_OPEN_TRACKED,
+            CampaignActivityRepository::METRIC_CLICK_TRACKED,
+            self::STATUS_SKIPPED,
+            $before_utc,
+            $batch_size
+        );
+
+        for ($i = 0; $i < $batches; $i++) {
+            $rows = $wpdb->get_results($sql, 'ARRAY_A');
+
+            if (empty($rows)) break;
+
+            $totals = [];
+            foreach ($rows as $row) {
+                $metric = self::STATUS_SENT === $row['status'] ? self::METRIC_PRUNED_SENT : self::METRIC_PRUNED_SKIPPED;
+                $totals[(int)$row['campaign_log_id']][$metric] = ($totals[(int)$row['campaign_log_id']][$metric] ?? 0) + 1;
+            }
+
+            $removed = (int)$wpdb->query("DELETE FROM $table WHERE id IN (" . implode(',', array_map('absint', wp_list_pluck($rows, 'id'))) . ')');
+
+            foreach ($totals as $campaign_log_id => $metrics) {
+                foreach ($metrics as $metric => $count) {
+                    $wpdb->query($wpdb->prepare(
+                        "INSERT INTO $stats (campaign_log_id, metric, value) VALUES (%d, %s, %d) ON DUPLICATE KEY UPDATE value = value + VALUES(value)",
+                        $campaign_log_id, $metric, $count
+                    ));
+                }
+            }
+
+            $deleted += $removed;
+
+            if (count($rows) < $batch_size) break;
+        }
+
+        return $deleted;
     }
 
     public static function has_unfinished($campaign_log_id)

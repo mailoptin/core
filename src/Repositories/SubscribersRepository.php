@@ -526,6 +526,32 @@ class SubscribersRepository extends AbstractRepository
         return [implode(' AND ', $where), $params];
     }
 
+    /**
+     * Delete "sent" timeline events older than $before_utc, in batches. Every campaign email adds one
+     * per person; their opens and clicks go after the same retention period.
+     *
+     * @return int events deleted
+     */
+    public static function prune_sent_events($before_utc, $batches = 40, $batch_size = 5000)
+    {
+        $deleted = 0;
+
+        for ($i = 0; $i < $batches; $i++) {
+            $removed = (int)self::wpdb()->query(self::wpdb()->prepare(
+                'DELETE FROM ' . self::events_table() . ' WHERE type = %s AND created_at < %s LIMIT %d',
+                self::EVENT_SENT,
+                $before_utc,
+                $batch_size
+            ));
+
+            $deleted += $removed;
+
+            if ($removed < $batch_size) break;
+        }
+
+        return $deleted;
+    }
+
     public static function log_event($subscriber_id, $type, $meta = [], $campaign_log_id = 0)
     {
         return self::wpdb()->insert(self::events_table(), [

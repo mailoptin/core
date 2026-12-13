@@ -319,6 +319,12 @@ class Tracking
         for ($i = 0; $i < 10 && Activity::prune($before) > 0; $i++) {
             continue;
         }
+
+        // Then what the send queue and the subscriber timelines keep of each email sent, after the
+        // same period, in batches too: on a busy site these grow by every email. Engagement filters
+        // keep the sends they still read; what's left is picked up by the next day's run.
+        \MailOptin\Core\Repositories\SendQueueRepository::prune_finished($before);
+        \MailOptin\Core\Repositories\SubscribersRepository::prune_sent_events($before);
     }
 
     /**

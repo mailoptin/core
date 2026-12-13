@@ -35,6 +35,11 @@ class CampaignActivityRepository extends AbstractRepository
     // them nobody can be shown as not having opened or clicked it.
     const METRIC_OPEN_TRACKED = 'open_tracked';
     const METRIC_CLICK_TRACKED = 'click_tracked';
+    // When the campaign first went out to a subscriber, in seconds since 1970 UTC. Lets the
+    // engagement filters list sent campaigns without reading the send queue.
+    const METRIC_FIRST_SENT = 'first_sent';
+
+    const SENT_CAMPAIGNS_CACHE_GROUP = 'mo_sent_campaigns';
 
     protected static $link_cache = [];
 
@@ -95,6 +100,7 @@ class CampaignActivityRepository extends AbstractRepository
     {
         self::$link_cache = [];
         self::$marked     = [];
+        wp_cache_delete('list', self::SENT_CAMPAIGNS_CACHE_GROUP);
     }
 
     public static function get_link($link_id)
@@ -219,6 +225,28 @@ class CampaignActivityRepository extends AbstractRepository
             $campaign_log_id,
             $metric
         ));
+    }
+
+    /**
+     * Note when a campaign first went out to a subscriber. Once per campaign per request; an earlier
+     * time already stored is kept.
+     */
+    public static function mark_first_sent($campaign_log_id)
+    {
+        $key = $campaign_log_id . ':' . self::METRIC_FIRST_SENT;
+
+        if (isset(self::$marked[$key])) return;
+
+        self::$marked[$key] = true;
+
+        self::wpdb()->query(self::wpdb()->prepare(
+            'INSERT IGNORE INTO ' . self::stats_table() . ' (campaign_log_id, metric, value) VALUES (%d, %s, %d)',
+            $campaign_log_id,
+            self::METRIC_FIRST_SENT,
+            time()
+        ));
+
+        wp_cache_delete('list', self::SENT_CAMPAIGNS_CACHE_GROUP);
     }
 
     public static function is_pruned($campaign_log_id)
@@ -625,20 +653,52 @@ class CampaignActivityRepository extends AbstractRepository
      */
     public static function sent_campaigns($limit = 50)
     {
-        $queue = SendQueueRepository::table();
+        $limit = absint($limit);
+
+        // Asked for by more than one filter on a screen: read once per request.
+        wp_cache_add_non_persistent_groups([self::SENT_CAMPAIGNS_CACHE_GROUP]);
+        $cached = wp_cache_get('list', self::SENT_CAMPAIGNS_CACHE_GROUP);
+
+        if (is_array($cached) && isset($cached[$limit])) return $cached[$limit];
+
+        // From the campaign totals, not by grouping every row the send queue holds.
+        $stats = self::stats_table();
         $logs  = self::wpdb()->prefix . Core::campaign_log_table_name;
 
         $rows = self::wpdb()->get_results(self::wpdb()->prepare(
-            "SELECT q.campaign_log_id AS id, l.title, MIN(q.sent_at) AS first_sent FROM $queue q INNER JOIN $logs l ON l.id = q.campaign_log_id
-            WHERE q.recipient_type = 'subscriber' AND q.status = 'sent'
-            AND q.campaign_log_id IN (SELECT t.campaign_log_id FROM " . self::stats_table() . " t WHERE t.metric IN (%s, %s))
-            GROUP BY q.campaign_log_id, l.title ORDER BY first_sent DESC LIMIT %d",
+            "SELECT l.id, l.title FROM $stats f INNER JOIN $logs l ON l.id = f.campaign_log_id
+            WHERE f.metric = %s AND f.campaign_log_id IN (SELECT t.campaign_log_id FROM $stats t WHERE t.metric IN (%s, %s))
+            ORDER BY f.value DESC, l.id DESC LIMIT %d",
+            self::METRIC_FIRST_SENT,
             self::METRIC_OPEN_TRACKED,
             self::METRIC_CLICK_TRACKED,
             $limit
         ), 'ARRAY_A');
 
-        return wp_list_pluck($rows, 'title', 'id');
+        $cached         = is_array($cached) ? $cached : [];
+        $cached[$limit] = wp_list_pluck($rows, 'title', 'id');
+        wp_cache_set('list', $cached, self::SENT_CAMPAIGNS_CACHE_GROUP);
+
+        return $cached[$limit];
+    }
+
+    /**
+     * Fill in METRIC_FIRST_SENT for campaigns sent before it was recorded. Safe to run again: an
+     * earlier time wins.
+     */
+    public static function backfill_first_sent()
+    {
+        $queue = SendQueueRepository::table();
+
+        self::wpdb()->query(self::wpdb()->prepare(
+            'INSERT INTO ' . self::stats_table() . " (campaign_log_id, metric, value)
+            SELECT q.campaign_log_id, %s, TIMESTAMPDIFF(SECOND, '1970-01-01 00:00:00', MIN(q.sent_at)) FROM $queue q
+            WHERE q.recipient_type = %s AND q.status = %s AND q.sent_at IS NOT NULL GROUP BY q.campaign_log_id
+            ON DUPLICATE KEY UPDATE value = LEAST(value, VALUES(value))",
+            self::METRIC_FIRST_SENT,
+            \MailOptin\Core\Audience\CampaignRenderer::RECIPIENT_TYPE,
+            SendQueueRepository::STATUS_SENT
+        ));
     }
 
     /* ---------------------------------------------------------------------------------------------
