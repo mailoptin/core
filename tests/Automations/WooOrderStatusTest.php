@@ -28,6 +28,14 @@ class FakeShopOrder
 }
 
 /**
+ * An order with WooCommerce's is_paid(), whose paid statuses a store can add to (here "shipped").
+ */
+class FakePaidStatusOrder extends FakeShopOrder
+{
+    public function is_paid() { return in_array($this->status, ['processing', 'completed', 'shipped'], true); }
+}
+
+/**
  * The order status trigger as if WooCommerce were active, reading orders from a list.
  */
 class AvailableOrderStatusTrigger extends WooOrderStatus
@@ -141,5 +149,66 @@ class WooOrderStatusTest extends EngineTest
 
         $this->assertSame('order_cancelled', $this->orders->stop_reason($run));
         $this->assertSame('order_deleted', $this->orders->stop_reason(['context' => ['order_id' => 58, 'status' => 'failed']]));
+    }
+
+    public function test_a_failed_run_stops_once_the_order_is_paid()
+    {
+        AvailableOrderStatusTrigger::$orders[70] = new FakeShopOrder(70, 'failed');
+        $id = $this->order_automation('failed', [['type' => Repo::STEP_WAIT, 'settings' => ['amount' => 1, 'unit' => 'days']], $this->email_step('Your payment failed', '<p>Try again</p>')]);
+
+        $this->orders->status_changed(70, 'pending', 'failed');
+        $runs = $this->runs($id);
+        $this->assertCount(1, $runs);
+
+        $this->assertCount(0, $this->deliver(), 'Waiting a day.');
+
+        // They paid on a second try.
+        AvailableOrderStatusTrigger::$orders[70]->status = 'processing';
+        $this->make_due($runs[0]['id']);
+
+        $this->assertCount(0, $this->deliver());
+        $this->assertSame('order_paid', Repo::get_run($runs[0]['id'])['stop_reason']);
+        $this->assertSame('Order paid', \MailOptin\Core\Admin\SettingsPage\Automations_Page::reason_label('order_paid'));
+    }
+
+    public function test_unpaid_runs_stop_on_any_paid_status_and_paid_runs_are_not_affected()
+    {
+        foreach (['failed', 'pending', 'on-hold'] as $i => $started) {
+            foreach (['processing', 'completed'] as $j => $now) {
+                $order_id = 80 + $i * 2 + $j;
+                AvailableOrderStatusTrigger::$orders[$order_id] = new FakeShopOrder($order_id, $now);
+                $this->assertSame('order_paid', $this->orders->stop_reason(['context' => ['order_id' => $order_id, 'status' => $started]]), "$started then $now");
+            }
+        }
+
+        // Still unpaid, or back to awaiting payment: it carries on.
+        AvailableOrderStatusTrigger::$orders[90] = new FakeShopOrder(90, 'pending');
+        $this->assertSame('', $this->orders->stop_reason(['context' => ['order_id' => 90, 'status' => 'failed']]));
+
+        // A run started on a paid status isn't stopped by being paid.
+        AvailableOrderStatusTrigger::$orders[91] = new FakeShopOrder(91, 'completed');
+        $this->assertSame('', $this->orders->stop_reason(['context' => ['order_id' => 91, 'status' => 'processing']]));
+
+        // WooCommerce's is_paid() decides when the order has it: a status the store counts as paid stops it.
+        AvailableOrderStatusTrigger::$orders[92] = new FakePaidStatusOrder(92, 'shipped');
+        $this->assertSame('order_paid', $this->orders->stop_reason(['context' => ['order_id' => 92, 'status' => 'on-hold']]));
+        AvailableOrderStatusTrigger::$orders[93] = new FakePaidStatusOrder(93, 'shipped');
+        $this->assertSame('', $this->orders->stop_reason(['context' => ['order_id' => 93, 'status' => 'processing']]));
+    }
+
+    public function test_a_processing_run_still_sends_when_the_order_is_completed()
+    {
+        AvailableOrderStatusTrigger::$orders[94] = new FakeShopOrder(94, 'processing');
+        $id = $this->order_automation('processing', [['type' => Repo::STEP_WAIT, 'settings' => ['amount' => 1, 'unit' => 'days']], $this->email_step('Thanks for your order')]);
+
+        $this->orders->status_changed(94, 'pending', 'processing');
+        $runs = $this->runs($id);
+        $this->assertCount(0, $this->deliver(), 'Waiting a day.');
+
+        AvailableOrderStatusTrigger::$orders[94]->status = 'completed';
+        $this->make_due($runs[0]['id']);
+
+        $this->assertCount(1, $this->deliver());
+        $this->assertSame('', (string)Repo::get_run($runs[0]['id'])['stop_reason']);
     }
 }

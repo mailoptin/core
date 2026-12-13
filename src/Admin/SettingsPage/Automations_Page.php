@@ -1153,6 +1153,7 @@ class Automations_Page
             'order_refunded'     => __('Order refunded', 'mailoptin'),
             'order_cancelled'    => __('Order cancelled', 'mailoptin'),
             'order_failed'       => __('Order failed', 'mailoptin'),
+            'order_paid'         => __('Order paid', 'mailoptin'),
             'orders_cancelled'   => __('Fewer paid orders than the number', 'mailoptin'),
             'email_missing'      => __('An email was deleted', 'mailoptin'),
             'automation_deleted' => __('Automation deleted', 'mailoptin'),

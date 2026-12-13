@@ -82,7 +82,7 @@ class WooOrderStatus extends AbstractTrigger
 
     public function stops_when()
     {
-        return __('The order moves to refunded, cancelled or failed, or is deleted, or they unsubscribe.', 'mailoptin');
+        return __('The order moves to refunded, cancelled or failed, or is deleted, or they unsubscribe. If it started on failed, pending payment or on hold, also when the order is paid.', 'mailoptin');
     }
 
     public function listen()
@@ -118,10 +118,14 @@ class WooOrderStatus extends AbstractTrigger
         return true;
     }
 
+    /** Statuses of an order not paid for yet: a run started on one of them is about the missing payment. */
+    const UNPAID_STATUSES = ['failed', 'pending', 'on-hold'];
+
     /**
      * Before each email: the order still exists and hasn't moved to refunded, cancelled or failed.
      * The status that started the run doesn't stop it: a "payment failed" follow-up starts on a
-     * failed order, and must still send while the order is failed.
+     * failed order, and must still send while the order is failed. Once paid, though, it stops: a
+     * run started while the order was unpaid (failed, pending, on hold) has nothing left to ask for.
      */
     public function stop_reason($run)
     {
@@ -129,13 +133,26 @@ class WooOrderStatus extends AbstractTrigger
 
         if ( ! $order) return 'order_deleted';
 
-        $status = $order->get_status();
+        $status  = $order->get_status();
+        $started = (string)($run['context']['status'] ?? '');
 
-        if ($status === ($run['context']['status'] ?? '')) return '';
+        if ($status === $started) return '';
 
         if (in_array($status, ['refunded', 'cancelled', 'failed'], true)) return 'order_' . $status;
 
+        if (in_array($started, self::UNPAID_STATUSES, true) && self::is_paid($order)) return 'order_paid';
+
         return '';
+    }
+
+    /** WooCommerce's own answer (paid statuses are filterable), or processing and completed without it. */
+    protected static function is_paid($order)
+    {
+        if (is_callable([$order, 'is_paid'])) return (bool)$order->is_paid();
+
+        $paid = function_exists('wc_get_is_paid_statuses') ? (array)wc_get_is_paid_statuses() : ['processing', 'completed'];
+
+        return in_array($order->get_status(), $paid, true);
     }
 
     /**
