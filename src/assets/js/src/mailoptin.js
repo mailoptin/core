@@ -1346,10 +1346,13 @@ var mailoptin_optin = {
         }
 
         var lines = [];
-        if (wheel.cart_token) lines.push(mailoptin_globals.wheel_in_cart || '');
-        if (wheel.emailed) lines.push(mailoptin_globals.wheel_emailed || '');
+        // A free product is put in the cart; a coupon is applied to it.
+        if (wheel.cart_token) lines.push((wheel.type === 'product' ? mailoptin_globals.wheel_in_cart : mailoptin_globals.wheel_discount_in_cart) || '');
+        var emailed = wheel.emailed ? (mailoptin_globals.wheel_emailed || '') : '';
+        if (emailed) lines.push(emailed);
         lines = $.grep(lines, function (l) { return l !== ''; });
-        if (lines.length) add('p', 'mo-wheel-check', lines.join(' ')).css('margin-top', '14px');
+        // The cart line can change once the cart has answered (wheel_apply); the emailed line stays.
+        if (lines.length) add('p', 'mo-wheel-check', lines.join(' ')).css('margin-top', '14px').attr('data-emailed', emailed);
 
         return $box;
     },
@@ -1357,11 +1360,16 @@ var mailoptin_optin = {
     /** Puts a won shop coupon (and a free product) in the cart, then refreshes the mini cart. */
     wheel_apply: function (token, $result, email) {
         $.post(mailoptin_globals.mailoptin_ajaxurl.toString().replace('%%endpoint%%', 'wheel_apply'), {token: token, email: email || ''}, function (res) {
+            var $check = $result.find('.mo-wheel-check'), say = function (text) {
+                $check.text($.grep([text || '', $check.attr('data-emailed') || ''], function (l) { return l !== ''; }).join(' '));
+            };
             if (res && res.success && res.data && res.data.applied) {
                 $(document.body).trigger('wc_fragment_refresh');
+                // A coupon on an empty cart has nothing to take money off yet.
+                if (res.data.empty) say(mailoptin_globals.wheel_cart_empty);
             } else {
                 // Not in the cart after all: say so, rather than claim it is.
-                $result.find('.mo-wheel-check').text(mailoptin_globals.wheel_not_in_cart || '');
+                say(mailoptin_globals.wheel_not_in_cart);
             }
         }, 'json');
     },

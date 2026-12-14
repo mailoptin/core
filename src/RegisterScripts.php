@@ -217,6 +217,8 @@ class RegisterScripts
             'wheel_copy'                        => __('Copy', 'mailoptin'),
             'wheel_copied'                      => __('Copied', 'mailoptin'),
             'wheel_in_cart'                     => __('It\'s in your cart already.', 'mailoptin'),
+            'wheel_discount_in_cart'            => __('Your discount is applied to your cart.', 'mailoptin'),
+            'wheel_cart_empty'                  => __('Add something to your cart, then use the code at checkout.', 'mailoptin'),
             'wheel_emailed'                     => __('We\'ve emailed it to you too.', 'mailoptin'),
             'wheel_not_in_cart'                 => __('Enter the code at checkout.', 'mailoptin'),
             'is_new_returning_visitors_cookies' => defined('MAILOPTIN_DETACH_LIBSODIUM') && $enable_init_js_cookies_filter === true ? 'true' : 'false'

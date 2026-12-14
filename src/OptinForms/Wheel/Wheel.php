@@ -577,7 +577,8 @@ class Wheel
         wc_clear_notices();
         WC()->cart->calculate_totals();
 
-        wp_send_json_success(['applied' => (bool)$applied]);
+        // "empty": a coupon applied to an empty cart has nothing to discount yet, so the visitor is told to add something.
+        wp_send_json_success(['applied' => (bool)$applied, 'empty' => WC()->cart->is_empty()]);
     }
 
     /** A paid order using a won code, by the winner's address: the spin's "used", and the order's total. */
