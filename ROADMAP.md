@@ -12,4 +12,4 @@ Planned work for after the integration branch (PR #179) and Premium's (mailoptin
 
 ## Performance
 
-- [ ] Split the front-end script `src/assets/js/mailoptin.min.js`, which `RegisterScripts.php` loads wherever an optin can show, so that the spin-to-win wheel, countdown and two-step code load only on pages that use them.
+- [x] Split the front-end script `src/assets/js/mailoptin.min.js`, which `RegisterScripts.php` loads wherever an optin can show, so that the spin-to-win wheel, countdown and two-step code load only on pages that use them. Done: `mailoptin-wheel.min.js`, `mailoptin-countdown.min.js` and `mailoptin-twostep.min.js` load only where a campaign uses them.
