@@ -11,6 +11,16 @@ use MailOptin\Core\Repositories\OptinCampaignsRepository;
 
 class RegisterScripts
 {
+    /**
+     * Front-end code only some campaigns use, each in its own file next to mailoptin.min.js (sources in
+     * js/src): feature => file. A page gets a file only when a campaign output on it uses the feature.
+     */
+    const FEATURE_SCRIPTS = [
+        'wheel'     => 'mailoptin-wheel.min.js',
+        'countdown' => 'mailoptin-countdown.min.js',
+        'twostep'   => 'mailoptin-twostep.min.js',
+    ];
+
     public function __construct()
     {
         add_action('admin_enqueue_scripts', array($this, 'admin_css'));
@@ -19,6 +29,11 @@ class RegisterScripts
         add_action('admin_enqueue_scripts', [$this, 'fancybox_assets']);
         add_action('wp_enqueue_scripts', array($this, 'public_css'));
         add_action('wp_enqueue_scripts', array($this, 'public_js'));
+
+        // Last, so it sees what every add-on put in the campaign's config.
+        add_filter('mo_optin_js_config', [$this, 'enqueue_optin_features'], PHP_INT_MAX, 2);
+        // After FrontEndOutput prints the footer campaigns (wp_footer, 999999999).
+        add_action('wp_footer', [$this, 'print_late_feature_scripts'], PHP_INT_MAX);
     }
 
     public function fancybox_assets()
@@ -161,7 +176,102 @@ class RegisterScripts
         // Enqueue Cloudflare Turnstile script
         Turnstile::get_instance()->enqueue_script();
 
+        // The Customizer previews one campaign and can turn its features on as it goes: give it all of them.
+        if (is_mailoptin_customizer_preview()) {
+            foreach (array_keys(self::FEATURE_SCRIPTS) as $feature) {
+                self::enqueue_feature($feature);
+            }
+        }
+
         $this->global_js_variables('mailoptin');
+    }
+
+    /** The script handle of a feature's file. */
+    public static function feature_handle($feature)
+    {
+        return 'mailoptin-' . $feature;
+    }
+
+    /**
+     * The feature files a campaign's front-end config (mo_optin_js_config) calls for.
+     *
+     * @param array $config
+     *
+     * @return string[] keys of FEATURE_SCRIPTS
+     */
+    public static function features_for_config($config)
+    {
+        $features = [];
+
+        if ( ! empty($config['is_wheel'])) $features[] = 'wheel';
+        if ( ! empty($config['countdown'])) $features[] = 'countdown';
+        if ( ! empty($config['twostep'])) $features[] = 'twostep';
+
+        return $features;
+    }
+
+    /** Adds a feature's file to the page's footer scripts, after mailoptin.min.js. */
+    public static function enqueue_feature($feature)
+    {
+        if ( ! isset(self::FEATURE_SCRIPTS[$feature])) return;
+
+        wp_enqueue_script(
+            self::feature_handle($feature),
+            MAILOPTIN_ASSETS_URL . 'js/' . self::FEATURE_SCRIPTS[$feature],
+            ['mailoptin'],
+            self::feature_version(),
+            true
+        );
+    }
+
+    /** The ?ver= on a feature's file, the same whether WordPress prints it or mailoptin.js loads it. */
+    protected static function feature_version()
+    {
+        return defined('MAILOPTIN_VERSION_NUMBER') ? MAILOPTIN_VERSION_NUMBER : false;
+    }
+
+    /** Where mailoptin.js can load a feature's file from, when the page doesn't have it (see load_features there). */
+    public static function feature_urls()
+    {
+        return array_map(function ($file) {
+            $url = MAILOPTIN_ASSETS_URL . 'js/' . $file;
+
+            return false === self::feature_version() ? $url : add_query_arg('ver', self::feature_version(), $url);
+        }, self::FEATURE_SCRIPTS);
+    }
+
+    /**
+     * Every campaign output on a page builds its config here (shortcode, block, widget, in-post, and the
+     * footer's pop-ups, bars and slide-ins, whichever split-test variant was picked), so this is where a
+     * page learns which feature files it needs.
+     */
+    public function enqueue_optin_features($config, $optin_form = null)
+    {
+        if ( ! is_admin() && is_array($config)) {
+            foreach (self::features_for_config($config) as $feature) {
+                self::enqueue_feature($feature);
+            }
+        }
+
+        return $config;
+    }
+
+    /**
+     * FrontEndOutput prints the footer campaigns after WordPress has printed the footer scripts, so a
+     * feature one of them asked for is printed here, after them. Its dependency, mailoptin.min.js, has
+     * been printed by then; a file already printed isn't printed again.
+     */
+    public function print_late_feature_scripts()
+    {
+        if ( ! wp_script_is('mailoptin', 'done')) return;
+
+        $late = [];
+        foreach (array_keys(self::FEATURE_SCRIPTS) as $feature) {
+            $handle = self::feature_handle($feature);
+            if (wp_script_is($handle, 'enqueued') && ! wp_script_is($handle, 'done')) $late[] = $handle;
+        }
+
+        if ( ! empty($late)) wp_print_scripts($late);
     }
 
     /**
@@ -221,7 +331,9 @@ class RegisterScripts
             'wheel_cart_empty'                  => __('Add something to your cart, then use the code at checkout.', 'mailoptin'),
             'wheel_emailed'                     => __('We\'ve emailed it to you too.', 'mailoptin'),
             'wheel_not_in_cart'                 => __('Enter the code at checkout.', 'mailoptin'),
-            'is_new_returning_visitors_cookies' => defined('MAILOPTIN_DETACH_LIBSODIUM') && $enable_init_js_cookies_filter === true ? 'true' : 'false'
+            'is_new_returning_visitors_cookies' => defined('MAILOPTIN_DETACH_LIBSODIUM') && $enable_init_js_cookies_filter === true ? 'true' : 'false',
+            // For a campaign that reaches the page without its feature's file (see load_features in mailoptin.js).
+            'feature_js'                        => self::feature_urls(),
         );
 
         if ( ! is_admin()) {

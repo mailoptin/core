@@ -25,17 +25,6 @@ $.MailOptin = {
     is_customize_preview: (mailoptin_globals.is_customize_preview === 'true'),
 
     /**
-     * Two steps: counts a Yes, or ("done") a subscription after one. Sent with sendBeacon, so it never
-     * holds the visitor up.
-     */
-    track_twostep_yes: function (optin_uuid, stage) {
-        var url = mailoptin_globals.mailoptin_ajaxurl.toString().replace('%%endpoint%%', 'track_twostep_yes');
-        var stat_data = $.extend({optin_uuid: optin_uuid, stage: stage === 'done' ? 'done' : 'yes'}, $.MailOptin.visit_data());
-
-        $.MailOptin.send_beacon(url, stat_data);
-    },
-
-    /**
      * The page, the site the visitor came from and their time zone, sent with views and conversions for
      * the statistics (the time zone stands in for their country where nothing better is available).
      */
@@ -1278,102 +1267,6 @@ var mailoptin_optin = {
      * overlay over optin lighbox/modal that shows spinner and success message.
      *
      */
-    /**
-     * Spin to win: turn the wheel to the slice the site drew (never chosen here), then put the prize where
-     * the form was. Text goes in with .text(), so nothing from the response is read as HTML.
-     *
-     * @param {object} container the campaign
-     * @param {object} wheel the prize: slice, type, label, code, url, button, text, cart_token, emailed, already
-     */
-    wheel_result: function (container, wheel, email) {
-        var self = this, $c = $(container), $dial = $c.find('.mo-wheel-dial').first(), $rotor = $dial.find('.mo-wheel-rotor');
-        var $form = $c.find('.mo-wheel-form').first(), $result = $c.find('.mo-wheel-result').first();
-
-        var show = function () {
-            // The box is a live region that was always there, so its new text is read out; focus moves to it.
-            $result.empty().append(self.wheel_result_html(wheel, $c)).addClass('mo-wheel-result-on');
-            $form.hide();
-            $result.trigger('focus');
-            if (wheel.cart_token) self.wheel_apply(wheel.cart_token, $result, email);
-        };
-
-        if (wheel.already || wheel.slice === null || wheel.slice === undefined || !$rotor.length) return show();
-
-        var n = parseInt($dial.data('slices'), 10) || 1, pointer = parseInt($dial.data('pointer'), 10) || 0, step = 360 / n;
-        // Five full turns, then the slice's middle under the pointer, a little off-centre so it looks natural.
-        var jitter = (Math.random() - 0.5) * step * 0.6;
-        var target = 360 * 5 + pointer - wheel.slice * step + jitter;
-        var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        var duration = reduced ? 400 : 4800;
-
-        $c.find('.mo-optin-form-submit-button').prop('disabled', true);
-        $rotor.css({transition: 'transform ' + duration + 'ms cubic-bezier(.12,.75,.15,1)', transform: 'rotate(' + target + 'deg)'});
-
-        setTimeout(show, duration + 350);
-    },
-
-    wheel_result_html: function (wheel, $c) {
-        var $box = $('<div class="mo-wheel-result-inner"></div>');
-        var add = function (tag, cls, text) {
-            if (!text) return null;
-            return $('<' + tag + '>').addClass(cls).text(text).appendTo($box);
-        };
-
-        if (wheel.already) {
-            add('div', 'mo-wheel-result-title', wheel.message);
-            return $box;
-        }
-
-        if (wheel.type === 'none' || !wheel.type) {
-            add('div', 'mo-wheel-result-title', wheel.title);
-            add('p', '', wheel.text);
-            return $box;
-        }
-
-        add('div', 'mo-wheel-eyebrow', wheel.win_label);
-        add('div', 'mo-wheel-result-title', wheel.type === 'link' ? wheel.title : wheel.label);
-        add('p', '', wheel.text);
-
-        if (wheel.code) {
-            var $prize = $('<div class="mo-wheel-prize"></div>').appendTo($box);
-            $('<span class="mo-wheel-code"></span>').text(wheel.code).appendTo($prize);
-            $('<button type="button" class="mo-wheel-copy"></button>').text(mailoptin_globals.wheel_copy || 'Copy')
-                .attr('data-code', wheel.code).attr('data-copied', mailoptin_globals.wheel_copied || 'Copied').appendTo($prize);
-        }
-
-        if (wheel.url && /^https?:\/\//i.test(wheel.url)) {
-            $('<a class="mo-wheel-action" target="_blank" rel="noopener"></a>').attr('href', wheel.url).text(wheel.button || wheel.url).appendTo($box);
-        }
-
-        var lines = [];
-        // A free product is put in the cart; a coupon is applied to it.
-        if (wheel.cart_token) lines.push((wheel.type === 'product' ? mailoptin_globals.wheel_in_cart : mailoptin_globals.wheel_discount_in_cart) || '');
-        var emailed = wheel.emailed ? (mailoptin_globals.wheel_emailed || '') : '';
-        if (emailed) lines.push(emailed);
-        lines = $.grep(lines, function (l) { return l !== ''; });
-        // The cart line can change once the cart has answered (wheel_apply); the emailed line stays.
-        if (lines.length) add('p', 'mo-wheel-check', lines.join(' ')).css('margin-top', '14px').attr('data-emailed', emailed);
-
-        return $box;
-    },
-
-    /** Puts a won shop coupon (and a free product) in the cart, then refreshes the mini cart. */
-    wheel_apply: function (token, $result, email) {
-        $.post(mailoptin_globals.mailoptin_ajaxurl.toString().replace('%%endpoint%%', 'wheel_apply'), {token: token, email: email || ''}, function (res) {
-            var $check = $result.find('.mo-wheel-check'), say = function (text) {
-                $check.text($.grep([text || '', $check.attr('data-emailed') || ''], function (l) { return l !== ''; }).join(' '));
-            };
-            if (res && res.success && res.data && res.data.applied) {
-                $(document.body).trigger('wc_fragment_refresh');
-                // A coupon on an empty cart has nothing to take money off yet.
-                if (res.data.empty) say(mailoptin_globals.wheel_cart_empty);
-            } else {
-                // Not in the cart after all: say so, rather than claim it is.
-                say(mailoptin_globals.wheel_not_in_cart);
-            }
-        }, 'json');
-    },
-
     displaySuccessContent: function () {
         // display the success container div.
         this.find('.mo-optin-success-msg').show();
@@ -1455,7 +1348,14 @@ var mailoptin_optin = {
                         if (optin_js_config.is_wheel === true && response.wheel) {
                             self.removeProcessingOverlay.call(optin_container);
                             self.removeSpinner.call(optin_container);
-                            self.wheel_result(optin_container, response.wheel, optin_data.email);
+                            self.load_features(['wheel'], function () {
+                                if (self.wheel_result) {
+                                    self.wheel_result(optin_container, response.wheel, optin_data.email);
+                                } else {
+                                    // The wheel's file couldn't be loaded: at least say it worked.
+                                    self.displaySuccessContent.call(optin_container);
+                                }
+                            });
                             return;
                         }
 
@@ -2003,177 +1903,6 @@ var mailoptin_optin = {
     },
 
     /**
-     * Two steps: a yes-or-no question first, then the form. It uses what every email form has (its
-     * headline, text, fields and submit button), so templates need nothing of their own: the question
-     * goes in the headline and text, the fields and note are hidden, and a copy of the submit button is
-     * the Yes button. Yes brings the form back as it was, with a progress bar on top.
-     */
-    init_twostep: function () {
-        var self = this;
-
-        $('.moOptinForm').each(function () {
-            var uuid = $(this).attr('id'), config = self.optin_js_config(uuid);
-
-            if (config && config.twostep) self.add_twostep($(this), uuid, config);
-        });
-    },
-
-    add_twostep: function ($optin, uuid, config) {
-        var t = config.twostep, preview = $.MailOptin.is_customize_preview === true;
-
-        if ($optin.data('mo-twostep')) return;
-
-        var $form = $optin.find('form.mo-optin-form').first(),
-            $fields = $form.find('.mo-optin-fields-wrapper').first(),
-            $submit = $form.find('.mo-optin-form-submit-button').first();
-
-        // Not a form this knows how to split: leave it as it is.
-        if (!$form.length || !$fields.length || !$submit.length) return;
-
-        $optin.data('mo-twostep', true);
-
-        if (!document.getElementById('mo-twostep-css')) {
-            $('head').append('<style id="mo-twostep-css">' +
-                '.mo-twostep-hidden{display:none!important}' +
-                '.mo-twostep-question{display:flex;flex-direction:column;align-items:center;gap:12px;margin:18px auto 6px;max-width:380px;width:100%;box-sizing:border-box}' +
-                '.mo-twostep-yes-holder{display:block!important;width:100%;margin:0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important}' +
-                '.mo-twostep-yes-holder .mo-twostep-yes{display:block!important;width:100%!important;max-width:none!important;margin:0!important;float:none!important;position:relative!important;top:auto!important;right:auto!important;bottom:auto!important;left:auto!important;transform:none!important;box-sizing:border-box;text-align:center;-webkit-appearance:none;appearance:none}' +
-                // The No link: quieter than Yes, still readable (4.5:1 on the template's own text colour), with a
-                // 44px tap target and a visible focus ring.
-                '.mo-twostep-no{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;box-sizing:border-box;font-size:14px;opacity:.8;text-decoration:underline!important;color:inherit;cursor:pointer;box-shadow:none!important}' +
-                '.mo-twostep-no:focus-visible{outline:2px solid currentColor;outline-offset:2px;opacity:1}' +
-                '.mo-twostep-yes:focus-visible{outline:2px solid var(--mo-twostep-ring,currentColor)!important;outline-offset:3px!important}' +
-                '.mo-twostep-progress{margin:0 0 16px;font-size:13px;font-weight:600;line-height:1.3;text-align:left;color:inherit}' +
-                '.mo-twostep-progress-labels{display:flex;justify-content:space-between;gap:12px;margin-bottom:6px;opacity:.8}' +
-                '.mo-twostep-progress-track{height:8px;border-radius:999px;background:rgba(127,127,127,.22);overflow:hidden}' +
-                '.mo-twostep-progress-fill{height:100%;width:50%;border-radius:999px}' +
-                '</style>');
-        }
-
-        // Computed colours resolve while a pop-up is still hidden, so this works before it shows.
-        var text_colour = function ($el) {
-            return $el.length ? window.getComputedStyle($el[0]).color : '';
-        };
-        var $headline = $form.find('.mo-optin-form-headline').first(),
-            $text = $form.find('.mo-optin-form-description').first(),
-            $hide = $fields.add($form.find('.mo-optin-form-note, .mo-optin-form-cta-button').not($fields.find('*'))),
-            // The template's own nodes, moved aside and put back on Yes, so their handlers and state survive.
-            saved = {headline: $headline.contents().detach(), text: $text.contents().detach()},
-            // The template's own text colour, for the No link and the progress labels: the form's colour
-            // can be dark on a dark template.
-            ink = text_colour($form.find('.mo-optin-form-description').first()) || text_colour($form.find('.mo-optin-form-headline').first()),
-            created_headline = false;
-
-        // Step 1: the question in the template's own headline and text.
-        if (!$headline.length) {
-            $headline = $('<div class="mo-optin-form-headline mo-twostep-title"></div>').prependTo($form);
-            created_headline = true;
-        }
-        $headline.text(t.question);
-        if ($text.length) {
-            if (t.text) $text.text(t.text); else $text.addClass('mo-twostep-hidden');
-        }
-
-        // Yes: a copy of the template's submit button, wearing its look. Many templates style the button by
-        // its id or its place in the form, which a copy can't keep, so the look is copied from the real one.
-        // The copy drops the submit button's class, so nothing that binds to submit buttons (reCAPTCHA v3,
-        // the Customizer's label preview) treats Yes as one. The click stops at Yes, so it never submits.
-        var look = {}, cs = window.getComputedStyle($submit[0]);
-        $.each(['background-color', 'background-image', 'color', 'font-family', 'font-size', 'font-weight', 'font-style',
-            'text-transform', 'letter-spacing', 'line-height', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
-            'border-top', 'border-right', 'border-bottom', 'border-left', 'border-radius', 'box-shadow', 'text-shadow', 'height', 'min-height'], function (i, prop) {
-            look[prop] = cs.getPropertyValue(prop);
-        });
-
-        $hide.addClass('mo-twostep-hidden');
-
-        var $yes = $submit.clone(false).removeAttr('id').removeAttr('name').removeAttr('style').attr('type', 'button')
-            .removeClass('mo-optin-form-submit-button').addClass('mo-twostep-yes');
-        if ($yes.is('input')) $yes.val(t.yes); else $yes.text(t.yes);
-        $.each(look, function (prop, value) {
-            if (value !== '') $yes[0].style.setProperty(prop, value, 'important');
-        });
-        $yes[0].style.setProperty('cursor', 'pointer', 'important');
-        // At least a 44px tap target.
-        if (!(parseFloat(look['min-height']) >= 44)) $yes[0].style.setProperty('min-height', '44px', 'important');
-
-        // The focus ring takes the button's own colour, so it shows against the background around it.
-        var $question = $('<div class="mo-twostep-question"></div>').css('--mo-twostep-ring', look['background-color'] || '')
-            .append($('<div class="mo-twostep-yes-holder"></div>').append($yes));
-
-        if (t.no) {
-            $question.append($('<a href="#" rel="moOptin:close" class="mo-twostep-no"></a>').text(t.no).css('color', ink || ''));
-        }
-
-        // Where the form sits: every template already places its fields in the right column or row.
-        $fields.before($question);
-
-        var observer = null;
-
-        // keep_current: the Customizer preview changed the headline or text, so keep that, not the saved copy.
-        var to_form = function (keep_current) {
-            if (observer) observer.disconnect();
-            $question.remove();
-            if (keep_current !== true) {
-                if (created_headline) $headline.remove(); else $headline.empty().append(saved.headline);
-                if ($text.length) $text.empty().append(saved.text);
-            }
-            if ($text.length) $text.removeClass('mo-twostep-hidden');
-            $hide.removeClass('mo-twostep-hidden');
-
-            if (t.progress) {
-                var fill = window.getComputedStyle($submit[0]).backgroundColor;
-                if (!fill || fill === 'transparent' || fill === 'rgba(0, 0, 0, 0)') fill = '#1f7a4d';
-
-                var $bar = $('<div class="mo-twostep-progress" role="progressbar" aria-valuemin="0" aria-valuemax="2" aria-valuenow="2"></div>').attr('aria-valuetext', t.step).css('color', ink || '')
-                    .append($('<div class="mo-twostep-progress-labels"></div>').append($('<span></span>').text(t.almost), $('<span></span>').text(t.step)))
-                    .append($('<div class="mo-twostep-progress-track"></div>').append($('<div class="mo-twostep-progress-fill"></div>').css('background', fill)));
-                $form.prepend($bar);
-            }
-
-            // A pop-up re-centres for its new height.
-            $(window).trigger('resize');
-
-            setTimeout(function () {
-                var $email = $form.find('.mo-optin-form-email-field:visible').first();
-                if (!$email.length) $email = $form.find('input:visible').not('[type=hidden]').first();
-                $email.trigger('focus');
-            }, 60);
-        };
-
-        // In the Customizer preview, editing the headline or text shows the form, with the edit in place.
-        if (preview && window.MutationObserver) {
-            observer = new MutationObserver(function () {
-                to_form(true);
-            });
-            $headline.add($text).each(function () {
-                observer.observe(this, {childList: true, characterData: true, subtree: true});
-            });
-        }
-
-        $yes.on('click', function (e) {
-            e.preventDefault();
-            e.stopPropagation();
-
-            $optin.data('mo-twostep-said-yes', true);
-            to_form();
-
-            if (!preview) $.MailOptin.track_twostep_yes(uuid, 'yes');
-
-            $(document.body).trigger('moOptinTwoStepYes', [uuid, config]);
-        });
-
-        // A subscription after Yes: counted, for "said yes; subscribed".
-        $(document.body).on('moOptinConversion', function (e, container) {
-            if (preview || !$optin.data('mo-twostep-said-yes')) return;
-            if ($(container).is('#' + uuid) || $(container).closest('#' + uuid).length) {
-                $optin.data('mo-twostep-said-yes', false);
-                $.MailOptin.track_twostep_yes(uuid, 'done');
-            }
-        });
-    },
-
-    /**
      * Floating tabs: a button or tab that opens its campaign (pop-up, slide-in or bar). It hides while
      * the campaign is open, comes back when it closes, and goes once they subscribe.
      */
@@ -2300,280 +2029,85 @@ var mailoptin_optin = {
         refresh();
     },
 
-    /**
-     * Countdowns (see Countdown.php): work out each campaign's deadline, drop a campaign whose
-     * countdown has ended and is set to stop it, and keep the rest ticking.
-     */
-    /** Campaigns whose countdown ended and stopped them, by uuid. */
+    /** Campaigns whose countdown ended and stopped them, by uuid (set by mailoptin-countdown.js). */
     countdown_stopped: {},
 
-    countdown_init: function () {
-        var self = this, preview = $.MailOptin.is_customize_preview === true;
+    /**
+     * Code that only some campaigns use (spin to win, countdowns, two steps) is in its own file, which
+     * RegisterScripts.php adds only to pages with such a campaign. Each file hands its methods over
+     * through window.mailoptin_features (see the end of this file), and they become methods of this
+     * object. These are the features whose files have run.
+     */
+    features_loaded: {},
+
+    /** Callbacks waiting for a feature's file, by feature. */
+    features_waiting: {},
+
+    /** The features the campaigns on this page need before they show. */
+    page_features: function () {
+        var self = this, names = [];
 
         $('.moOptinForm').each(function () {
-            var $form = $(this), uuid = $form.attr('id'), config = self.optin_js_config(uuid);
-
-            if (!config || !config.countdown) return;
-
-            var cd = config.countdown, end = self.countdown_deadline(uuid, cd, preview);
-
-            // Ended before this page loaded (a cached page, or a visitor's own countdown that ran
-            // out on an earlier visit) and set to stop the campaign.
-            if (end !== null && Date.now() >= end && cd.on_end === 'stop' && !preview) {
-                self.countdown_stopped[uuid] = true;
-                $form.remove();
-                return;
-            }
-
-            var tick = function () {
-                var $countdown = $form.find('.mo-countdown[data-mo-countdown]');
-                // Gone, or already showing how it ended (the server wrote that): nothing to tick.
-                if (!$countdown.length || $countdown.hasClass('mo-countdown-ended')) return false;
-
-                // "After each visitor first sees it": the clock starts when the campaign is on screen.
-                if (end === null) {
-                    // A date the browser couldn't read: leave the server's numbers and stop ticking.
-                    if (cd.mode !== 'evergreen') return false;
-                    if (!self.countdown_on_screen($form)) return true;
-                    end = self.countdown_start(uuid, cd, preview);
-                }
-
-                var left = Math.max(0, Math.round((end - Date.now()) / 1000));
-
-                if (left === 0 && cd.mode === 'daily') {
-                    end = self.countdown_next_midnight(cd);
-                    left = Math.round((end - Date.now()) / 1000);
-                }
-
-                if (left === 0) {
-                    self.countdown_end_reached($form, $countdown, cd, preview);
-                    return false;
-                }
-
-                self.countdown_render($countdown, left, cd);
-                return true;
-            };
-
-            var own = cd.own_color === true ? {number: true, label: false} : (cd.own_color || {});
-            if (!(own.number && own.label)) self.countdown_fit_color($form, own);
-
-            if (tick()) {
-                var timer = setInterval(function () {
-                    if (!tick()) clearInterval(timer);
-                }, 1000);
-            }
+            var config = self.optin_js_config($(this).attr('id'));
+            if (!config) return;
+            if (config.countdown && $.inArray('countdown', names) === -1) names.push('countdown');
+            if (config.twostep && $.inArray('twostep', names) === -1) names.push('twostep');
         });
-    },
 
-    /** The deadline in ms, or null while an evergreen countdown hasn't started. */
-    countdown_deadline: function (uuid, cd, preview) {
-        if (cd.mode === 'evergreen') {
-            var start = preview ? null : this.countdown_stored(uuid);
-            return start ? start + cd.duration * 1000 : null;
-        }
-
-        if (cd.mode === 'daily') return this.countdown_next_midnight(cd);
-
-        // In the visitor's own time zone: the date and time as numbers, read on the visitor's clock.
-        if (cd.end_local) {
-            var p = cd.end_local, local = new Date(p[0], p[1] - 1, p[2], p[3], p[4], 0).getTime();
-            return isNaN(local) ? null : local;
-        }
-
-        return cd.end ? cd.end * 1000 : null;
+        return names;
     },
 
     /**
-     * The site's next midnight. The server sends the next few (so a clock change is already in them);
-     * a page cached longer than that steps on a day at a time.
+     * Calls done once the named features are here. Normally the page already has their files, and done
+     * runs straight away. A campaign the server didn't add a file for (one put in the page after it
+     * loaded, or a page cached before the campaign had the feature) gets the file loaded now. A file that
+     * fails to load, or takes over 10 seconds, doesn't hold done up.
      */
-    countdown_next_midnight: function (cd) {
-        var now = Date.now(), ends = cd.ends || [], end = 0, i;
-        for (i = 0; i < ends.length; i++) {
-            end = ends[i] * 1000;
-            if (end > now) return end;
-        }
-        end = end || now;
-        while (end <= now) end += 86400000;
-        return end;
-    },
-
-    /** Any part of the campaign inside the window. */
-    countdown_on_screen: function ($form) {
-        if (!$form.is(':visible')) return false;
-        var r = $form[0].getBoundingClientRect();
-        return r.bottom > 0 && r.right > 0 && r.top < (window.innerHeight || document.documentElement.clientHeight) && r.left < (window.innerWidth || document.documentElement.clientWidth);
-    },
-
-    /**
-     * The server picks a theme colour for the countdown without knowing what's behind it. Here we can
-     * see: if it reads poorly on its background, use whichever of the theme's own text colours
-     * (headline, description, note) reads best there, else near-black or white. Not over an image.
-     */
-    countdown_fit_color: function ($form, own) {
-        var el = $form.find('.mo-countdown[data-mo-countdown]')[0];
-        if (!el || !window.getComputedStyle) return;
-
-        var parse = function (value) {
-            var m = String(value).match(/[\d.]+/g);
-            if (!m || m.length < 3) return null;
-            return {r: +m[0], g: +m[1], b: +m[2], a: m.length > 3 ? +m[3] : 1};
-        };
-        var luminance = function (c) {
-            var f = function (v) {
-                v /= 255;
-                return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
-            };
-            return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
-        };
-        var ratio = function (a, b) {
-            var x = luminance(a), y = luminance(b);
-            return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+    load_features: function (names, done) {
+        var self = this, left = 0;
+        var one_done = function () {
+            if (--left === 0) done();
         };
 
-        // What's behind a number: the countdown's own tinted box over the theme's background, so every
-        // see-through layer down to the first solid one, laid over each other (no solid one: white).
-        // Judge the text the owner left to us: the numbers, or the labels when the numbers are theirs.
-        var probe = $(el).find(own && own.number ? '.mo-countdown-label' : '.mo-countdown-number, .mo-countdown-compact')[0] || el,
-            layers = [], e, style, c, bg = {r: 255, g: 255, b: 255, a: 1};
-        for (e = probe; e && e.nodeType === 1; e = e.parentElement) {
-            style = window.getComputedStyle(e);
-            if (style.backgroundImage && style.backgroundImage !== 'none') return;
-            c = parse(style.backgroundColor);
-            if (c && c.a > 0) {
-                layers.push(c);
-                if (c.a >= 1) break;
-            }
-        }
-        for (var i = layers.length - 1; i >= 0; i--) {
-            c = layers[i];
-            bg = {r: c.r * c.a + bg.r * (1 - c.a), g: c.g * c.a + bg.g * (1 - c.a), b: c.b * c.a + bg.b * (1 - c.a), a: 1};
-        }
+        $.each(names, function (i, name) {
+            var url = mailoptin_globals.feature_js && mailoptin_globals.feature_js[name];
+            if (self.features_loaded[name] || !url) return;
 
-        var current = parse(window.getComputedStyle(probe).color);
-        if (current && ratio(current, bg) >= 4.5) return;
+            left++;
 
-        var candidates = [], best = null, bestRatio = 0;
-        $.each(['.mo-optin-form-headline', '.mo-optin-form-description', '.mo-optin-form-note'], function (i, selector) {
-            var found = $form.find(selector)[0];
-            if (found) candidates.push(window.getComputedStyle(found).color);
-        });
-        candidates.push('rgb(16, 22, 19)', 'rgb(255, 255, 255)');
+            if (!self.features_waiting[name]) {
+                var waiting = self.features_waiting[name] = [], script = document.createElement('script');
+                var give_up = function () {
+                    // Only this attempt: a later one has its own list.
+                    if (self.features_waiting[name] === waiting) self.feature_arrived(name);
+                };
+                script.src = url;
+                script.onerror = give_up;
+                setTimeout(give_up, 10000);
+                (document.head || document.body).appendChild(script);
+            }
 
-        $.each(candidates, function (i, value) {
-            var color = parse(value), r;
-            if (!color || color.a < 0.9) return;
-            r = ratio(color, bg);
-            if (r >= 4.5 && (best === null || bestRatio < 4.5)) {
-                best = value;
-                bestRatio = r;
-                return false;
-            }
-            if (r > bestRatio) {
-                best = value;
-                bestRatio = r;
-            }
+            self.features_waiting[name].push(one_done);
         });
 
-        if (best) el.style.color = best;
+        if (left === 0) done();
     },
 
-    countdown_stored: function (uuid) {
-        try {
-            var value = parseInt(window.localStorage.getItem('mo_countdown_' + uuid), 10);
-            return isNaN(value) ? null : value;
-        } catch (e) {
-            return null;
-        }
-    },
-
-    countdown_start: function (uuid, cd, preview) {
-        var now = Date.now();
-        if (!preview) {
-            try {
-                window.localStorage.setItem('mo_countdown_' + uuid, String(now));
-            } catch (e) {
-                // Storage blocked (private browsing): the countdown runs for this page view only.
-            }
-        }
-        return now + cd.duration * 1000;
-    },
-
-    countdown_render: function ($countdown, left, cd) {
-        var days = Math.floor(left / 86400),
-            hours = Math.floor(left % 86400 / 3600),
-            minutes = Math.floor(left % 3600 / 60),
-            seconds = left % 60,
-            two = function (n) {
-                return (n < 10 ? '0' : '') + n;
-            },
-            values = {days: days, hours: hours, minutes: minutes, seconds: seconds};
-
-        $countdown.find('.mo-countdown-unit').each(function () {
-            var unit = $(this).attr('data-unit');
-            $(this).find('.mo-countdown-number').text(two(values[unit]));
-            if (unit === 'days') $(this).prop('hidden', cd.hide_days && days === 0);
+    /** A feature's file has run (or won't): run what was waiting for it. */
+    feature_arrived: function (name) {
+        var waiting = this.features_waiting[name] || [];
+        delete this.features_waiting[name];
+        $.each(waiting, function (i, callback) {
+            callback();
         });
-
-        var $compact = $countdown.find('.mo-countdown-compact');
-        if ($compact.length) {
-            var time = two(hours) + ':' + two(minutes) + ':' + two(seconds);
-            $compact.text(cd.hide_days && days === 0 ? time : days + 'd ' + time);
-        }
-
-        // Screen readers get a sentence, which changes once a minute, not every second.
-        var sentence = this.countdown_sentence(left, cd.texts);
-        var $sr = $countdown.find('.mo-countdown-sr');
-        if ($sr.text() !== sentence) $sr.text(sentence);
     },
 
-    countdown_sentence: function (left, texts) {
-        var days = Math.floor(left / 86400), hours = Math.floor(left % 86400 / 3600), minutes = Math.floor(left % 3600 / 60), parts = [];
-        var word = function (pair, n) {
-            return (n === 1 ? pair[0] : pair[1]).replace('%s', n);
-        };
-        if (days) parts.push(word(texts.day, days));
-        if (hours) parts.push(word(texts.hour, hours));
-        if (minutes) parts.push(word(texts.minute, minutes));
-        return parts.length ? texts.ends_in.replace('%s', parts.join(', ')) : texts.soon;
-    },
-
-    countdown_end_reached: function ($form, $countdown, cd, preview) {
-        if (cd.on_end === 'message' && cd.message) {
-            $countdown.removeAttr('role').removeAttr('data-mode').addClass('mo-countdown-ended');
-            $countdown.empty().append($('<p class="mo-countdown-message"></p>').text(cd.message));
-            // A colour picked for the numbers on the pill or the boxes may not suit the message's background.
-            $countdown[0].style.color = '';
-            this.countdown_fit_color($form, {});
-            return;
-        }
-
-        // In the Customizer the campaign stays, so its editor can still see it: stop at zero.
-        if (cd.on_end === 'stop' && preview) {
-            this.countdown_render($countdown, 0, cd);
-            return;
-        }
-
-        if (cd.on_end === 'stop') {
-            var uuid = $form.attr('id'), config = this.optin_js_config(uuid) || {};
-            this.countdown_stopped[uuid] = true;
-
-            // A pop-up stays in the page closed (its wrapper belongs to the modal); nothing reopens it.
-            if ($form.hasClass('mo-optin-form-lightbox')) {
-                if ($.MoModalBox && $.MoModalBox.isActive && $form.is(':visible')) $.MoModalBox.close();
-                return;
-            }
-            if ($form.hasClass('mo-optin-form-bar') || $form.hasClass('mo-optin-form-slidein')) {
-                // Free its spot so another bar or slide-in can take it.
-                if ($form.is(':visible')) this._close_optin($form);
-                this.flag_optin_type_close(config, config.optin_type);
-                return;
-            }
-            $form.remove();
-            return;
-        }
-
-        $countdown.remove();
+    /** Called for each feature file's {name, methods}, in whichever order the files run. */
+    add_feature: function (feature) {
+        if (!feature || !feature.name || this.features_loaded[feature.name]) return;
+        $.extend(this, feature.methods);
+        this.features_loaded[feature.name] = true;
+        this.feature_arrived(feature.name);
     },
 
     /**
@@ -2589,15 +2123,19 @@ var mailoptin_optin = {
             _this.eventSubscription();
             _this.mailoptin_jq_plugin();
             _this.is_scheduled_for_display();
-            _this.countdown_init();
-            // Before they show: a two-step campaign opens on its question.
-            _this.init_twostep();
-            _this.initOptinForms();
-            _this.init_launchers();
-            _this.optin_conversion();
-            _this.init_date_picker();
+            // Countdowns and two steps set a campaign up before it shows, so their code has to be here
+            // first. It normally is, and this runs straight away.
+            _this.load_features(_this.page_features(), function () {
+                if (_this.countdown_init) _this.countdown_init();
+                // Before they show: a two-step campaign opens on its question.
+                if (_this.init_twostep) _this.init_twostep();
+                _this.initOptinForms();
+                _this.init_launchers();
+                _this.optin_conversion();
+                _this.init_date_picker();
 
-            $(document.body).trigger('mo-mailoptinjs-loaded')
+                $(document.body).trigger('mo-mailoptinjs-loaded')
+            });
         });
     }
 };
@@ -2608,28 +2146,25 @@ moScrollTrigger();
 mcGroupsValidation();
 recaptcha();
 
+// Feature files push {name, methods} onto window.mailoptin_features. Those that ran before this file
+// left them in an array; from now on, push hands them straight over.
+(function () {
+    var queued = window.mailoptin_features;
+    window.mailoptin_features = {
+        push: function (feature) {
+            mailoptin_optin.add_feature(feature);
+        }
+    };
+    $.each(Array.isArray(queued) ? queued : [], function (i, feature) {
+        mailoptin_optin.add_feature(feature);
+    });
+})();
+
 mailoptin_optin.init();
 
 
 // Message templates: the Copy button next to a discount code.
 $(function () {
-    $(document).on('click', '.mo-wheel-copy', function (e) {
-        e.preventDefault();
-        var button = $(this), code = String(button.attr('data-code') || ''), label = button.text();
-        var done = function () {
-            button.text(button.attr('data-copied') || label);
-            setTimeout(function () { button.text(label); }, 2000);
-        };
-        if (navigator.clipboard && window.isSecureContext) {
-            navigator.clipboard.writeText(code).then(done, function () {});
-        } else {
-            var $t = $('<textarea readonly style="position:absolute;left:-9999px"></textarea>').val(code).appendTo('body');
-            $t[0].select();
-            try { document.execCommand('copy'); done(); } catch (err) {}
-            $t.remove();
-        }
-    });
-
     $(document).on('click', '.mo-msg-copy', function (e) {
         e.preventDefault();
         var button = $(this), code = String(button.data('mo-msg-copy') || ''), label = button.text();
