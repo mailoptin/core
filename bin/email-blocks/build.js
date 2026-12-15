@@ -114,16 +114,14 @@ for (const [layout, widths] of Object.entries(LAYOUTS)) {
 
             blocks[`columns-${layout}-${valign}${stack ? '' : '-nostack'}`] = {
                 vars: Object.assign({}, CONTAINER, PADDING, {half_gap: [431, 433]}),
-                // MJML's Outlook cell for each column: its share of the section, less the section's padding.
-                // MJML's Outlook cells: the section less its padding; each column's share of that (in a group,
-                // whole pixels).
+                // MJML's Outlook cells: the section less its padding; each column's share of that, rounded to
+                // whole pixels (in a group or not).
                 derived: (v) => {
                     const inner = v.container - v.pad_l - v.pad_r, d = {inner_width: inner};
                     // Named by share, not position: columns of the same share have the same cell.
                     widths.forEach((w) => {
                         const key = String(w).replace('.', '_');
-                        d['w' + key] = inner * w / 100;
-                        if (!stack) d['gw' + key] = Math.floor(inner * w / 100);
+                        d['w' + key] = Math.round(inner * w / 100);
                     });
                     return d;
                 },
@@ -139,8 +137,9 @@ for (const [layout, widths] of Object.entries(LAYOUTS)) {
     }
 }
 
-function render(mjml, strict) {
-    const html = mjml2html(mjml, {validationLevel: strict ? 'strict' : 'skip', minify: false, keepComments: true, beautify: false}).html;
+// MJML 5's mjml2html() returns a promise.
+async function render(mjml, strict) {
+    const {html} = await mjml2html(mjml, {validationLevel: strict ? 'strict' : 'skip', minify: false, keepComments: true, beautify: false});
     const from = html.indexOf(START), to = html.indexOf(END);
     if (from < 0 || to < 0) throw new Error('No block markers in the output');
 
@@ -150,14 +149,14 @@ function render(mjml, strict) {
 // MJML's own output for real values, against the template filled in with them.
 const fixtures = {};
 
-function verify(name, block, template) {
+async function verify(name, block, template) {
     fixtures[name] = [];
     for (const sample of block.samples || []) {
         // Slots MJML only copies are given as their slot: the real value goes in both ways.
         const v = new Proxy(sample, {get: (t, k) => k in t ? t[k] : undefined});
         let mjml = block.mjml(v);
         for (const [k, value] of Object.entries(sample)) mjml = mjml.split(slot(k)).join(String(value));
-        const expected = render(mjml, true).body;
+        const expected = (await render(mjml, true)).body;
         fixtures[name].push({sample, html: expected});
 
         const values = Object.assign({}, sample, block.derived ? block.derived(sample) : {});
@@ -173,11 +172,11 @@ function verify(name, block, template) {
     }
 }
 
-function compile(block, side) {
+async function compile(block, side) {
     const v = {};
     for (const [name, pair] of Object.entries(block.vars)) v[name] = pair[side];
 
-    const {html, body: raw} = render(block.mjml(v), false);
+    const {html, body: raw} = await render(block.mjml(v), false);
     let body = raw;
 
     // The longest values first, so 3333 is not taken for 333.
@@ -196,72 +195,79 @@ function compile(block, side) {
     return {body, css};
 }
 
-const check = process.argv.includes('--check');
-const files = {};
-const css = new Set();
-let failed = false;
+async function main() {
+    const check = process.argv.includes('--check');
+    const files = {};
+    const css = new Set();
+    let failed = false;
 
-for (const [name, block] of Object.entries(blocks)) {
-    const a = compile(block, 0), b = compile(block, 1);
+    for (const [name, block] of Object.entries(blocks)) {
+        const a = await compile(block, 0), b = await compile(block, 1);
 
-    if (a.body !== b.body) {
-        failed = true;
-        let i = 0;
-        while (a.body[i] === b.body[i]) i++;
-        console.error(`${name}: MJML derived a value this build doesn't fill in, near:\n  ${a.body.slice(Math.max(0, i - 80), i + 80)}`);
-        continue;
+        if (a.body !== b.body) {
+            failed = true;
+            let i = 0;
+            while (a.body[i] === b.body[i]) i++;
+            console.error(`${name}: MJML derived a value this build doesn't fill in, near:\n  ${a.body.slice(Math.max(0, i - 80), i + 80)}`);
+            continue;
+        }
+
+        await verify(name, block, a.body);
+        files[`${name}.html`] = a.body + '\n';
+        if (block.css) a.css.forEach((rule) => css.add(rule));
     }
 
-    verify(name, block, a.body);
-    files[`${name}.html`] = a.body + '\n';
-    if (block.css) a.css.forEach((rule) => css.add(rule));
-}
+    if (failed) process.exit(1);
 
-if (failed) process.exit(1);
+    // The columns' styles, as MJML writes them in its <head>: added to an email after its CSS is
+    // inlined (the inliner would drop rules for classes it can't find, such as .moz-text-html).
+    const rules = [...css].sort();
+    files['columns-head.html'] = [
+        '<style type="text/css">',
+        '@media only screen and (min-width:480px) {',
+        ...rules.map((rule) => '  ' + rule),
+        '}',
+        ...rules.map((rule) => '.moz-text-html ' + rule),
+        '</style>',
+        '<!--[if mso | IE]><style type="text/css">.mj-outlook-group-fix { width:100% !important; }</style><![endif]-->',
+    ].join('\n') + '\n';
 
-// The columns' styles, as MJML writes them in its <head>: added to an email after its CSS is
-// inlined (the inliner would drop rules for classes it can't find, such as .moz-text-html).
-const rules = [...css].sort();
-files['columns-head.html'] = [
-    '<style type="text/css">',
-    '@media only screen and (min-width:480px) {',
-    ...rules.map((rule) => '  ' + rule),
-    '}',
-    ...rules.map((rule) => '.moz-text-html ' + rule),
-    '</style>',
-    '<!--[if mso | IE]><style type="text/css">.mj-outlook-group-fix { width:100% !important; }</style><![endif]-->',
-].join('\n') + '\n';
+    const header = '<!-- Generated by bin/email-blocks/build.js from MJML. Do not edit: change the build and run it. -->\n';
 
-const header = '<!-- Generated by bin/email-blocks/build.js from MJML. Do not edit: change the build and run it. -->\n';
+    const fixtureJson = JSON.stringify(fixtures, null, 1) + '\n';
+    const stale = [];
+    if (check) {
+        if (!fs.existsSync(FIXTURES) || fs.readFileSync(FIXTURES, 'utf8') !== fixtureJson) stale.push(path.basename(FIXTURES));
+    } else {
+        fs.mkdirSync(path.dirname(FIXTURES), {recursive: true});
+        fs.writeFileSync(FIXTURES, fixtureJson);
+    }
 
-const fixtureJson = JSON.stringify(fixtures, null, 1) + '\n';
-const stale = [];
-if (check) {
-    if (!fs.existsSync(FIXTURES) || fs.readFileSync(FIXTURES, 'utf8') !== fixtureJson) stale.push(path.basename(FIXTURES));
-} else {
-    fs.mkdirSync(path.dirname(FIXTURES), {recursive: true});
-    fs.writeFileSync(FIXTURES, fixtureJson);
-}
+    for (const [file, content] of Object.entries(files)) {
+        const target = path.join(OUT, file);
+        const full = header + content;
 
-for (const [file, content] of Object.entries(files)) {
-    const target = path.join(OUT, file);
-    const full = header + content;
+        if (check) {
+            if (!fs.existsSync(target) || fs.readFileSync(target, 'utf8') !== full) stale.push(file);
+        } else {
+            fs.mkdirSync(OUT, {recursive: true});
+            fs.writeFileSync(target, full);
+        }
+    }
 
     if (check) {
-        if (!fs.existsSync(target) || fs.readFileSync(target, 'utf8') !== full) stale.push(file);
+        const extra = fs.existsSync(OUT) ? fs.readdirSync(OUT).filter((f) => !(f in files)) : [];
+        if (stale.length || extra.length) {
+            console.error('The compiled email blocks are out of date: run `npm run build` in bin/email-blocks and commit.\n' + stale.concat(extra).join('\n'));
+            process.exit(1);
+        }
+        console.log('Compiled email blocks are up to date.');
     } else {
-        fs.mkdirSync(OUT, {recursive: true});
-        fs.writeFileSync(target, full);
+        console.log(`Wrote ${Object.keys(files).length} files to ${path.relative(process.cwd(), OUT)}`);
     }
 }
 
-if (check) {
-    const extra = fs.existsSync(OUT) ? fs.readdirSync(OUT).filter((f) => !(f in files)) : [];
-    if (stale.length || extra.length) {
-        console.error('The compiled email blocks are out of date: run `npm run build` in bin/email-blocks and commit.\n' + stale.concat(extra).join('\n'));
-        process.exit(1);
-    }
-    console.log('Compiled email blocks are up to date.');
-} else {
-    console.log(`Wrote ${Object.keys(files).length} files to ${path.relative(process.cwd(), OUT)}`);
-}
+main().catch((error) => {
+    console.error(error);
+    process.exit(1);
+});

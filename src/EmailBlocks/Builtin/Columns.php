@@ -128,12 +128,11 @@ class Columns extends AbstractBlock
             'background'  => esc_attr('' !== $bg ? $bg : 'transparent'),
         ];
 
-        // Each share's Outlook cell, named as the build names it ("w33_33"); in a group, whole pixels.
+        // Each share's Outlook cell, named as the build names it ("w33_33"): whole pixels, rounded as MJML does.
         foreach (self::widths($layout) as $i => $width) {
             $key                = str_replace('.', '_', Mjml::number($width));
-            $values['w' . $key]  = Mjml::number($inner * $width / 100);
-            $values['gw' . $key] = (int)floor($inner * $width / 100);
-            $values['col' . $i]  = $columns[$i] ?? '';
+            $values['w' . $key] = (int)round($inner * $width / 100);
+            $values['col' . $i] = $columns[$i] ?? '';
         }
 
         $name = 'columns-' . $layout . '-' . $valign . (empty($settings['columns_stack']) ? '-nostack' : '');
