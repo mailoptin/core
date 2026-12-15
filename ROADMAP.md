@@ -10,7 +10,7 @@ Planned work for after the integration branch (PR #179) and Premium's (mailoptin
 
   Both are dev-only dependencies, and these upgrades clear the remaining Dependabot alerts. Rebuild the bundled assets after each upgrade, and check that the editor and the email output are unchanged.
 
-  Done: `@wordpress/scripts` 37.3.0 and `mjml` 5.4.1. `src/BlockEditor/babel.config.js` keeps JSX compiled to `createElement` from `react`, so the block still loads on WordPress before 6.6. MJML 5 rounds the columns' Outlook cell widths to whole pixels, and `Columns.php` fills them in the same way. Everything else in the emails is unchanged.
+  Done: `@wordpress/scripts` 37.3.0 and `mjml` 5.4.1. `src/BlockEditor/babel.config.js` keeps JSX compiled to `createElement` from `react`, so the block still loads on WordPress before 6.6. MJML 5 rounds the columns' Outlook cell widths to whole pixels, and `Columns.php` fills them in the same way, except where rounding would make them wider than the section (three columns in 530px would be 3 x 177): then they are rounded down. Everything else in the emails is unchanged.
 
 ## Performance
 
