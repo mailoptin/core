@@ -369,21 +369,23 @@ class SubscribersRepository extends AbstractRepository
     }
 
     /**
-     * Mark the subscriber confirmed and turn every pending membership into a subscription.
-     */
-    /**
+     * Mark the subscriber confirmed and turn their pending memberships into subscriptions.
+     *
      * @param int[]|null $list_ids only these pending lists; null for all of them
+     *
+     * @return int how many memberships this call confirmed: 0 when another request got there first
      */
     public static function confirm($subscriber_id, $list_ids = null)
     {
-        $table = self::memberships_table();
+        $table     = self::memberships_table();
+        $confirmed = 0;
 
         if (is_array($list_ids)) {
             foreach (array_map('absint', $list_ids) as $list_id) {
-                self::wpdb()->update($table, ['status' => self::STATUS_SUBSCRIBED], ['subscriber_id' => $subscriber_id, 'list_id' => $list_id, 'status' => self::STATUS_PENDING]);
+                $confirmed += (int)self::wpdb()->update($table, ['status' => self::STATUS_SUBSCRIBED], ['subscriber_id' => $subscriber_id, 'list_id' => $list_id, 'status' => self::STATUS_PENDING]);
             }
         } else {
-            self::wpdb()->update(
+            $confirmed = (int)self::wpdb()->update(
                 $table,
                 ['status' => self::STATUS_SUBSCRIBED],
                 ['subscriber_id' => $subscriber_id, 'status' => self::STATUS_PENDING]
@@ -391,8 +393,9 @@ class SubscribersRepository extends AbstractRepository
         }
 
         self::update($subscriber_id, ['confirmed_at' => self::now()]);
+        self::sync_status($subscriber_id);
 
-        return self::sync_status($subscriber_id);
+        return $confirmed;
     }
 
     /**

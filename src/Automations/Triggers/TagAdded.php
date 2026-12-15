@@ -11,6 +11,9 @@ use MailOptin\Core\Repositories\TagsRepository;
  */
 class TagAdded extends AbstractTrigger
 {
+    /** Tags given to a double opt-in signup while it waits to confirm, by subscriber id. */
+    const PENDING_PREFIX = 'mo_tag_added_pending_';
+
     public function id()
     {
         return 'tag_added';
@@ -100,10 +103,22 @@ class TagAdded extends AbstractTrigger
         add_action('mo_subscriber_confirmed', [$this, 'confirmed'], 20);
     }
 
-    /** They confirmed: start what their tags would have started had they been subscribed. */
+    /**
+     * They confirmed: start what the tags they got while waiting would have started. Only those:
+     * tags they had before, or got while already subscribed, were handled when they were added.
+     */
     public function confirmed($subscriber_id)
     {
+        $key     = self::PENDING_PREFIX . absint($subscriber_id);
+        $pending = get_transient($key);
+
+        if ( ! is_array($pending)) return;
+
+        delete_transient($key);
+
+        // Still tagged: a tag removed before they confirmed starts nothing.
         $tag_ids = TagsRepository::ids_for_subscribers([$subscriber_id])[(int)$subscriber_id] ?? [];
+        $tag_ids = array_values(array_intersect(array_map('absint', array_keys($pending)), array_map('absint', $tag_ids)));
 
         if ( ! empty($tag_ids)) $this->tagged([(int)$subscriber_id => $tag_ids]);
     }
@@ -126,6 +141,16 @@ class TagAdded extends AbstractTrigger
             $subscriber = Subscribers::get($subscriber_id);
 
             if ( ! $subscriber) continue;
+
+            // Waiting to confirm, they can't start anything yet: remember these for confirmed().
+            if (Subscribers::STATUS_PENDING === $subscriber['status']) {
+                $key     = self::PENDING_PREFIX . absint($subscriber_id);
+                $pending = get_transient($key);
+                $pending = is_array($pending) ? $pending : [];
+                foreach ($tag_ids as $tag_id) $pending[absint($tag_id)] = true;
+                set_transient($key, $pending, 14 * DAY_IN_SECONDS);
+                continue;
+            }
 
             // When they got the tag makes each tagging its own event, and the same tagging seen twice
             // (when it's added, then again when they confirm) one event.
