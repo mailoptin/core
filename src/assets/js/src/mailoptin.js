@@ -12,6 +12,10 @@ import moScrollTrigger from 'moScrollTrigger';
 import mcGroupsValidation from 'mc-groups-validation';
 import recaptcha from 'recaptcha';
 
+// This file's own address. The feature files sit next to it, which finds them on a page whose
+// mailoptin_globals were cached before they existed.
+var mo_script_src = document.currentScript ? String(document.currentScript.src || '') : '';
+
 "use strict";
 
 $.MailOptin = {
@@ -1346,14 +1350,17 @@ var mailoptin_optin = {
 
                         // A prize wheel: turn it to the prize the site drew, then show the prize.
                         if (optin_js_config.is_wheel === true && response.wheel) {
-                            self.removeProcessingOverlay.call(optin_container);
-                            self.removeSpinner.call(optin_container);
+                            // The spinner stays until the wheel's file is here (it normally already is).
                             self.load_features(['wheel'], function () {
+                                self.removeProcessingOverlay.call(optin_container);
+                                self.removeSpinner.call(optin_container);
                                 if (self.wheel_result) {
                                     self.wheel_result(optin_container, response.wheel, optin_data.email);
                                 } else {
-                                    // The wheel's file couldn't be loaded: at least say it worked.
+                                    // The wheel's file couldn't be loaded: say it worked, and still show what they won.
                                     self.displaySuccessContent.call(optin_container);
+                                    var prize = $.grep([response.wheel.label || '', response.wheel.code || ''], function (l) { return l !== ''; }).join(': ');
+                                    if (prize) $('<p class="mo-wheel-fallback"></p>').text(prize).appendTo(optin_container.find('.mo-optin-success-msg').first());
                                 }
                             });
                             return;
@@ -1732,6 +1739,8 @@ var mailoptin_optin = {
     initOptinForms: function () {
 
         $(".moOptinForm").each(function (index, element) {
+            // Waiting for a feature's file: started once it is here (init).
+            if ($(element).attr('data-mo-held')) return;
             $(element).mailoptin();
         });
 
@@ -1745,7 +1754,7 @@ var mailoptin_optin = {
                     "#" + optin_uuid + ".mo-optin-form-slidein"
                 ];
 
-                $(selector.join(',')).mailoptin(true);
+                $(selector.join(',')).not('[data-mo-held]').mailoptin(true);
             }
         }
 
@@ -1912,6 +1921,8 @@ var mailoptin_optin = {
         $('.moOptinForm').each(function () {
             var uuid = $(this).attr('id'), config = self.optin_js_config(uuid);
 
+            if ($(this).attr('data-mo-held')) return;
+
             if (config && config.launcher && $.inArray(config.optin_type, ['lightbox', 'slidein', 'bar']) !== -1) {
                 self.add_launcher($(this), uuid, config);
             }
@@ -2040,28 +2051,49 @@ var mailoptin_optin = {
      */
     features_loaded: {},
 
+    /** The feature files there are. */
+    features_known: ['wheel', 'countdown', 'twostep'],
+
     /** Callbacks waiting for a feature's file, by feature. */
     features_waiting: {},
+
+    /** Set once init has started the campaigns: a feature arriving later starts its own part. */
+    features_started: false,
+
+    /** The features a campaign needs before it shows. */
+    form_features: function (element) {
+        var config = this.optin_js_config($(element).attr('id')), names = [];
+        if (config && config.countdown) names.push('countdown');
+        if (config && config.twostep) names.push('twostep');
+        return names;
+    },
 
     /** The features the campaigns on this page need before they show. */
     page_features: function () {
         var self = this, names = [];
 
         $('.moOptinForm').each(function () {
-            var config = self.optin_js_config($(this).attr('id'));
-            if (!config) return;
-            if (config.countdown && $.inArray('countdown', names) === -1) names.push('countdown');
-            if (config.twostep && $.inArray('twostep', names) === -1) names.push('twostep');
+            $.each(self.form_features(this), function (i, name) {
+                if ($.inArray(name, names) === -1) names.push(name);
+            });
         });
 
         return names;
     },
 
+    /** A feature file's address: from the page's settings, or else next to this file. */
+    feature_url: function (name) {
+        var url = mailoptin_globals.feature_js && mailoptin_globals.feature_js[name], own = /\/mailoptin(\.min)?\.js(\?|#|$)/;
+        if (url) return url;
+        return own.test(mo_script_src) ? mo_script_src.replace(own, '/mailoptin-' + name + '.min.js$2') : '';
+    },
+
     /**
      * Calls done once the named features are here. Normally the page already has their files, and done
      * runs straight away. A campaign the server didn't add a file for (one put in the page after it
-     * loaded, or a page cached before the campaign had the feature) gets the file loaded now. A file that
-     * fails to load, or takes over 10 seconds, doesn't hold done up.
+     * loaded, or a page cached before the campaign had the feature) gets the file loaded now, unless
+     * the page already has a tag for it that hasn't run yet. A file that fails to load, or takes over
+     * 5 seconds, doesn't hold done up.
      */
     load_features: function (names, done) {
         var self = this, left = 0;
@@ -2070,21 +2102,25 @@ var mailoptin_optin = {
         };
 
         $.each(names, function (i, name) {
-            var url = mailoptin_globals.feature_js && mailoptin_globals.feature_js[name];
+            var url = self.feature_url(name);
             if (self.features_loaded[name] || !url) return;
 
             left++;
 
             if (!self.features_waiting[name]) {
-                var waiting = self.features_waiting[name] = [], script = document.createElement('script');
+                var waiting = self.features_waiting[name] = [];
                 var give_up = function () {
                     // Only this attempt: a later one has its own list.
                     if (self.features_waiting[name] === waiting) self.feature_arrived(name);
                 };
-                script.src = url;
-                script.onerror = give_up;
-                setTimeout(give_up, 10000);
-                (document.head || document.body).appendChild(script);
+                setTimeout(give_up, 5000);
+                // WordPress may have printed its tag already (deferred or async by an optimizer): wait for it.
+                if (!$('script[src*="/mailoptin-' + name + '.min.js"]').length) {
+                    var script = document.createElement('script');
+                    script.src = url;
+                    script.onerror = give_up;
+                    (document.head || document.body).appendChild(script);
+                }
             }
 
             self.features_waiting[name].push(one_done);
@@ -2104,9 +2140,15 @@ var mailoptin_optin = {
 
     /** Called for each feature file's {name, methods}, in whichever order the files run. */
     add_feature: function (feature) {
-        if (!feature || !feature.name || this.features_loaded[feature.name]) return;
-        $.extend(this, feature.methods);
+        if (!feature || $.inArray(feature.name, this.features_known) === -1 || this.features_loaded[feature.name] || !$.isPlainObject(feature.methods)) return;
+        var self = this;
+        $.each(feature.methods, function (key, method) {
+            if (Object.prototype.hasOwnProperty.call(feature.methods, key) && typeof method === 'function') self[key] = method;
+        });
         this.features_loaded[feature.name] = true;
+        // After the campaigns started without it (its file took too long): a countdown still ticks.
+        // A two-step campaign already showing stays as it is, rather than change under the visitor.
+        if (this.features_started && feature.name === 'countdown' && this.countdown_init) this.countdown_init();
         this.feature_arrived(feature.name);
     },
 
@@ -2124,18 +2166,39 @@ var mailoptin_optin = {
             _this.mailoptin_jq_plugin();
             _this.is_scheduled_for_display();
             // Countdowns and two steps set a campaign up before it shows, so their code has to be here
-            // first. It normally is, and this runs straight away.
-            _this.load_features(_this.page_features(), function () {
-                if (_this.countdown_init) _this.countdown_init();
-                // Before they show: a two-step campaign opens on its question.
-                if (_this.init_twostep) _this.init_twostep();
-                _this.initOptinForms();
-                _this.init_launchers();
-                _this.optin_conversion();
-                _this.init_date_picker();
-
-                $(document.body).trigger('mo-mailoptinjs-loaded')
+            // first. It normally is. A campaign whose file has to be fetched now waits for it; the rest
+            // start straight away.
+            var missing = $.grep(_this.page_features(), function (name) {
+                return !_this.features_loaded[name] && _this.feature_url(name);
             });
+            if (missing.length) {
+                $('.moOptinForm').each(function () {
+                    var needs = _this.form_features(this);
+                    if ($.grep(needs, function (name) { return $.inArray(name, missing) !== -1; }).length) $(this).attr('data-mo-held', '1');
+                });
+            }
+
+            if (_this.countdown_init) _this.countdown_init();
+            // Before they show: a two-step campaign opens on its question.
+            if (_this.init_twostep) _this.init_twostep();
+            _this.initOptinForms();
+            _this.init_launchers();
+            _this.optin_conversion();
+            _this.init_date_picker();
+            _this.features_started = true;
+
+            $(document.body).trigger('mo-mailoptinjs-loaded');
+
+            if (missing.length) {
+                _this.load_features(missing, function () {
+                    // A countdown file that arrived started its countdowns (add_feature).
+                    if (_this.init_twostep) _this.init_twostep();
+                    $('.moOptinForm[data-mo-held]').each(function () {
+                        $(this).removeAttr('data-mo-held').mailoptin();
+                    });
+                    _this.init_launchers();
+                });
+            }
         });
     }
 };

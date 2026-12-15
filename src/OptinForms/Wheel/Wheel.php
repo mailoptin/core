@@ -538,12 +538,14 @@ class Wheel
 
         if ( ! self::woocommerce() || ! function_exists('WC') || ! OCR::is_shown_to_visitors($spin->optin_id)) wp_send_json_error(null, 400);
 
+        // A cart first: without one, the prize isn't used up and can be tried again.
+        if (function_exists('wc_load_cart')) wc_load_cart();
+        if ( ! WC()->cart) wp_send_json_error(null, 400);
+
         // Once: only the request that flips "applied" goes on.
         $wpdb->query($wpdb->prepare('UPDATE ' . Spins::table() . ' SET applied = 1 WHERE id = %d AND applied = 0', $spin->id));
         if ((int)$wpdb->rows_affected < 1) wp_send_json_error(null, 400);
 
-        if (function_exists('wc_load_cart')) wc_load_cart();
-        if ( ! WC()->cart) wp_send_json_error(null, 400);
         if (WC()->session && ! WC()->session->has_session()) WC()->session->set_customer_session_cookie(true);
 
         // A code only for the winner's address (Premium) is accepted once WooCommerce knows the address. The
