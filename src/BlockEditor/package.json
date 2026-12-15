@@ -1,7 +1,8 @@
 {
   "main": "build/index.js",
   "devDependencies": {
-    "@wordpress/scripts": "^24.1.2"
+    "@wordpress/babel-plugin-import-jsx-pragma": "^6.3.0",
+    "@wordpress/scripts": "^37.3.0"
   },
   "scripts": {
     "build": "wp-scripts build",
