@@ -387,7 +387,10 @@ class Subscription
             SuppressionRepository::remove($subscriber['email']);
         }
 
-        Subscribers::confirm($subscriber_id, is_array($list_ids) ? $pending_list_ids : null);
+        // Two clicks at once (a double click, two tabs) both find the lists pending: only the request
+        // that confirmed them goes on, so automations and the welcome email start once.
+        if ( ! Subscribers::confirm($subscriber_id, is_array($list_ids) ? $pending_list_ids : null)) return true;
+
         Subscribers::log_event($subscriber_id, Subscribers::EVENT_CONFIRMED);
 
         do_action('mo_subscriber_confirmed', (int)$subscriber_id, $pending_list_ids);

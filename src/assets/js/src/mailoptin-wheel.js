@@ -103,14 +103,19 @@ import mailoptin_globals from 'mailoptin_globals';
                     // Not in the cart after all: say so, rather than claim it is.
                     say(mailoptin_globals.wheel_not_in_cart);
                 }
-            }, 'json');
+            }, 'json').fail(function () {
+                // Refused (an expired or used code, no cart) or no answer: it isn't in the cart.
+                var $check = $result.find('.mo-wheel-check');
+                $check.text($.grep([mailoptin_globals.wheel_not_in_cart || '', $check.attr('data-emailed') || ''], function (l) { return l !== ''; }).join(' '));
+            });
         }
     }
 });
 
 // The Copy button next to a won discount code.
 $(function () {
-    $(document).on('click', '.mo-wheel-copy', function (e) {
+    // Namespaced, so this file running twice still copies once.
+    $(document).off('click.mo-wheel-copy').on('click.mo-wheel-copy', '.mo-wheel-copy', function (e) {
         e.preventDefault();
         var button = $(this), code = String(button.attr('data-code') || ''), label = button.text();
         var done = function () {

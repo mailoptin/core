@@ -247,6 +247,77 @@ class BuiltInTriggersTest extends EngineTest
         $this->assertCount(2, $this->runs($id));
     }
 
+    public function test_confirming_a_list_does_not_start_a_tag_they_already_had()
+    {
+        $news   = ListsRepository::create(['name' => 'News', 'double_optin' => 1]);
+        $offers = ListsRepository::create(['name' => 'Offers', 'double_optin' => 1]);
+        $tag    = TagsRepository::create('vip');
+
+        Subscription::subscribe('bob@example.org', $news);
+        $subscriber = Subscribers::get_by_email('bob@example.org');
+        Subscription::confirm($subscriber['id']);
+        TagsRepository::add_to_subscribers([$tag], [$subscriber['id']]);
+
+        // The automation is made later, so the tag he got months ago never started it.
+        $id = $this->automation_for('tag_added', ['tag_id' => $tag], [$this->email_step('VIP')]);
+
+        // Joining another list, or ticking one in the preference centre, adds no tag.
+        Subscription::subscribe('bob@example.org', $offers);
+        Subscription::confirm($subscriber['id']);
+        $this->assertCount(0, $this->runs($id));
+
+        // Nor does a first confirmation for someone who was tagged before they signed up again.
+        Subscription::unsubscribe($subscriber['id']);
+        Subscription::subscribe('bob@example.org', $news);
+        Subscription::confirm($subscriber['id']);
+        $this->assertCount(0, $this->runs($id));
+    }
+
+    public function test_a_tag_removed_before_they_confirm_starts_nothing()
+    {
+        $list = ListsRepository::create(['name' => 'Ebook', 'double_optin' => 1]);
+        $tag  = TagsRepository::create('ebook');
+        $id   = $this->automation_for('tag_added', ['tag_id' => $tag], [$this->email_step('Ebook')]);
+
+        Subscription::subscribe('changed@example.org', $list, ['tags' => [$tag]]);
+        $subscriber = Subscribers::get_by_email('changed@example.org');
+        TagsRepository::remove_from_subscribers([$tag], [$subscriber['id']]);
+
+        Subscription::confirm($subscriber['id']);
+        $this->assertCount(0, $this->runs($id));
+    }
+
+    public function test_only_the_request_that_confirms_starts_anything()
+    {
+        $list = ListsRepository::create(['name' => 'News', 'double_optin' => 1]);
+        Subscription::subscribe('clicks@example.org', $list);
+        $subscriber = Subscribers::get_by_email('clicks@example.org');
+
+        $fired = 0;
+        $count = function () use (&$fired) { $fired++; };
+        add_action('mo_subscriber_confirmed', $count);
+
+        // Two requests both found the list pending; the other one confirmed it first.
+        $confirm_first = function ($query) use ($subscriber, $list) {
+            static $done = false;
+            if ( ! $done && false !== strpos($query, Subscribers::memberships_table()) && 0 === stripos(ltrim($query), 'UPDATE')) {
+                $done = true;
+                global $wpdb;
+                $wpdb->query($wpdb->prepare('UPDATE ' . Subscribers::memberships_table() . " SET status = 'subscribed' WHERE subscriber_id = %d AND list_id = %d", $subscriber['id'], $list));
+            }
+
+            return $query;
+        };
+        add_filter('query', $confirm_first);
+        Subscription::confirm($subscriber['id']);
+        remove_filter('query', $confirm_first);
+        remove_action('mo_subscriber_confirmed', $count);
+
+        $this->assertSame(0, $fired);
+        $this->assertSame(Subscribers::STATUS_SUBSCRIBED, Subscribers::get($subscriber['id'])['status']);
+        $this->assertSame(0, Subscribers::confirm($subscriber['id']));
+    }
+
     public function test_someone_who_unsubscribes_while_waiting_gets_nothing_more()
     {
         $list = ListsRepository::create(['name' => 'Tagged', 'double_optin' => 0]);
