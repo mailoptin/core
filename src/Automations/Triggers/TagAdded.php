@@ -109,6 +109,9 @@ class TagAdded extends AbstractTrigger
      */
     public function confirmed($subscriber_id)
     {
+        // Nothing was remembered while no automation watches a tag.
+        if (empty(\MailOptin\Core\Repositories\AutomationsRepository::live_for_trigger($this->id()))) return;
+
         $key     = self::PENDING_PREFIX . absint($subscriber_id);
         $pending = get_transient($key);
 
@@ -142,8 +145,10 @@ class TagAdded extends AbstractTrigger
 
             if ( ! $subscriber) continue;
 
-            // Waiting to confirm, they can't start anything yet: remember these for confirmed().
-            if (Subscribers::STATUS_PENDING === $subscriber['status']) {
+            // Not subscribed, they can't start anything yet: remember these for confirmed(). That covers a
+            // signup waiting to confirm, and someone who unsubscribed signing up again, whose tags are added
+            // just before the signup makes them pending. Bounced and complained addresses never confirm.
+            if ( ! in_array($subscriber['status'], [Subscribers::STATUS_SUBSCRIBED, Subscribers::STATUS_BOUNCED, Subscribers::STATUS_COMPLAINED], true)) {
                 $key     = self::PENDING_PREFIX . absint($subscriber_id);
                 $pending = get_transient($key);
                 $pending = is_array($pending) ? $pending : [];
