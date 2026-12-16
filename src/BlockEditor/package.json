@@ -12,5 +12,8 @@
     "packages-update": "wp-scripts packages-update",
     "plugin-zip": "wp-scripts plugin-zip",
     "start": "wp-scripts start"
+  },
+  "overrides": {
+    "css-what": "^8.1.0"
   }
 }
