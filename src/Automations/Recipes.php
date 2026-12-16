@@ -70,7 +70,7 @@ class Recipes
                     )],
                     ['wait', ['amount' => 7, 'unit' => 'days', 'until' => '09:00']],
                     ['check', 'not_reviewed'],
-                    ['email', __('A quick favour?', 'mailoptin'), sprintf(
+                    ['email', __('A quick favor?', 'mailoptin'), sprintf(
                         '<p>%s</p><p>%s</p><p><a href="{{order.url}}">%s</a></p>',
                         __('Hi {{customer.first_name|there}},', 'mailoptin'),
                         __('If you have a minute, we would love to hear what you think of {{order.items}}.', 'mailoptin'),
