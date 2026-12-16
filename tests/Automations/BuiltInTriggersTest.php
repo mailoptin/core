@@ -287,6 +287,25 @@ class BuiltInTriggersTest extends EngineTest
         $this->assertCount(0, $this->runs($id));
     }
 
+    public function test_signing_up_again_after_unsubscribing_starts_the_new_tag_once_confirmed()
+    {
+        $list = ListsRepository::create(['name' => 'News', 'double_optin' => 1]);
+        $tag  = TagsRepository::create('ebook');
+        $id   = $this->automation_for('tag_added', ['tag_id' => $tag], [$this->email_step('Ebook')]);
+
+        Subscription::subscribe('back@example.org', $list);
+        $subscriber = Subscribers::get_by_email('back@example.org');
+        Subscription::confirm($subscriber['id']);
+        Subscription::unsubscribe($subscriber['id']);
+
+        // The form's tags are added while they are still unsubscribed, just before the signup makes them pending.
+        Subscription::subscribe('back@example.org', $list, ['tags' => [$tag]]);
+        $this->assertCount(0, $this->runs($id));
+
+        Subscription::confirm($subscriber['id']);
+        $this->assertCount(1, $this->runs($id));
+    }
+
     public function test_only_the_request_that_confirms_starts_anything()
     {
         $list = ListsRepository::create(['name' => 'News', 'double_optin' => 1]);

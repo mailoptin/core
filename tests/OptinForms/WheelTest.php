@@ -140,6 +140,24 @@ class WheelTest extends WP_UnitTestCase
         $this->assertSame(2, Spins::counts($id)['spins']);
     }
 
+    public function test_only_the_browser_that_spun_can_fill_the_cart()
+    {
+        unset($_COOKIE[Wheel::CART_COOKIE]);
+        $token = bin2hex(random_bytes(16));
+
+        $this->assertFalse(Wheel::from_spinner($token), 'A browser that never spun.');
+
+        Wheel::remember_spinner($token);
+        $this->assertTrue(Wheel::from_spinner($token));
+        $this->assertFalse(Wheel::from_spinner(bin2hex(random_bytes(16))), 'Someone else\'s win.');
+        $this->assertFalse(Wheel::from_spinner(''));
+
+        $_COOKIE[Wheel::CART_COOKIE] = $token;
+        $this->assertFalse(Wheel::from_spinner($token), 'The token itself is not the cookie.');
+
+        unset($_COOKIE[Wheel::CART_COOKIE]);
+    }
+
     public function test_no_prize_and_a_link_prize()
     {
         $lose = $this->campaign(['wheel_slices' => $this->slices([['type' => 'none', 'chance' => 100], ['chance' => 0]])]);
