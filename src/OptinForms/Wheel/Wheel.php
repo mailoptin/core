@@ -26,6 +26,9 @@ class Wheel
     const OBJECTIVE = 'spin_to_win';
     const SECTION = 'mo_wheel_section';
 
+    /** Held by the browser that spun: the cart request only works from there. */
+    const CART_COOKIE = 'mo_wheel_cart';
+
     /** What a wheel has no use for: its "after conversion" is the prize. */
     const HIDDEN_SECTIONS = ['mo_success_section'];
 
@@ -434,7 +437,10 @@ class Wheel
                 }
                 // The cart is filled by a second, short request from the shop's page (wheel_apply), where
                 // WooCommerce's cart and session are loaded.
-                if (self::on(self::value($optin_campaign_id, 'wheel_cart'))) $result['cart_token'] = $token;
+                if (self::on(self::value($optin_campaign_id, 'wheel_cart'))) {
+                    $result['cart_token'] = $token;
+                    self::remember_spinner($token);
+                }
                 break;
             case 'code':
                 $result['code'] = $code;
@@ -522,6 +528,41 @@ class Wheel
     }
 
     /**
+     * The browser that spun gets a cookie only it holds, so the cart request works from that browser
+     * alone: a link or a form on another site can't put someone else's win, and their address, in a
+     * visitor's cart.
+     */
+    public static function remember_spinner($token)
+    {
+        $value = self::spinner_mark($token);
+        $_COOKIE[self::CART_COOKIE] = $value;
+
+        if (headers_sent()) return;
+
+        setcookie(self::CART_COOKIE, $value, [
+            'expires'  => time() + HOUR_IN_SECONDS,
+            'path'     => COOKIEPATH ?: '/',
+            'domain'   => COOKIE_DOMAIN ?: '',
+            'secure'   => is_ssl(),
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+    }
+
+    /** Whether this request comes from the browser that spun for this token. */
+    public static function from_spinner($token)
+    {
+        $cookie = isset($_COOKIE[self::CART_COOKIE]) ? (string)wp_unslash($_COOKIE[self::CART_COOKIE]) : '';
+
+        return '' !== (string)$token && '' !== $cookie && hash_equals(self::spinner_mark($token), $cookie);
+    }
+
+    protected static function spinner_mark($token)
+    {
+        return hash_hmac('sha256', 'mo-wheel-cart|' . $token, wp_salt('nonce'));
+    }
+
+    /**
      * Puts a won shop coupon (and a free product) in the cart: asked for by mailoptin.js, from the shop's
      * own page, right after the spin. The token is the spin's, good once, for an hour.
      */
@@ -529,8 +570,13 @@ class Wheel
     {
         global $wpdb;
 
-        $token = isset($_REQUEST['token']) ? sanitize_key(wp_unslash($_REQUEST['token'])) : '';
-        $spin  = Spins::by_token($token);
+        // Sent by mailoptin.js as a POST, from the browser that spun.
+        if ('POST' !== strtoupper($_SERVER['REQUEST_METHOD'] ?? '')) wp_send_json_error(null, 405);
+
+        $token = isset($_POST['token']) ? sanitize_key(wp_unslash($_POST['token'])) : '';
+        if ( ! self::from_spinner($token)) wp_send_json_error(null, 403);
+
+        $spin = Spins::by_token($token);
 
         if ( ! $spin || $spin->applied || ! in_array($spin->prize_type, ['coupon', 'product'], true) || strtotime($spin->created_at . ' UTC') < time() - HOUR_IN_SECONDS) {
             wp_send_json_error(null, 400);
@@ -551,8 +597,9 @@ class Wheel
         // A code only for the winner's address (Premium) is accepted once WooCommerce knows the address. The
         // browser sends the address it typed; it's used only if it is the one that spun. Logged-in customers'
         // accounts are never changed.
-        $email = isset($_REQUEST['email']) ? sanitize_email(wp_unslash($_REQUEST['email'])) : '';
-        if ('' !== $email && hash_equals($spin->email_hash, Spins::email_hash($email)) && ! is_user_logged_in() && WC()->customer) {
+        // An address the checkout already has is kept.
+        $email = isset($_POST['email']) ? sanitize_email(wp_unslash($_POST['email'])) : '';
+        if ('' !== $email && hash_equals($spin->email_hash, Spins::email_hash($email)) && ! is_user_logged_in() && WC()->customer && '' === (string)WC()->customer->get_billing_email()) {
             WC()->customer->set_billing_email($email);
             WC()->customer->save();
         }
