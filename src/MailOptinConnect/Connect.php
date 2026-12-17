@@ -150,7 +150,7 @@ class Connect extends AbstractConnect implements ConnectionInterface
                 'choices'     => $tags,
                 'label'       => __('Tags', 'mailoptin'),
                 'description' => sprintf(
-                    esc_html__('Added to everyone who signs up with this form. %sManage tags%s', 'mailoptin'),
+                    esc_html__('Added to everyone who signs up with this form: on a list that asks them to confirm, once they do. %sManage tags%s', 'mailoptin'),
                     '<a target="_blank" href="' . esc_url($tags_url) . '">',
                     '</a>'
                 ),
