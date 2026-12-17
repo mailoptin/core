@@ -163,7 +163,7 @@ class OptinSignup extends AbstractTrigger
             $pending   = get_transient(self::PENDING_PREFIX . md5(strtolower($email)));
             $pending   = is_array($pending) ? $pending : [];
             $pending[] = $context;
-            set_transient(self::PENDING_PREFIX . md5(strtolower($email)), array_slice($pending, -5), 14 * DAY_IN_SECONDS);
+            set_transient(self::PENDING_PREFIX . md5(strtolower($email)), array_slice($pending, -5), self::CONFIRM_WAIT_DAYS * DAY_IN_SECONDS);
 
             return;
         }

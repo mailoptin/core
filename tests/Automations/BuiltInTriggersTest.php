@@ -492,6 +492,34 @@ class BuiltInTriggersTest extends EngineTest
         $this->assertCount(1, $this->runs($id), 'It starts once they confirm');
     }
 
+    public function test_someone_who_confirms_three_weeks_later_still_gets_what_they_signed_up_for()
+    {
+        $list     = ListsRepository::create(['name' => 'Ebook', 'double_optin' => 1]);
+        $tag      = TagsRepository::create('ebook');
+        $campaign = \MailOptin\Core\Repositories\OptinCampaignsRepository::add_optin_campaign(wp_generate_password(10, false), 'Late', 'BareMetal', 'inpost');
+        $signup   = $this->automation_for('optin_signup', ['optin_campaign_id' => $campaign], [$this->email_step('Hi')]);
+        $tagged   = $this->automation_for('tag_added', ['tag_id' => $tag], [$this->email_step('Ebook')]);
+
+        Subscription::subscribe('late@example.org', $list, ['tags' => [$tag]]);
+        $this->signup($campaign, 'late@example.org');
+        $subscriber = Subscribers::get_by_email('late@example.org');
+
+        // Three weeks pass before they click the link.
+        $keys = [
+            \MailOptin\Core\Automations\Triggers\OptinSignup::PENDING_PREFIX . md5('late@example.org'),
+            \MailOptin\Core\Automations\Triggers\TagAdded::PENDING_PREFIX . $subscriber['id'],
+        ];
+        foreach ($keys as $key) {
+            $expires = (int)get_option('_transient_timeout_' . $key);
+            $this->assertGreaterThan(time(), $expires, $key);
+            update_option('_transient_timeout_' . $key, $expires - 21 * DAY_IN_SECONDS, false);
+        }
+
+        Subscription::confirm($subscriber['id']);
+        $this->assertCount(1, $this->runs($signup), 'The signup automation starts');
+        $this->assertCount(1, $this->runs($tagged), 'The tag automation starts');
+    }
+
     public function test_one_address_can_only_start_so_many_in_an_hour()
     {
         $campaign = \MailOptin\Core\Repositories\OptinCampaignsRepository::add_optin_campaign(wp_generate_password(10, false), 'Flood', 'BareMetal', 'inpost');
