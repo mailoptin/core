@@ -16,6 +16,9 @@ use MailOptin\Core\SendQueue\WpMailSender;
  */
 class Subscription
 {
+    /** A double opt-in signup's tags, held until it confirms that list: by subscriber id, list id => tag ids. */
+    const HELD_TAGS_PREFIX = 'mo_signup_tags_';
+
     const RESULT_SUBSCRIBED = 'subscribed';
     const RESULT_PENDING = 'pending';
     const RESULT_ALREADY_SUBSCRIBED = 'already_subscribed';
@@ -90,9 +93,9 @@ class Subscription
         $tag_ids = [];
         $extra   = self::apply_fields_and_tags($subscriber_id, (array)($context['fields'] ?? []), (array)($context['tags'] ?? []), $tag_ids);
 
-        // The form's tags are added once this signup has settled their status, so the tag trigger sees
-        // them subscribed (it starts now) or waiting to confirm (it starts when they do), never in
-        // between: someone who unsubscribed and signs up again is still "unsubscribed" up to here.
+        // The form's tags are added once this signup has settled their status, so the tag trigger never
+        // sees them in between: someone who unsubscribed and signs up again is still "unsubscribed" up
+        // to here. On a list they must confirm, the tags wait for that (hold_tags()).
         $add_tags = function () use ($subscriber_id, $tag_ids) {
             if ( ! empty($tag_ids)) TagsRepository::add_to_subscribers($tag_ids, [$subscriber_id]);
         };
@@ -143,7 +146,7 @@ class Subscription
 
         Subscribers::set_membership($subscriber_id, $list_id, Subscribers::STATUS_PENDING);
         Subscribers::sync_status($subscriber_id);
-        $add_tags();
+        self::hold_tags($subscriber_id, $list_id, $tag_ids);
 
         self::send_confirmation($subscriber_id, self::request_ip());
 
@@ -179,6 +182,43 @@ class Subscription
         }
 
         return array_filter($extra);
+    }
+
+    /**
+     * A form's tags on a list they must confirm wait for that confirmation. Anyone can submit a form with
+     * a known subscriber's address, and that mustn't start the form's tag automations for them, or tag
+     * them, before they agree to the list.
+     */
+    protected static function hold_tags($subscriber_id, $list_id, $tag_ids)
+    {
+        if (empty($tag_ids)) return;
+
+        $key  = self::HELD_TAGS_PREFIX . absint($subscriber_id);
+        $held = get_transient($key);
+        $held = is_array($held) ? $held : [];
+
+        $held[absint($list_id)] = array_values(array_unique(array_merge($held[absint($list_id)] ?? [], array_map('absint', $tag_ids))));
+
+        set_transient($key, $held, \MailOptin\Core\Automations\AbstractTrigger::CONFIRM_WAIT_DAYS * DAY_IN_SECONDS);
+    }
+
+    /** The tags held for the lists they just confirmed. Tags held for other lists keep waiting. */
+    protected static function release_tags($subscriber_id, $list_ids)
+    {
+        $key  = self::HELD_TAGS_PREFIX . absint($subscriber_id);
+        $held = get_transient($key);
+
+        if ( ! is_array($held)) return;
+
+        $tag_ids = [];
+        foreach (array_map('absint', (array)$list_ids) as $list_id) {
+            $tag_ids = array_merge($tag_ids, (array)($held[$list_id] ?? []));
+            unset($held[$list_id]);
+        }
+
+        empty($held) ? delete_transient($key) : set_transient($key, $held, \MailOptin\Core\Automations\AbstractTrigger::CONFIRM_WAIT_DAYS * DAY_IN_SECONDS);
+
+        if ( ! empty($tag_ids)) TagsRepository::add_to_subscribers(array_unique($tag_ids), [$subscriber_id]);
     }
 
     /**
@@ -408,6 +448,9 @@ class Subscription
         if ( ! Subscribers::confirm($subscriber_id, is_array($list_ids) ? $pending_list_ids : null)) return true;
 
         Subscribers::log_event($subscriber_id, Subscribers::EVENT_CONFIRMED);
+
+        // Now subscribed: the tags their signups for these lists held back start their automations.
+        self::release_tags($subscriber_id, $pending_list_ids);
 
         do_action('mo_subscriber_confirmed', (int)$subscriber_id, $pending_list_ids);
 
