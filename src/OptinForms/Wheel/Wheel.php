@@ -595,11 +595,11 @@ class Wheel
         if (WC()->session && ! WC()->session->has_session()) WC()->session->set_customer_session_cookie(true);
 
         // A code only for the winner's address (Premium) is accepted once WooCommerce knows the address. The
-        // browser sends the address it typed; it's used only if it is the one that spun. Logged-in customers'
+        // browser sends the address it typed; it's used only if it is the one that spun. Only that browser
+        // gets this far (the cookie above), so a guest's earlier address is replaced. Logged-in customers'
         // accounts are never changed.
-        // An address the checkout already has is kept.
         $email = isset($_POST['email']) ? sanitize_email(wp_unslash($_POST['email'])) : '';
-        if ('' !== $email && hash_equals($spin->email_hash, Spins::email_hash($email)) && ! is_user_logged_in() && WC()->customer && '' === (string)WC()->customer->get_billing_email()) {
+        if ('' !== $email && hash_equals($spin->email_hash, Spins::email_hash($email)) && ! is_user_logged_in() && WC()->customer) {
             WC()->customer->set_billing_email($email);
             WC()->customer->save();
         }

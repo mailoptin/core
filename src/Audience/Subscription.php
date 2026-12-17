@@ -87,13 +87,23 @@ class Subscription
 
         $subscriber_id = (int)$subscriber['id'];
 
-        $extra = self::apply_fields_and_tags($subscriber_id, (array)($context['fields'] ?? []), (array)($context['tags'] ?? []));
+        $tag_ids = [];
+        $extra   = self::apply_fields_and_tags($subscriber_id, (array)($context['fields'] ?? []), (array)($context['tags'] ?? []), $tag_ids);
+
+        // The form's tags are added once this signup has settled their status, so the tag trigger sees
+        // them subscribed (it starts now) or waiting to confirm (it starts when they do), never in
+        // between: someone who unsubscribed and signs up again is still "unsubscribed" up to here.
+        $add_tags = function () use ($subscriber_id, $tag_ids) {
+            if ( ! empty($tag_ids)) TagsRepository::add_to_subscribers($tag_ids, [$subscriber_id]);
+        };
 
         Subscribers::log_event($subscriber_id, Subscribers::EVENT_SIGNUP, array_merge(['list_id' => (int)$list_id], $names, $consent, $extra, (array)($context['meta'] ?? [])));
 
         $membership = Subscribers::get_membership($subscriber_id, $list_id);
 
         if ($membership && Subscribers::STATUS_SUBSCRIBED === $membership['status'] && Subscribers::STATUS_SUBSCRIBED === $subscriber['status']) {
+            $add_tags();
+
             return ['subscriber_id' => $subscriber_id, 'result' => self::RESULT_ALREADY_SUBSCRIBED];
         }
 
@@ -104,6 +114,8 @@ class Subscription
             in_array($suppression, SuppressionRepository::HARD_REASONS, true) ||
             in_array($subscriber['status'], [Subscribers::STATUS_BOUNCED, Subscribers::STATUS_COMPLAINED], true)
         ) {
+            $add_tags();
+
             return ['subscriber_id' => $subscriber_id, 'result' => self::RESULT_REFUSED];
         }
 
@@ -117,6 +129,7 @@ class Subscription
 
             Subscribers::set_membership($subscriber_id, $list_id, Subscribers::STATUS_SUBSCRIBED);
             Subscribers::sync_status($subscriber_id);
+            $add_tags();
 
             do_action('mo_subscriber_subscribed', $subscriber_id, (int)$list_id);
 
@@ -130,6 +143,7 @@ class Subscription
 
         Subscribers::set_membership($subscriber_id, $list_id, Subscribers::STATUS_PENDING);
         Subscribers::sync_status($subscriber_id);
+        $add_tags();
 
         self::send_confirmation($subscriber_id, self::request_ip());
 
@@ -140,9 +154,12 @@ class Subscription
      * Custom field values and tags from a signup. Like names, field values only fill in what's
      * missing, since anyone can submit a form with someone else's address.
      *
+     * The tags are only created here: their ids go in $tag_ids, for subscribe() to add once the signup
+     * has settled their status.
+     *
      * @return array for the signup event: 'fields' => [merge key => value as submitted], 'tags' => names added
      */
-    protected static function apply_fields_and_tags($subscriber_id, $fields, $tags)
+    protected static function apply_fields_and_tags($subscriber_id, $fields, $tags, &$tag_ids = null)
     {
         if ( ! TagsRepository::is_ready() || (empty($fields) && empty($tags))) return [];
 
@@ -158,7 +175,6 @@ class Subscription
 
         if ( ! empty($tags)) {
             $tag_ids = TagsRepository::ensure($tags);
-            TagsRepository::add_to_subscribers($tag_ids, [$subscriber_id]);
             if ( ! empty($tag_ids)) $extra['tags'] = array_values(array_intersect_key(TagsRepository::names(), array_flip($tag_ids)));
         }
 

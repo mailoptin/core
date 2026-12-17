@@ -306,6 +306,57 @@ class BuiltInTriggersTest extends EngineTest
         $this->assertCount(1, $this->runs($id));
     }
 
+    public function test_a_tag_given_while_unsubscribed_starts_nothing_when_they_come_back()
+    {
+        $list = ListsRepository::create(['name' => 'News', 'double_optin' => 1]);
+        $tag  = TagsRepository::create('churned');
+        $id   = $this->automation_for('tag_added', ['tag_id' => $tag], [$this->email_step('We miss you')]);
+
+        Subscription::subscribe('gone@example.org', $list);
+        $subscriber = Subscribers::get_by_email('gone@example.org');
+        Subscription::confirm($subscriber['id']);
+        Subscription::unsubscribe($subscriber['id']);
+
+        // The admin tags them after they left; later they sign up again, on a form with no tags.
+        TagsRepository::add_to_subscribers([$tag], [$subscriber['id']]);
+        Subscription::subscribe('gone@example.org', $list);
+        Subscription::confirm($subscriber['id']);
+
+        $this->assertCount(0, $this->runs($id));
+    }
+
+    public function test_tags_remembered_while_an_automation_was_off_do_not_start_on_a_later_confirmation()
+    {
+        $news   = ListsRepository::create(['name' => 'News', 'double_optin' => 1]);
+        $offers = ListsRepository::create(['name' => 'Offers', 'double_optin' => 1]);
+        $tag    = TagsRepository::create('ebook');
+        $id     = $this->automation_for('tag_added', ['tag_id' => $tag], [$this->email_step('Ebook')]);
+
+        Subscription::subscribe('paused@example.org', $news, ['tags' => [$tag]]);
+        $subscriber = Subscribers::get_by_email('paused@example.org');
+
+        // Switched off while they confirm, back on before they confirm another list.
+        Repo::update($id, ['status' => Repo::STATUS_DRAFT]);
+        Subscription::confirm($subscriber['id']);
+        Repo::update($id, ['status' => Repo::STATUS_LIVE]);
+
+        Subscription::subscribe('paused@example.org', $offers);
+        Subscription::confirm($subscriber['id']);
+
+        $this->assertCount(0, $this->runs($id));
+    }
+
+    public function test_a_form_tag_on_a_single_opt_in_list_starts_straight_away()
+    {
+        $list = ListsRepository::create(['name' => 'Open', 'double_optin' => 0]);
+        $tag  = TagsRepository::create('ebook');
+        $id   = $this->automation_for('tag_added', ['tag_id' => $tag], [$this->email_step('Ebook')]);
+
+        Subscription::subscribe('open@example.org', $list, ['tags' => [$tag]]);
+
+        $this->assertCount(1, $this->runs($id));
+    }
+
     public function test_only_the_request_that_confirms_starts_anything()
     {
         $list = ListsRepository::create(['name' => 'News', 'double_optin' => 1]);

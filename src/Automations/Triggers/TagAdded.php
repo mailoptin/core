@@ -109,10 +109,16 @@ class TagAdded extends AbstractTrigger
      */
     public function confirmed($subscriber_id)
     {
-        // Nothing was remembered while no automation watches a tag.
-        if (empty(\MailOptin\Core\Repositories\AutomationsRepository::live_for_trigger($this->id()))) return;
+        $key = self::PENDING_PREFIX . absint($subscriber_id);
 
-        $key     = self::PENDING_PREFIX . absint($subscriber_id);
+        // With no automation watching a tag there's nothing to start, and what was remembered goes: it
+        // belongs to this confirmation, not to a later one once an automation is switched back on.
+        if (empty(\MailOptin\Core\Repositories\AutomationsRepository::live_for_trigger($this->id()))) {
+            delete_transient($key);
+
+            return;
+        }
+
         $pending = get_transient($key);
 
         if ( ! is_array($pending)) return;
@@ -145,10 +151,11 @@ class TagAdded extends AbstractTrigger
 
             if ( ! $subscriber) continue;
 
-            // Not subscribed, they can't start anything yet: remember these for confirmed(). That covers a
-            // signup waiting to confirm, and someone who unsubscribed signing up again, whose tags are added
-            // just before the signup makes them pending. Bounced and complained addresses never confirm.
-            if ( ! in_array($subscriber['status'], [Subscribers::STATUS_SUBSCRIBED, Subscribers::STATUS_BOUNCED, Subscribers::STATUS_COMPLAINED], true)) {
+            // Waiting to confirm, they can't start anything yet: remember these for confirmed(). A signup
+            // adds its tags once it has made them pending (Subscription::subscribe), so this includes
+            // someone who unsubscribed and signs up again. Tags an admin gives someone who unsubscribed
+            // are not remembered: they start nothing, now or if that person comes back.
+            if (Subscribers::STATUS_PENDING === $subscriber['status']) {
                 $key     = self::PENDING_PREFIX . absint($subscriber_id);
                 $pending = get_transient($key);
                 $pending = is_array($pending) ? $pending : [];
