@@ -17,6 +17,12 @@ use MailOptin\Core\Repositories\SubscribersRepository as Subscribers;
  */
 abstract class AbstractTrigger
 {
+    /**
+     * Days a trigger waits for a double opt-in signup to confirm. Confirmation links don't expire, and
+     * clicking one shows they want what they signed up for: someone who confirms late still gets it.
+     */
+    const CONFIRM_WAIT_DAYS = 30;
+
     /** @return string unique, lowercase, e.g. "woo_order_status" */
     abstract public function id();
 

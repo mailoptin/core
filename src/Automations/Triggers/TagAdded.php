@@ -153,7 +153,7 @@ class TagAdded extends AbstractTrigger
                 $pending = get_transient($key);
                 $pending = is_array($pending) ? $pending : [];
                 foreach ($tag_ids as $tag_id) $pending[absint($tag_id)] = true;
-                set_transient($key, $pending, 14 * DAY_IN_SECONDS);
+                set_transient($key, $pending, self::CONFIRM_WAIT_DAYS * DAY_IN_SECONDS);
                 continue;
             }
 
