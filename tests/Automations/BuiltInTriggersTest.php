@@ -279,8 +279,10 @@ class BuiltInTriggersTest extends EngineTest
         $tag  = TagsRepository::create('ebook');
         $id   = $this->automation_for('tag_added', ['tag_id' => $tag], [$this->email_step('Ebook')]);
 
-        Subscription::subscribe('changed@example.org', $list, ['tags' => [$tag]]);
+        // Tagged by an admin (or the API) while waiting to confirm, then untagged.
+        Subscription::subscribe('changed@example.org', $list);
         $subscriber = Subscribers::get_by_email('changed@example.org');
+        TagsRepository::add_to_subscribers([$tag], [$subscriber['id']]);
         TagsRepository::remove_from_subscribers([$tag], [$subscriber['id']]);
 
         Subscription::confirm($subscriber['id']);
@@ -355,6 +357,47 @@ class BuiltInTriggersTest extends EngineTest
         Subscription::subscribe('open@example.org', $list, ['tags' => [$tag]]);
 
         $this->assertCount(1, $this->runs($id));
+    }
+
+    public function test_a_subscriber_signed_up_to_another_list_gets_its_tags_only_once_they_confirm_it()
+    {
+        $news   = ListsRepository::create(['name' => 'News', 'double_optin' => 1]);
+        $offers = ListsRepository::create(['name' => 'Offers', 'double_optin' => 1]);
+        $tag    = TagsRepository::create('offers');
+        $id     = $this->automation_for('tag_added', ['tag_id' => $tag], [$this->email_step('Offers')]);
+
+        Subscription::subscribe('known@example.org', $news);
+        $subscriber = Subscribers::get_by_email('known@example.org');
+        Subscription::confirm($subscriber['id']);
+
+        // Anyone can type a known subscriber's address into a form.
+        Subscription::subscribe('known@example.org', $offers, ['tags' => [$tag]]);
+        $this->assertCount(0, $this->runs($id), 'Nothing starts before they agree to the list');
+        $this->assertNotContains($tag, array_map('intval', TagsRepository::ids_for_subscribers([$subscriber['id']])[$subscriber['id']] ?? []), 'Nor are they tagged');
+
+        Subscription::confirm($subscriber['id'], [$offers]);
+        $this->assertCount(1, $this->runs($id));
+    }
+
+    public function test_tags_start_only_with_the_list_they_came_with()
+    {
+        $news   = ListsRepository::create(['name' => 'News', 'double_optin' => 1]);
+        $offers = ListsRepository::create(['name' => 'Offers', 'double_optin' => 1]);
+        $ebook  = TagsRepository::create('ebook');
+        $deals  = TagsRepository::create('deals');
+        $first  = $this->automation_for('tag_added', ['tag_id' => $ebook], [$this->email_step('Ebook')]);
+        $second = $this->automation_for('tag_added', ['tag_id' => $deals], [$this->email_step('Deals')]);
+
+        Subscription::subscribe('two@example.org', $news, ['tags' => [$ebook]]);
+        Subscription::subscribe('two@example.org', $offers, ['tags' => [$deals]]);
+        $subscriber = Subscribers::get_by_email('two@example.org');
+
+        Subscription::confirm($subscriber['id'], [$news]);
+        $this->assertCount(1, $this->runs($first));
+        $this->assertCount(0, $this->runs($second), 'Offers is not confirmed yet');
+
+        Subscription::confirm($subscriber['id'], [$offers]);
+        $this->assertCount(1, $this->runs($second));
     }
 
     public function test_only_the_request_that_confirms_starts_anything()
@@ -558,7 +601,7 @@ class BuiltInTriggersTest extends EngineTest
         // Three weeks pass before they click the link.
         $keys = [
             \MailOptin\Core\Automations\Triggers\OptinSignup::PENDING_PREFIX . md5('late@example.org'),
-            \MailOptin\Core\Automations\Triggers\TagAdded::PENDING_PREFIX . $subscriber['id'],
+            Subscription::HELD_TAGS_PREFIX . $subscriber['id'],
         ];
         foreach ($keys as $key) {
             $expires = (int)get_option('_transient_timeout_' . $key);
