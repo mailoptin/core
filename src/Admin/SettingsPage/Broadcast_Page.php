@@ -419,13 +419,12 @@ class Broadcast_Page
                 </div>
             <?php endif; ?>
             <?php if ( ! $available) : ?>
-                <p class="mo-count"><?php printf(esc_html__('Segments and leaving out tags need %sMailOptin Premium%s. Choose "Everyone in the list" and remove the tags to send this broadcast.', 'mailoptin'), '<a target="_blank" href="' . esc_url(CampaignAudience::upsell_url('builtin_segments_broadcast')) . '">', '</a>'); ?></p>
+                <p class="mo-count"><?php printf(esc_html__('Segments and leaving out tags need %s. Choose "Everyone in the list" and remove the tags to send this broadcast.', 'mailoptin'), '<a target="_blank" href="' . esc_url(CampaignAudience::upsell_url('builtin_segments_broadcast')) . '">' . esc_html(\MailOptin\Core\Admin\UI::upgrade_name()) . '</a>'); ?></p>
             <?php endif; ?>
         <?php else : ?>
             <p class="mo-count mo-upsell"><?php printf(
-                    esc_html__('This broadcast goes to everyone in the list. %sMailOptin Premium%s lets you send to a saved segment instead and leave out people with certain tags.', 'mailoptin'),
-                    '<a target="_blank" href="' . esc_url(CampaignAudience::upsell_url('builtin_segments_broadcast')) . '">',
-                    '</a>'
+                    esc_html__('This broadcast goes to everyone in the list. %s lets you send to a saved segment instead and leave out people with certain tags.', 'mailoptin'),
+                    '<a target="_blank" href="' . esc_url(CampaignAudience::upsell_url('builtin_segments_broadcast')) . '">' . esc_html(\MailOptin\Core\Admin\UI::upgrade_name()) . '</a>'
                 ); ?></p>
         <?php endif; ?>
         <?php if (null !== $count) : ?>

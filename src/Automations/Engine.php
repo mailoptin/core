@@ -106,7 +106,7 @@ class Engine
      */
     public static function is_available()
     {
-        return (bool)apply_filters('mailoptin_automations_available', defined('MAILOPTIN_DETACH_LIBSODIUM')) && Repo::is_ready();
+        return (bool)apply_filters('mailoptin_automations_available', \MailOptin\Core\pro_features_available()) && Repo::is_ready();
     }
 
     /* ---------------------------------------------------------------------------------------------

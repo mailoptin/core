@@ -7,7 +7,7 @@ use MailOptin\MailOptinConnect\CampaignAudience;
 
 /**
  * Saved segments on the Subscribers screens: the Segments tab, and saving the subscribers list's
- * tag and custom field filters as a segment. Premium; free sites see what segments are for.
+ * tag and custom field filters as a segment. Premium; sites without Pro or Agency see what segments are for.
  */
 class Subscribers_Segments
 {
@@ -41,7 +41,7 @@ class Subscribers_Segments
                 '<a class="mo-save-segment-upsell" target="_blank" href="%s">%s <span class="mo-premium-badge">%s</span></a>',
                 esc_url(CampaignAudience::upsell_url('builtin_segments_list')),
                 esc_html__('Save as segment', 'mailoptin'),
-                esc_html__('Premium', 'mailoptin')
+                esc_html(\MailOptin\Core\Admin\UI::upgrade_badge())
             );
         }
 
@@ -119,7 +119,7 @@ class Subscribers_Segments
                             ]),
             ]); ?>
             <?php if (empty($segments)) return ob_get_clean(); ?>
-            <p class="description"><?php esc_html_e('Your saved segments are kept, but campaigns using them won\'t send without Premium.', 'mailoptin'); ?></p>
+            <p class="description"><?php echo esc_html(sprintf(__('Your saved segments are kept, but campaigns using them won\'t send without %s.', 'mailoptin'), \MailOptin\Core\Admin\UI::upgrade_name())); ?></p>
         <?php endif; ?>
 
         <table class="wp-list-table widefat striped mo-tags-table mo-segments-table">

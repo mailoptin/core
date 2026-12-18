@@ -144,7 +144,7 @@ class Automations_Page
                 <li><?php esc_html_e('Win back customers who haven\'t ordered in a while, and greet subscribers on their birthday', 'mailoptin'); ?></li>
                 <li><?php esc_html_e('Waits, sending hours and "only if" checks, with opens and clicks for every email', 'mailoptin'); ?></li>
             </ul>
-            <p><a class="button button-primary" target="_blank" href="<?php echo esc_url(CampaignAudience::upsell_url('builtin_automations')); ?>"><?php esc_html_e('Get MailOptin Premium', 'mailoptin'); ?></a></p>
+            <p><a class="button button-primary" target="_blank" href="<?php echo esc_url(CampaignAudience::upsell_url('builtin_automations')); ?>"><?php echo esc_html(UI::upgrade_button()); ?></a></p>
         </div>
         <?php
         return ob_get_clean();

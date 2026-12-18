@@ -29,6 +29,8 @@ class AudienceSourcesPremiumTest extends AudienceSourcesTestCase
         \MailOptin\Core\Repositories\TagsRepository::add_to_subscribers([$tag], [$ana]);
 
         if ( ! defined('MAILOPTIN_DETACH_LIBSODIUM')) define('MAILOPTIN_DETACH_LIBSODIUM', true);
+
+        if ( ! defined('MAILOPTIN_DETACH_LIBPRODIUM')) define('MAILOPTIN_DETACH_LIBPRODIUM', true);
         $segment = SegmentsRepository::create('VIPs', ['tag_ids' => [$tag], 'tag_match' => 'any']);
 
         Broadcasts::save($this->campaign_id, [SegmentsRepository::SEGMENT_SETTING => (string)$segment]);
@@ -41,6 +43,7 @@ class AudienceSourcesPremiumTest extends AudienceSourcesTestCase
     protected function premium()
     {
         if ( ! defined('MAILOPTIN_DETACH_LIBSODIUM')) define('MAILOPTIN_DETACH_LIBSODIUM', true);
+        if ( ! defined('MAILOPTIN_DETACH_LIBPRODIUM')) define('MAILOPTIN_DETACH_LIBPRODIUM', true);
     }
 
     protected function matching($conditions)
