@@ -28,9 +28,10 @@ class SegmentsRepository extends AbstractRepository
         return (int)get_option('mo_db_ver', 0) >= self::DB_VERSION;
     }
 
+    /** Segments, leaving out tags, and filters by opens, clicks and purchases: Pro and Agency. */
     public static function is_available()
     {
-        return defined('MAILOPTIN_DETACH_LIBSODIUM');
+        return \MailOptin\Core\pro_features_available();
     }
 
     public static function table()

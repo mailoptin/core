@@ -100,9 +100,8 @@ class CampaignAudience
             $controls[Segments::SEGMENT_SETTING] = new WP_Customize_Custom_Content($wp_customize, $option_prefix . '[' . Segments::SEGMENT_SETTING . ']', [
                 'label'    => __('Send to', 'mailoptin'),
                 'content'  => '<p class="description customize-control-description">' . sprintf(
-                        esc_html__('This campaign goes to everyone in the list. %sMailOptin Premium%s lets you send to a saved segment instead, like subscribers tagged "customer" in the UK, and leave out people with certain tags.', 'mailoptin'),
-                        '<a target="_blank" href="' . esc_url(self::upsell_url('builtin_segments_campaign')) . '">',
-                        '</a>'
+                        esc_html__('This campaign goes to everyone in the list. %s lets you send to a saved segment instead, like subscribers tagged "customer" in the UK, and leave out people with certain tags.', 'mailoptin'),
+                        '<a target="_blank" href="' . esc_url(self::upsell_url('builtin_segments_campaign')) . '">' . esc_html(\MailOptin\Core\Admin\UI::upgrade_name()) . '</a>'
                     ) . '</p>',
                 'section'  => $section,
                 'settings' => $option_prefix . '[' . Segments::SEGMENT_SETTING . ']',
@@ -125,9 +124,8 @@ class CampaignAudience
                 '<a target="_blank" href="' . esc_url($segments_url) . '">',
                 '</a>'
             ) : sprintf(
-                esc_html__('Segments and leaving out tags need %sMailOptin Premium%s. Choose "Everyone in the list" and uncheck the tags below to send this campaign.', 'mailoptin'),
-                '<a target="_blank" href="' . esc_url(self::upsell_url('builtin_segments_campaign')) . '">',
-                '</a>'
+                esc_html__('Segments and leaving out tags need %s. Choose "Everyone in the list" and uncheck the tags below to send this campaign.', 'mailoptin'),
+                '<a target="_blank" href="' . esc_url(self::upsell_url('builtin_segments_campaign')) . '">' . esc_html(\MailOptin\Core\Admin\UI::upgrade_name()) . '</a>'
             ),
             'priority'    => 61,
         ];

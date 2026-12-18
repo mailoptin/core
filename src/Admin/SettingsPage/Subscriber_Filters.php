@@ -80,7 +80,7 @@ class Subscriber_Filters
     }
 
     /**
-     * Filtering by opens and clicks is premium, like segments.
+     * Filtering by opens and clicks is Pro and Agency's, like segments.
      */
     public static function has_engagement()
     {

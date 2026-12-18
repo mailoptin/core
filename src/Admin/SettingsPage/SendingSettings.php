@@ -35,13 +35,17 @@ class SendingSettings
     }
 
     /**
-     * The sending service built-in list emails go through: wp_mail unless MailOptin Premium sets one up.
+     * The sending service built-in list emails go through: wp_mail unless MailOptin Premium on Pro or Agency sets one up.
      */
     public static function service()
     {
         // Any SMTP server, Gmail and Microsoft 365 are the free plugin's own.
         $chosen = \MailOptin\Core\Sending\SendingStore::chosen();
         if (\MailOptin\Core\Sending\SendingStore::is_ours($chosen)) return $chosen;
+
+        // The direct sending services are Pro and Agency's: on Standard, or once a Pro license lapses
+        // to it, emails go through WordPress again.
+        if ( ! \MailOptin\Core\pro_features_available()) return 'wp_mail';
 
         $service = (string)apply_filters('mailoptin_sending_service', 'wp_mail');
 
@@ -334,12 +338,12 @@ class SendingSettings
     }
 
     /**
-     * The service cards. Choosing a service and its settings are MailOptin Premium's: it adds them through
-     * the mailoptin_sending_service_settings action. Without Premium, the cards explain what it adds.
+     * The service cards. Choosing a service and its settings are MailOptin Premium's on Pro and Agency: it adds
+     * them through the mailoptin_sending_service_settings action. Without them, the cards explain what they add.
      */
     protected function services_html()
     {
-        $premium = defined('MAILOPTIN_DETACH_LIBSODIUM');
+        $premium = \MailOptin\Core\pro_features_available();
         $current = self::service();
         $name    = 'mailoptin_settings[' . self::SERVICE_SETTING . ']';
 
@@ -360,7 +364,7 @@ class SendingSettings
                 <label class="mo-service<?php echo $current === $id ? ' is-on' : ''; ?><?php echo $locked ? ' is-locked' : ''; ?>">
                     <input type="radio" name="<?php echo esc_attr($name); ?>" value="<?php echo esc_attr($id); ?>" <?php checked($current, $id); ?> <?php disabled($locked); ?>>
                     <strong><?php echo esc_html($label); ?></strong>
-                    <?php if ( ! $free) : ?><span class="mo-premium-pill"><?php esc_html_e('Premium', 'mailoptin'); ?></span><?php endif; ?>
+                    <?php if ( ! $free) : ?><span class="mo-premium-pill"><?php echo esc_html(\MailOptin\Core\Admin\UI::upgrade_badge()); ?></span><?php endif; ?>
                     <span class="description"><?php echo esc_html($description); ?></span>
                 </label>
             <?php endforeach; ?>
@@ -370,10 +374,10 @@ class SendingSettings
         <?php if ( ! $premium) : ?>
             <div class="mo-service-upsell">
                 <div>
-                    <strong><?php esc_html_e('Send through Postmark, Amazon SES, SendGrid, Mailgun or Brevo with MailOptin Premium.', 'mailoptin'); ?></strong><br>
+                    <strong><?php echo esc_html(sprintf(__('Send through Postmark, Amazon SES, SendGrid, Mailgun or Brevo with %s.', 'mailoptin'), \MailOptin\Core\Admin\UI::upgrade_name())); ?></strong><br>
                     <?php esc_html_e('Faster sending, and bounces and spam complaints are caught automatically, so you stop emailing dead addresses and protect your sender reputation.', 'mailoptin'); ?>
                 </div>
-                <a class="button button-primary" href="https://mailoptin.io/pricing/?utm_source=wp_dashboard&utm_medium=upgrade&utm_campaign=sending_services" target="_blank"><?php esc_html_e('Get MailOptin Premium', 'mailoptin'); ?></a>
+                <a class="button button-primary" href="https://mailoptin.io/pricing/?utm_source=wp_dashboard&utm_medium=upgrade&utm_campaign=sending_services" target="_blank"><?php echo esc_html(\MailOptin\Core\Admin\UI::upgrade_button()); ?></a>
             </div>
         <?php endif; ?>
 

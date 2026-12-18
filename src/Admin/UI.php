@@ -53,7 +53,28 @@ class UI
      */
     public static function pro_pill($label = '')
     {
-        return sprintf('<span class="mo-ui-pro">%s</span>', esc_html('' === $label ? __('Premium', 'mailoptin') : $label));
+        return sprintf('<span class="mo-ui-pro">%s</span>', esc_html('' === $label ? self::upgrade_badge() : $label));
+    }
+
+    /**
+     * What a Pro feature needs, as its upgrade prompts name it: MailOptin Pro for a site that already has
+     * MailOptin Premium on Standard, MailOptin Premium for one without it.
+     */
+    public static function upgrade_name()
+    {
+        return defined('MAILOPTIN_DETACH_LIBSODIUM') ? __('MailOptin Pro', 'mailoptin') : __('MailOptin Premium', 'mailoptin');
+    }
+
+    /** The badge on a Pro feature: Pro, or Premium for a site without MailOptin Premium. */
+    public static function upgrade_badge()
+    {
+        return defined('MAILOPTIN_DETACH_LIBSODIUM') ? __('Pro', 'mailoptin') : __('Premium', 'mailoptin');
+    }
+
+    /** The upgrade button on a Pro feature. */
+    public static function upgrade_button()
+    {
+        return defined('MAILOPTIN_DETACH_LIBSODIUM') ? __('Upgrade to MailOptin Pro', 'mailoptin') : __('Get MailOptin Premium', 'mailoptin');
     }
 
     /**

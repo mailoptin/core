@@ -18,6 +18,7 @@ class SubscriberImportPremiumTest extends SubscriberImportTest
     public function set_up()
     {
         if ( ! defined('MAILOPTIN_DETACH_LIBSODIUM')) define('MAILOPTIN_DETACH_LIBSODIUM', true);
+        if ( ! defined('MAILOPTIN_DETACH_LIBPRODIUM')) define('MAILOPTIN_DETACH_LIBPRODIUM', true);
 
         parent::set_up();
     }

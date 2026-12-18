@@ -18,7 +18,7 @@ use MailOptin\Core\Repositories\SegmentsRepository;
  */
 class StoreConditions
 {
-    /** Need Premium, like segments; "member" doesn't. */
+    /** Need Pro or Agency, like segments; "member" doesn't. */
     const PREMIUM = ['bought', 'not_bought', 'spent', 'orders', 'last_order'];
 
     public static function whats()
@@ -129,7 +129,7 @@ class StoreConditions
 
         if (empty($source->purchase_targets())) return sprintf(__('%s has no purchases to filter by.', 'mailoptin'), $source->label());
 
-        if ( ! self::can_use($condition['what'])) return __('It filters by purchases, which needs MailOptin Premium.', 'mailoptin');
+        if ( ! self::can_use($condition['what'])) return sprintf(__('It filters by purchases, which needs %s.', 'mailoptin'), \MailOptin\Core\Admin\UI::upgrade_name());
 
         return '';
     }

@@ -175,14 +175,14 @@ class Campaign_Report
                     </div>
                 <?php else : ?>
                     <div class="mo-card mo-upsell">
-                        <h3><?php esc_html_e('See who opened and clicked', 'mailoptin'); ?> <span class="mo-premium-badge"><?php esc_html_e('Premium', 'mailoptin'); ?></span></h3>
+                        <h3><?php esc_html_e('See who opened and clicked', 'mailoptin'); ?> <span class="mo-premium-badge"><?php echo esc_html(\MailOptin\Core\Admin\UI::upgrade_badge()); ?></span></h3>
                         <p class="mo-muted"><?php esc_html_e('Open the people behind each number, tag them, or save them as a segment to follow up:', 'mailoptin'); ?></p>
                         <ul>
                             <li><?php esc_html_e('Send an offer to the people who clicked', 'mailoptin'); ?></li>
                             <li><?php esc_html_e('Tag people who clicked a product link', 'mailoptin'); ?></li>
                             <li><?php esc_html_e('Filter any segment by opens and clicks', 'mailoptin'); ?></li>
                         </ul>
-                        <p><a class="button button-primary" target="_blank" href="<?php echo esc_url(CampaignAudience::upsell_url('builtin_campaign_report')); ?>"><?php esc_html_e('Get MailOptin Premium', 'mailoptin'); ?></a></p>
+                        <p><a class="button button-primary" target="_blank" href="<?php echo esc_url(CampaignAudience::upsell_url('builtin_campaign_report')); ?>"><?php echo esc_html(\MailOptin\Core\Admin\UI::upgrade_button()); ?></a></p>
                     </div>
                 <?php endif; ?>
                 <div class="mo-card">
@@ -272,8 +272,8 @@ class Campaign_Report
         $back = '<p class="mo-back"><a href="' . esc_url(self::url($campaign_log_id)) . '">&larr; ' . esc_html($title) . '</a></p>';
 
         if ( ! SegmentsRepository::is_available()) {
-            return $back . '<div class="mo-card mo-upsell"><h3>' . esc_html__('See who opened and clicked', 'mailoptin') . ' <span class="mo-premium-badge">' . esc_html__('Premium', 'mailoptin') . '</span></h3>'
-                   . '<p><a class="button button-primary" target="_blank" href="' . esc_url(CampaignAudience::upsell_url('builtin_campaign_people')) . '">' . esc_html__('Get MailOptin Premium', 'mailoptin') . '</a></p></div>';
+            return $back . '<div class="mo-card mo-upsell"><h3>' . esc_html__('See who opened and clicked', 'mailoptin') . ' <span class="mo-premium-badge">' . esc_html(\MailOptin\Core\Admin\UI::upgrade_badge()) . '</span></h3>'
+                   . '<p><a class="button button-primary" target="_blank" href="' . esc_url(CampaignAudience::upsell_url('builtin_campaign_people')) . '">' . esc_html(\MailOptin\Core\Admin\UI::upgrade_button()) . '</a></p></div>';
         }
 
         $link_id = absint($_GET['link'] ?? 0);

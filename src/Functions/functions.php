@@ -376,6 +376,16 @@ function get_capability()
 }
 
 /**
+ * Whether this site has the Pro and Agency features: automations (abandoned carts included), segments
+ * with opens, clicks and purchases, and the direct sending services. MailOptin Premium turns them on
+ * with a Pro or Agency license, as it does post email digests.
+ */
+function pro_features_available()
+{
+    return (bool)apply_filters('mailoptin_pro_features_available', defined('MAILOPTIN_DETACH_LIBPRODIUM'));
+}
+
+/**
  * Checks whether the current user has permission to perform an admin task in MailOptin
  */
 function current_user_has_privilege()
