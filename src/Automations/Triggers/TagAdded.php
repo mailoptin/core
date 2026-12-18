@@ -31,7 +31,7 @@ class TagAdded extends AbstractTrigger
 
     public function description()
     {
-        return __('From a form, an import, a bulk action or the API.', 'mailoptin');
+        return __('From a form, an import, a bulk action or the API. From a form on a double opt-in list, when they confirm.', 'mailoptin');
     }
 
     public function tip()
