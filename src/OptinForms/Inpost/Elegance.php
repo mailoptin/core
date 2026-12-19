@@ -7,6 +7,12 @@ use MailOptin\Core\OptinForms\AbstractOptinTheme;
 
 class Elegance extends AbstractOptinTheme
 {
+    /** Where a countdown fits in this theme, best first. */
+    public static function countdown_positions()
+    {
+        return [self::COUNTDOWN_BELOW_DESCRIPTION, self::COUNTDOWN_ABOVE_HEADLINE, self::COUNTDOWN_ABOVE_BUTTON];
+    }
+
     public $optin_form_name = 'Elegance';
 
     public function __construct($optin_campaign_id)
@@ -66,7 +72,7 @@ class Elegance extends AbstractOptinTheme
 
                 [
                     'name' => 'mo_optin_form_description_font_color_default',
-                    'value' => '#777777',
+                    'value' => '#767676',
                     'optin_class' => 'Elegance',
                     'optin_type' => 'inpost'
                 ],
@@ -159,7 +165,7 @@ class Elegance extends AbstractOptinTheme
         );
 
         add_filter('mailoptin_customizer_optin_campaign_MailChimpConnect_user_input_field_color', function () {
-            return '#777777';
+            return '#767676';
         });
 
         parent::__construct($optin_campaign_id);
@@ -421,7 +427,7 @@ html div#$optin_uuid div#$optin_css_id.moEleganceModal h2.moElegance_header {
 html div#$optin_uuid div#$optin_css_id.moEleganceModal .moElegance_description {
   line-height: 1.5;
   text-align: center;
-  color: #777;
+  color: #767676;
   margin-bottom: 2em;
 }
 
