@@ -158,7 +158,7 @@ class PostsEmailDigest extends AbstractTriggers
         $schedule = $this->schedule($email_campaign_id);
         $now      = $now ?: CarbonImmutable::now($this->timezone());
 
-        // should_send() still sends a slot while it's under two hours late (diffInRealHours() <= 1).
+        // should_send() still sends a slot while it's under two hours late.
         $from = $now->subHours(2)->addSecond();
 
         switch ($schedule['interval']) {
@@ -417,8 +417,8 @@ class PostsEmailDigest extends AbstractTriggers
             }
         }
 
-        // add an hour grace so missed schedule can still run.
-        if ($schedule_hour->diffInRealHours($carbon_now) <= 1) {
+        // add an hour grace so missed schedule can still run: under two hours either side of the slot.
+        if (abs($carbon_now->getTimestamp() - $schedule_hour->getTimestamp()) < 2 * HOUR_IN_SECONDS) {
             return true;
         }
 
