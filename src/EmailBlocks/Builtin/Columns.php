@@ -100,6 +100,31 @@ class Columns extends AbstractBlock
         return self::LAYOUTS[$layout] ?? self::LAYOUTS['50-50'];
     }
 
+    /**
+     * Each column's Outlook cell, keyed as the build names it ("w33_33"): whole pixels, rounded as
+     * MJML does. Rounding can make them add up to more than the space they share (33/33/33 in 530px
+     * gives 3 x 177 = 531), which pushes Outlook's table wider, so then they are rounded down instead.
+     *
+     * @return array[] per column: 'key' and 'width'
+     */
+    public static function outlook_widths($layout, $inner)
+    {
+        $shares = self::widths($layout);
+        $cells  = array_map(function ($width) use ($inner) {
+            return (int)round($inner * $width / 100);
+        }, $shares);
+
+        if (array_sum($cells) > $inner) {
+            $cells = array_map(function ($width) use ($inner) {
+                return (int)floor($inner * $width / 100);
+            }, $shares);
+        }
+
+        return array_map(function ($width, $cell) {
+            return ['key' => str_replace('.', '_', Mjml::number($width)), 'width' => $cell];
+        }, $shares, $cells);
+    }
+
     public function render($settings, $context, Style $style, $id)
     {
         return $this->render_columns($settings, [], $id, $style->width);
@@ -128,12 +153,9 @@ class Columns extends AbstractBlock
             'background'  => esc_attr('' !== $bg ? $bg : 'transparent'),
         ];
 
-        // Each share's Outlook cell, named as the build names it ("w33_33"); in a group, whole pixels.
-        foreach (self::widths($layout) as $i => $width) {
-            $key                = str_replace('.', '_', Mjml::number($width));
-            $values['w' . $key]  = Mjml::number($inner * $width / 100);
-            $values['gw' . $key] = (int)floor($inner * $width / 100);
-            $values['col' . $i]  = $columns[$i] ?? '';
+        foreach (self::outlook_widths($layout, $inner) as $i => $cell) {
+            $values['w' . $cell['key']] = $cell['width'];
+            $values['col' . $i]         = $columns[$i] ?? '';
         }
 
         $name = 'columns-' . $layout . '-' . $valign . (empty($settings['columns_stack']) ? '-nostack' : '');
