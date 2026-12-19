@@ -13,7 +13,7 @@ class EmptyState
      *   - icon:    optin, email, broadcast or '' (none)
      *   - title:   heading
      *   - text:    one or two sentences
-     *   - cards:   [['label', 'sub', 'url', 'pro' => bool, 'shape' => lightbox|slidein|bar|inpost|sidebar]]
+     *   - cards:   [['label', 'sub', 'url', 'pro' => bool or the badge's label, 'shape' => lightbox|slidein|bar|inpost|sidebar]]
      *   - buttons: [['label', 'url', 'primary' => bool, 'external' => bool]]
      *   - note:    extra line under the buttons, already-escaped HTML
      *
@@ -37,7 +37,7 @@ class EmptyState
                     esc_url($card['url']),
                     '' !== $shape ? '<span class="mo-ui-empty-shape mo-ui-shape-' . $shape . '" aria-hidden="true"></span>' : '',
                     esc_html($card['label']),
-                    ! empty($card['pro']) ? ' ' . UI::pro_pill() : '',
+                    ! empty($card['pro']) ? ' ' . UI::pro_pill(is_string($card['pro']) ? $card['pro'] : '') : '',
                     ! empty($card['sub']) ? '<span class="mo-ui-empty-card-sub">' . esc_html($card['sub']) . '</span>' : ''
                 );
             }
