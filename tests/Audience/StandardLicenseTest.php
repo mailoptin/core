@@ -53,6 +53,30 @@ class StandardLicenseTest extends WP_UnitTestCase
         $this->assertSame('MailOptin Pro', UI::upgrade_name());
         $this->assertSame('Pro', UI::upgrade_badge());
         $this->assertSame('Upgrade to MailOptin Pro', UI::upgrade_button());
+        $this->assertStringContainsString('Upgrade to MailOptin Pro', UI::locked_feature(['title' => 'Segments', 'pro' => true]));
+    }
+
+    public function test_the_setup_wizard_doesnt_say_sending_services_are_included()
+    {
+        $wizard = (new \ReflectionClass(\MailOptin\Core\Admin\SetupWizard::class))->newInstanceWithoutConstructor();
+        $method = new \ReflectionMethod($wizard, 'step_sender');
+        $method->setAccessible(true);
+        ob_start();
+        $method->invoke($wizard, ['list_id' => 0, 'forms' => 0, 'sender' => false, 'test' => '']);
+        $html = ob_get_clean();
+
+        $this->assertStringNotContainsString('Included in your plan', $html);
+        $this->assertStringContainsString('<span class="mo-ui-pro">Pro</span>', $html);
+    }
+
+    public function test_the_sending_services_card_asks_for_an_upgrade()
+    {
+        $method = new \ReflectionMethod(SendingSettings::class, 'services_html');
+        $method->setAccessible(true);
+        $html = $method->invoke((new \ReflectionClass(SendingSettings::class))->newInstanceWithoutConstructor());
+
+        $this->assertStringContainsString('Upgrade to MailOptin Pro', $html);
+        $this->assertStringContainsString('disabled', $html);
     }
 
     public function test_pro_turns_them_on()

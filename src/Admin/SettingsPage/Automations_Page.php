@@ -135,7 +135,7 @@ class Automations_Page
     {
         ob_start();
         ?>
-        <h1><?php esc_html_e('Automations', 'mailoptin'); ?> <?php echo UI::pro_pill(); ?></h1>
+        <h1><?php esc_html_e('Automations', 'mailoptin'); ?> <?php echo UI::pro_pill(UI::upgrade_badge()); ?></h1>
         <div class="mo-upsell-box">
             <h3><?php esc_html_e('Emails that send themselves, at the right moment', 'mailoptin'); ?></h3>
             <ul>

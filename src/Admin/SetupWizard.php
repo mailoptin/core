@@ -458,10 +458,10 @@ class SetupWizard
             <span class="mo-setup-label"><?php esc_html_e('How emails are sent', 'mailoptin'); ?></span>
             <div class="mo-setup-choices">
                 <div class="mo-setup-choice is-on"><b><?php esc_html_e('Through your web host (wp_mail)', 'mailoptin'); ?></b><span><?php esc_html_e('Fine to start with, and for small lists. Works with any SMTP plugin.', 'mailoptin'); ?></span></div>
-                <?php if (defined('MAILOPTIN_DETACH_LIBSODIUM')) : ?>
+                <?php if (\MailOptin\Core\pro_features_available()) : ?>
                     <div class="mo-setup-choice"><b><?php esc_html_e('A sending service', 'mailoptin'); ?></b><span><?php esc_html_e('Amazon SES, Postmark, SendGrid, Mailgun or Brevo, with bounce handling. Included in your plan: set it up in Settings > Sending.', 'mailoptin'); ?></span></div>
                 <?php else : ?>
-                    <div class="mo-setup-choice"><b><?php esc_html_e('A sending service', 'mailoptin'); ?> <?php echo UI::pro_pill(); ?></b><span><?php esc_html_e('Amazon SES, Postmark, SendGrid, Mailgun or Brevo, with bounce handling. Set it up later in Settings > Sending.', 'mailoptin'); ?></span></div>
+                    <div class="mo-setup-choice"><b><?php esc_html_e('A sending service', 'mailoptin'); ?> <?php echo UI::pro_pill(UI::upgrade_badge()); ?></b><span><?php esc_html_e('Amazon SES, Postmark, SendGrid, Mailgun or Brevo, with bounce handling. Set it up later in Settings > Sending.', 'mailoptin'); ?></span></div>
                 <?php endif; ?>
             </div>
         </div>
