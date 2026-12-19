@@ -215,7 +215,7 @@ class Email_Campaign_List extends \WP_List_Table
                     'label' => __('Posts digest', 'mailoptin'),
                     'sub'   => __('A round-up on a schedule', 'mailoptin'),
                     'url'   => $url(ER::POSTS_EMAIL_DIGEST),
-                    'pro'   => ! apply_filters('mailoptin_enable_post_email_digest', false),
+                    'pro'   => apply_filters('mailoptin_enable_post_email_digest', false) ? false : \MailOptin\Core\Admin\UI::upgrade_badge(),
                 ],
             ],
         ]);

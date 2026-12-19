@@ -123,7 +123,7 @@ class SendingScreen
                 <?php endif; ?>
 
                 <?php if ('smtp' === $service) : ?>
-                    <p class="mo-note"><?php esc_html_e('SMTP servers don\'t report bounces back to MailOptin: addresses that bounce stay on your list. For large lists, a sending service with bounce handling (Premium) keeps delivery healthy.', 'mailoptin'); ?></p>
+                    <p class="mo-note"><?php esc_html_e('SMTP servers don\'t report bounces back to MailOptin: addresses that bounce stay on your list. For large lists, a sending service with bounce handling (Pro and Agency) keeps delivery healthy.', 'mailoptin'); ?></p>
                 <?php endif; ?>
             </div>
             <?php

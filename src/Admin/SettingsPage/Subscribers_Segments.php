@@ -106,6 +106,7 @@ class Subscribers_Segments
                     __('See how many people a campaign will go to before it sends', 'mailoptin'),
                 ],
                 'cta_url'   => CampaignAudience::upsell_url('builtin_segments_tab'),
+                'pro'       => true,
                 'preview'   => '<div class="mo-ui-preview-title">' . esc_html__('Customers who opened', 'mailoptin') . '</div>'
                                . '<div class="mo-ui-preview-chips">'
                                . \MailOptin\Core\Admin\UI::chip(__('List', 'mailoptin'), __('Newsletter', 'mailoptin'))

@@ -337,7 +337,7 @@ class AdminPageTest extends EngineTest
         $this->assertSame(2, $count['matched']);
         $this->assertSame(2, $count['total']);
 
-        // Tags to leave out need Premium's segments (not loaded in tests): no count rather than a wrong one.
+        // Tags to leave out need segments (Pro) (not loaded in tests): no count rather than a wrong one.
         $tag = TagsRepository::create('skip');
         $automation['audience']['exclude_tag_ids'] = [$tag];
         $this->assertNull(Triggers::get_instance()->get('list_joined')->count_recent($automation));
@@ -350,7 +350,7 @@ class AdminPageTest extends EngineTest
 
         $html = $this->render([]);
 
-        $this->assertStringContainsString('Get MailOptin Premium', $html);
+        $this->assertStringContainsString('Get MailOptin Pro', $html);
         $this->assertStringNotContainsString('Add New', $html);
     }
 

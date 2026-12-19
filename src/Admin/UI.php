@@ -53,28 +53,28 @@ class UI
      */
     public static function pro_pill($label = '')
     {
-        return sprintf('<span class="mo-ui-pro">%s</span>', esc_html('' === $label ? self::upgrade_badge() : $label));
+        return sprintf('<span class="mo-ui-pro">%s</span>', esc_html('' === $label ? __('Premium', 'mailoptin') : $label));
     }
 
     /**
-     * What a Pro feature needs, as its upgrade prompts name it: MailOptin Pro for a site that already has
-     * MailOptin Premium on Standard, MailOptin Premium for one without it.
+     * What a Pro and Agency feature (automations, segments, sending services, digests) needs, as its
+     * upgrade prompts name it. MailOptin Premium on Standard doesn't include them, so it's always Pro.
      */
     public static function upgrade_name()
     {
-        return defined('MAILOPTIN_DETACH_LIBSODIUM') ? __('MailOptin Pro', 'mailoptin') : __('MailOptin Premium', 'mailoptin');
+        return __('MailOptin Pro', 'mailoptin');
     }
 
-    /** The badge on a Pro feature: Pro, or Premium for a site without MailOptin Premium. */
+    /** The badge on a Pro and Agency feature. */
     public static function upgrade_badge()
     {
-        return defined('MAILOPTIN_DETACH_LIBSODIUM') ? __('Pro', 'mailoptin') : __('Premium', 'mailoptin');
+        return __('Pro', 'mailoptin');
     }
 
-    /** The upgrade button on a Pro feature. */
+    /** The upgrade button on a Pro and Agency feature: an upgrade for a site already on Standard. */
     public static function upgrade_button()
     {
-        return defined('MAILOPTIN_DETACH_LIBSODIUM') ? __('Upgrade to MailOptin Pro', 'mailoptin') : __('Get MailOptin Premium', 'mailoptin');
+        return defined('MAILOPTIN_DETACH_LIBSODIUM') ? __('Upgrade to MailOptin Pro', 'mailoptin') : __('Get MailOptin Pro', 'mailoptin');
     }
 
     /**
@@ -140,6 +140,7 @@ class UI
      *     @type string   $learn_label
      *     @type string   $preview   Optional HTML for the right-hand preview; built by the caller from escaped parts.
      *     @type string   $footnote  Defaults to the "everything else stays free" line. Empty string hides it.
+     *     @type bool     $pro       A Pro and Agency feature: names MailOptin Pro instead of MailOptin Premium.
      * }
      */
     public static function locked_feature($args)
@@ -153,6 +154,7 @@ class UI
             'learn_label' => __('Learn more', 'mailoptin'),
             'preview'     => '',
             'footnote'    => __('Everything else, including unlimited lists, subscribers, tags and custom fields, stays free.', 'mailoptin'),
+            'pro'         => false,
         ]);
 
         $bullets = '';
@@ -162,11 +164,11 @@ class UI
 
         $html = '<div class="mo-ui-card mo-ui-locked' . ('' === $args['preview'] ? ' mo-ui-locked-solo' : '') . '">';
         $html .= '<div class="mo-ui-locked-text">';
-        $html .= self::pro_pill(__('MailOptin Premium', 'mailoptin'));
+        $html .= self::pro_pill($args['pro'] ? self::upgrade_name() : __('MailOptin Premium', 'mailoptin'));
         $html .= '<h2>' . esc_html($args['title']) . '</h2>';
         $html .= '' !== $args['intro'] ? '<p class="mo-ui-locked-intro">' . esc_html($args['intro']) . '</p>' : '';
         $html .= '' !== $bullets ? '<ul>' . $bullets . '</ul>' : '';
-        $html .= '<div class="mo-ui-locked-actions">' . self::button(__('See Premium plans', 'mailoptin'), $args['cta_url'], 'primary', ['target' => '_blank']);
+        $html .= '<div class="mo-ui-locked-actions">' . self::button($args['pro'] ? self::upgrade_button() : __('See Premium plans', 'mailoptin'), $args['cta_url'], 'primary', ['target' => '_blank']);
         $html .= '' !== $args['learn_url'] ? self::button($args['learn_label'], $args['learn_url'], 'ghost', ['target' => '_blank']) : '';
         $html .= '</div>';
         $html .= '' !== $args['footnote'] ? '<p class="mo-ui-locked-foot">' . esc_html($args['footnote']) . '</p>' : '';

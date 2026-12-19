@@ -64,7 +64,7 @@ class TrackingReportTest extends TrackingTest
         $_GET = ['report' => $this->log_id];
         $html = Campaign_Report::html();
 
-        $this->assertStringContainsString('Get MailOptin Premium', $html);
+        $this->assertStringContainsString('Get MailOptin Pro', $html);
         $this->assertStringNotContainsString('people=clicked', $html);
 
         $_GET = ['report' => $this->log_id, 'people' => 'clicked'];
