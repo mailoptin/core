@@ -79,6 +79,15 @@ class StandardLicenseTest extends WP_UnitTestCase
         $this->assertStringContainsString('disabled', $html);
     }
 
+    public function test_a_campaign_held_back_for_its_segment_names_pro()
+    {
+        $error = Segments::filters_for(5, []);
+
+        $this->assertWPError($error);
+        $this->assertSame('mo_segment_premium', $error->get_error_code());
+        $this->assertStringContainsString('needs MailOptin Pro', $error->get_error_message());
+    }
+
     public function test_pro_turns_them_on()
     {
         define('MAILOPTIN_DETACH_LIBPRODIUM', true);
