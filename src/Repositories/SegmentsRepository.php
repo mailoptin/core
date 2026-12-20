@@ -439,7 +439,7 @@ class SegmentsRepository extends AbstractRepository
 
         // Never fall back to the whole list: that would email people the campaign was meant to skip.
         if ( ! self::is_available() || ! self::is_ready()) {
-            return new \WP_Error('mo_segment_premium', __('This campaign is limited to a segment or leaves out tags, which needs MailOptin Premium. Remove them from the campaign settings to send it to the whole list.', 'mailoptin'));
+            return new \WP_Error('mo_segment_premium', sprintf(__('This campaign is limited to a segment or leaves out tags, which needs %s. Remove them from the campaign settings to send it to the whole list.', 'mailoptin'), \MailOptin\Core\Admin\UI::upgrade_name()));
         }
 
         // Leaving out a deleted tag would leave out nobody, so the campaign would reach the people it was meant to skip.
