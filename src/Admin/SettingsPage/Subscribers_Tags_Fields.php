@@ -433,7 +433,7 @@ class Subscribers_Tags_Fields
                                         <?php if (Subscriber_Filters::has_engagement()) : ?>
                                             <option value="engagement"><?php esc_html_e('Opened or clicked', 'mailoptin'); ?></option>
                                         <?php else : ?>
-                                            <option value="" disabled><?php esc_html_e('Opened or clicked (Premium)', 'mailoptin'); ?></option>
+                                            <option value="" disabled><?php echo esc_html(sprintf(__('Opened or clicked (%s)', 'mailoptin'), \MailOptin\Core\Admin\UI::upgrade_badge())); ?></option>
                                         <?php endif; ?>
                                     </optgroup>
                                 <?php endif; ?>
@@ -441,9 +441,8 @@ class Subscribers_Tags_Fields
                             <?php submit_button(__('Next', 'mailoptin'), 'small mo-no-js', '', false); ?>
                             <?php if ($engagement && ! Subscriber_Filters::has_engagement()) : ?>
                                 <p class="description"><?php printf(
-                                        esc_html__('Filter by who opened or clicked your campaigns with %sMailOptin Premium%s.', 'mailoptin'),
-                                        '<a target="_blank" href="' . esc_url(\MailOptin\MailOptinConnect\CampaignAudience::upsell_url('builtin_engagement_filter')) . '">',
-                                        '</a>'
+                                        esc_html__('Filter by who opened or clicked your campaigns with %s.', 'mailoptin'),
+                                        '<a target="_blank" href="' . esc_url(\MailOptin\MailOptinConnect\CampaignAudience::upsell_url('builtin_engagement_filter')) . '">' . esc_html(\MailOptin\Core\Admin\UI::upgrade_name()) . '</a>'
                                     ); ?></p>
                             <?php endif; ?>
                         </form>
@@ -527,7 +526,7 @@ class Subscribers_Tags_Fields
     }
 
     /**
-     * "Customers and members" in the Filter by menu. Purchase filters are Premium, like segments;
+     * "Customers and members" in the Filter by menu. Purchase filters are Pro and Agency's, like segments;
      * "Is one of" (a customer, a role, a membership level) isn't.
      */
     protected static function store_filter_options()
@@ -541,7 +540,7 @@ class Subscribers_Tags_Fields
                 <?php if (StoreConditions::can_use($what)) : ?>
                     <option value="store_<?php echo esc_attr($what); ?>"><?php echo esc_html($label); ?></option>
                 <?php else : ?>
-                    <option value="" disabled><?php echo esc_html(sprintf(__('%s (Premium)', 'mailoptin'), $label)); ?></option>
+                    <option value="" disabled><?php echo esc_html(sprintf(__('%1$s (%2$s)', 'mailoptin'), $label, \MailOptin\Core\Admin\UI::upgrade_badge())); ?></option>
                 <?php endif; ?>
             <?php endforeach; endif; ?>
             <option value="store_member"><?php esc_html_e('Customer, user or member', 'mailoptin'); ?></option>
