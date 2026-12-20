@@ -534,25 +534,39 @@ class Wheel
      */
     public static function remember_spinner($token)
     {
-        $value = self::spinner_mark($token);
-        $_COOKIE[self::CART_COOKIE] = $value;
+        $value  = self::spinner_mark($token);
+        $name   = self::cart_cookie_name();
+        $locked = $name !== self::CART_COOKIE;
+        $_COOKIE[$name] = $value;
 
         if (headers_sent()) return;
 
-        setcookie(self::CART_COOKIE, $value, [
+        // A __Host- cookie must be secure, for the whole site and without a domain.
+        setcookie($name, $value, [
             'expires'  => time() + HOUR_IN_SECONDS,
-            'path'     => COOKIEPATH ?: '/',
-            'domain'   => COOKIE_DOMAIN ?: '',
+            'path'     => $locked ? '/' : (COOKIEPATH ?: '/'),
+            'domain'   => $locked ? '' : (COOKIE_DOMAIN ?: ''),
             'secure'   => is_ssl(),
             'httponly' => true,
             'samesite' => 'Lax',
         ]);
     }
 
+    /**
+     * Over HTTPS the cookie is named __Host-, so browsers only take it from this exact host over HTTPS:
+     * a subdomain, or a page on plain HTTP, can't set or replace it. Browsers refuse __Host- cookies
+     * over HTTP, so a site without HTTPS keeps the plain name.
+     */
+    public static function cart_cookie_name()
+    {
+        return is_ssl() ? '__Host-' . self::CART_COOKIE : self::CART_COOKIE;
+    }
+
     /** Whether this request comes from the browser that spun for this token. */
     public static function from_spinner($token)
     {
-        $cookie = isset($_COOKIE[self::CART_COOKIE]) ? (string)wp_unslash($_COOKIE[self::CART_COOKIE]) : '';
+        $name   = self::cart_cookie_name();
+        $cookie = isset($_COOKIE[$name]) ? (string)wp_unslash($_COOKIE[$name]) : '';
 
         return '' !== (string)$token && '' !== $cookie && hash_equals(self::spinner_mark($token), $cookie);
     }
