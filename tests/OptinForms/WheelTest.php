@@ -158,6 +158,29 @@ class WheelTest extends WP_UnitTestCase
         unset($_COOKIE[Wheel::CART_COOKIE]);
     }
 
+    public function test_over_https_the_cart_cookie_is_locked_to_this_host()
+    {
+        $_SERVER['HTTPS'] = 'on';
+        $token            = bin2hex(random_bytes(16));
+
+        try {
+            $this->assertSame('__Host-mo_wheel_cart', Wheel::cart_cookie_name());
+
+            Wheel::remember_spinner($token);
+            $this->assertArrayHasKey('__Host-mo_wheel_cart', $_COOKIE);
+            $this->assertTrue(Wheel::from_spinner($token));
+
+            // The plain name, as a subdomain or a page on HTTP could set it, isn't accepted over HTTPS.
+            unset($_COOKIE['__Host-mo_wheel_cart']);
+            $_COOKIE[Wheel::CART_COOKIE] = hash_hmac('sha256', 'mo-wheel-cart|' . $token, wp_salt('nonce'));
+            $this->assertFalse(Wheel::from_spinner($token));
+        } finally {
+            unset($_SERVER['HTTPS'], $_COOKIE['__Host-mo_wheel_cart'], $_COOKIE[Wheel::CART_COOKIE]);
+        }
+
+        $this->assertSame('mo_wheel_cart', Wheel::cart_cookie_name(), 'Plain HTTP keeps the plain name.');
+    }
+
     public function test_no_prize_and_a_link_prize()
     {
         $lose = $this->campaign(['wheel_slices' => $this->slices([['type' => 'none', 'chance' => 100], ['chance' => 0]])]);
