@@ -3,6 +3,7 @@
 namespace MailOptin\Tests\Core\EmailCampaigns;
 
 use MailOptin\Core\EmailCampaigns\NewPublishPost\Templatify as NewPostTemplatify;
+use MailOptin\Core\EmailCampaigns\PostsEmailDigest\PostsEmailDigest;
 use MailOptin\Core\EmailCampaigns\PostsEmailDigest\Templatify as DigestTemplatify;
 use MailOptin\Core\EmailCampaigns\Shortcodes;
 use MailOptin\Core\Repositories\EmailCampaignRepository as ER;
@@ -42,5 +43,33 @@ class PostEmailsTest extends \WP_UnitTestCase
                 $this->assertSame($alt, $img->getAttribute('alt'), $name);
             }
         }
+    }
+
+    public function test_password_protected_posts_are_not_emailed()
+    {
+        global $wpdb;
+
+        $new_post = ER::add_email_campaign('New post', ER::NEW_PUBLISH_POST, 'Lucid');
+        $digest   = ER::add_email_campaign('Digest', ER::POSTS_EMAIL_DIGEST, 'Lucid');
+        ER::activate_email_campaign($new_post);
+
+        $logs = function () use ($wpdb) {
+            return (int)$wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}mo_campaign_log");
+        };
+
+        $before = $logs();
+
+        $protected = self::factory()->post->create(['post_password' => 'secret', 'post_status' => 'publish']);
+        $this->assertSame($before, $logs());
+
+        $open = self::factory()->post->create(['post_status' => 'publish']);
+        $this->assertSame($before + 1, $logs());
+
+        $query           = (new PostsEmailDigest())->post_collect_query($digest);
+        $query['fields'] = 'ids';
+        $ids             = get_posts($query);
+
+        $this->assertContains($open, $ids);
+        $this->assertNotContains($protected, $ids);
     }
 }
