@@ -61,6 +61,9 @@ class Subscriber_Filters
 
             $value2 = $condition['value2'] ?? '';
 
+            // Nothing entered: that would show as a filter and match everyone.
+            if (in_array($value, ['', []], true) && in_array($value2, ['', null], true) && ! in_array($op, ['empty', 'not_empty', 'checked', 'unchecked'], true)) continue;
+
             $filters['field_conditions'][] = [
                 'field_id' => $field['id'],
                 'op'       => $op,

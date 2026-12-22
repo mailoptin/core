@@ -371,4 +371,18 @@ $request = ['s' => 'Tom & Jerry+co', 'f' => [['field' => $field, 'op' => 'contai
         $this->assertSame('Ben & J', $segment['f'][0]['value']);
         $this->assertSame('4', $segment['segment']);
     }
+
+    public function test_a_filter_without_a_value_is_no_filter()
+    {
+        update_option('mo_db_ver', \MailOptin\Core\DBUpdates::DB_VER);
+        \MailOptin\Core\Repositories\CustomFieldsRepository::flush_cache();
+        $field = \MailOptin\Core\Repositories\CustomFieldsRepository::create(['label' => 'Shop', 'type' => 'text']);
+        $from  = function ($condition) use ($field) {
+            return count(\MailOptin\Core\Admin\SettingsPage\Subscriber_Filters::from_request(['f' => [['field' => $field] + $condition]])['field_conditions']);
+        };
+
+        $this->assertSame(0, $from(['op' => 'contains', 'value' => ' ']));
+        $this->assertSame(1, $from(['op' => 'contains', 'value' => 'Ben']));
+        $this->assertSame(1, $from(['op' => 'empty', 'value' => '']));
+    }
 }
