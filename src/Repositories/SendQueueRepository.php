@@ -532,7 +532,8 @@ class SendQueueRepository extends AbstractRepository
     }
 
     /**
-     * @return int[] campaign log IDs that still have rows to send.
+     * @return int[] campaign log IDs that still have rows to send, the fewest first, so a welcome email
+     *               or an automation doesn't wait behind a large broadcast at the hourly limit.
      */
     public static function campaigns_with_work()
     {
@@ -540,7 +541,7 @@ class SendQueueRepository extends AbstractRepository
 
         return array_map('absint', self::wpdb()->get_col(
             self::wpdb()->prepare(
-                "SELECT DISTINCT campaign_log_id FROM $table WHERE status IN (%s, %s, %s)",
+                "SELECT campaign_log_id FROM $table WHERE status IN (%s, %s, %s) GROUP BY campaign_log_id ORDER BY COUNT(*), campaign_log_id",
                 self::STATUS_PENDING,
                 self::STATUS_CLAIMED,
                 self::STATUS_SENDING

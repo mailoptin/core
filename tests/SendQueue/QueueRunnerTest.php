@@ -370,6 +370,22 @@ class QueueRunnerTest extends WP_UnitTestCase
         $this->assertNotFalse(wp_next_scheduled(QueueRunner::CRON_HOOK));
     }
 
+    public function test_a_small_send_does_not_wait_behind_a_large_one()
+    {
+        global $wpdb;
+
+        $this->runner->start($this->campaign_log_id, 7, $this->recipients(['a@example.com', 'b@example.com', 'c@example.com']));
+        $wpdb->insert($wpdb->prefix . Core::campaign_log_table_name, ['email_campaign_id' => 0, 'title' => 'Welcome', 'content_html' => 'Hi', 'content_text' => 'Hi', 'status' => 'draft']);
+        $this->runner->start($wpdb->insert_id, 0, $this->recipients(['new@example.com']));
+
+        add_filter('mo_send_queue_hourly_limit', function () {
+            return 2;
+        });
+        $this->runner->run_all();
+
+        $this->assertSame(['new@example.com', 'a@example.com'], $this->sender->sent);
+    }
+
     public function test_run_key_is_stable_until_regenerated()
     {
         $key = QueueRunner::run_key();
