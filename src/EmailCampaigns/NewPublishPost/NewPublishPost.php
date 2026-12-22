@@ -334,7 +334,8 @@ class NewPublishPost extends AbstractTriggers
     public static function format_campaign_subject($email_subject, $data_source)
     {
         $search  = ['{{title}}'];
-        $replace = [$data_source->post_title];
+        // As plain text: a subject has no HTML, and WordPress saves "&" as "&amp;" for authors.
+        $replace = [html_entity_decode(wp_strip_all_tags($data_source->post_title), ENT_QUOTES, 'UTF-8')];
 
         return apply_filters(
             'mailoptin_new_post_email_campaign_subject',

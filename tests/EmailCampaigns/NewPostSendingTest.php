@@ -101,4 +101,11 @@ class NewPostSendingTest extends WP_UnitTestCase
         $this->assertSame('failed', $this->logs($broadcast)[0]->status);
         $this->assertSame(Broadcasts::STATUS_FAILED, Broadcasts::status($broadcast)['status']);
     }
+
+    public function test_a_title_is_plain_text_in_the_subject()
+    {
+        foreach (['Tom &amp; Jerry <em>say</em> "hi"' => 'New: Tom & Jerry say "hi"', 'Fish &#8217;n&#8217; chips' => 'New: Fish ’n’ chips', '5 < 6' => 'New: 5 < 6'] as $title => $subject) {
+            $this->assertSame($subject, NewPublishPost::format_campaign_subject('New: {{title}}', (object)['post_title' => $title]));
+        }
+    }
 }
