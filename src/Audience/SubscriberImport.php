@@ -24,6 +24,8 @@ class SubscriberImport
     const INDEX_OPTION = 'mo_subscriber_imports';
     const CRON_HOOK = 'mo_subscriber_import_run';
 
+    const SLASH_DATE = '#^(\d{1,2})/(\d{1,2})/(\d{4}|\d{2})\b#';
+
     const STATUS_MAPPING = 'mapping';
     const STATUS_RUNNING = 'running';
     const STATUS_DONE = 'done';
@@ -207,9 +209,11 @@ class SubscriberImport
         $offset  = ftell($handle);
         $sample  = fgetcsv($handle, 0, $delimiter, '"', '');
 
-        $total = $sample ? 1 : 0;
-        while (false !== fgetcsv($handle, 0, $delimiter, '"', '')) {
+        $total     = 0;
+        $day_first = [];
+        for ($cells = $sample; false !== $cells; $cells = fgetcsv($handle, 0, $delimiter, '"', '')) {
             $total++;
+            self::note_date_order($day_first, $cells);
         }
         fclose($handle);
 
@@ -232,6 +236,7 @@ class SubscriberImport
             'sample'        => array_map([__CLASS__, 'clean_cell'], (array)$sample),
             'total'         => $total,
             'mapping'       => self::guess_mapping($headers),
+            'day_first'     => array_keys(array_filter($day_first)),
             'lists'         => [],
             'tag_all'       => '',
             'permission'    => '',
@@ -254,6 +259,35 @@ class SubscriberImport
         update_option(self::INDEX_OPTION, array_values(array_unique($index)), false);
 
         return $job;
+    }
+
+    /**
+     * 03/04/2024 is March 4 or April 3. A column goes by its own dates, where 13/04/2024 settles it, and
+     * by the site's date format when they all fit both.
+     *
+     * @param bool[] $day_first by column index, updated in place
+     */
+    protected static function note_date_order(&$day_first, $cells)
+    {
+        foreach ($cells as $index => $cell) {
+            if ( ! preg_match(self::SLASH_DATE, trim((string)$cell), $m)) continue;
+
+            if ($m[1] > 12 || $m[2] > 12) {
+                $day_first[$index] = $m[1] > 12;
+            } elseif ( ! isset($day_first[$index])) {
+                $day_first[$index] = (bool)preg_match('/^\W*[dj]/', (string)get_option('date_format'));
+            }
+        }
+    }
+
+    protected static function day_first_date($value)
+    {
+        if ( ! preg_match(self::SLASH_DATE, $value, $m) || $m[2] > 12) return $value;
+
+        $year = strlen($m[3]) < 4 ? 2000 + $m[3] - ($m[3] > 69 ? 100 : 0) : $m[3];
+
+        // 31/02/2024 stays as it is and is reported as not a date.
+        return checkdate((int)$m[2], (int)$m[1], (int)$year) ? sprintf('%04d-%02d-%02d', $year, $m[2], $m[1]) : $value;
     }
 
     protected static function new_id()
@@ -877,6 +911,7 @@ class SubscriberImport
             foreach ($job['mapping'] as $index => $target) {
                 if (0 === strpos($target, 'field:')) {
                     $value = self::clean_cell($cells[$index] ?? '');
+                    if (in_array($index, $job['day_first'] ?? [], true) && Fields::TYPE_DATE === (Fields::get((int)substr($target, 6))['type'] ?? '')) $value = self::day_first_date($value);
                     if ('' !== $value) $values[(int)substr($target, 6)] = $value;
                 }
             }
