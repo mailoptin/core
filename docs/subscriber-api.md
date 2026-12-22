@@ -84,7 +84,7 @@ Lists and searches subscribers. Every parameter is optional.
 | `tag` | Tag ID or name; repeat it (`tag[]=a&tag[]=b`) to match any of several |
 | `status` | `subscribed`, `pending`, `unsubscribed`, `bounced` or `complained` |
 | `search` | Email, name or any custom field value |
-| `created_since`, `updated_since` | Only subscribers created or changed at or after this time. Use these to poll for changes. |
+| `created_since`, `updated_since` | Only subscribers created or changed (name, status, lists, tags or custom fields) at or after this time. Use these to poll for changes. Deleting a list, tag or field, or merging a tag, doesn't count as a change to its subscribers. |
 | `page`, `per_page` | Paging; `per_page` is at most 100 (default 20) |
 | `orderby`, `order` | `created_at` (default), `updated_at`, `id` or `email`; `asc` or `desc` (default) |
 

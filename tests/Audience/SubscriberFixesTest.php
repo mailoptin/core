@@ -102,4 +102,24 @@ class SubscriberFixesTest extends \WP_UnitTestCase
         $this->assertIsArray($result);
         $this->assertSame('subscribed', Subscribers::get_membership($result['subscriber_id'], $this->a)['status']);
     }
+
+    public function test_changes_to_lists_tags_and_fields_count_as_changes_to_the_subscriber()
+    {
+        $id     = $this->person('maya@example.org', [$this->a => 'subscribed', $this->b => 'subscribed']);
+        $tag    = \MailOptin\Core\Repositories\TagsRepository::ensure(['Trees']);
+        $field  = \MailOptin\Core\Repositories\CustomFieldsRepository::create(['label' => 'City', 'type' => 'text']);
+        $change = [
+            'unsubscribes from one list' => function () use ($id) { Subscription::unsubscribe($id, $this->a); },
+            'is taken off a list'        => function () use ($id) { Subscription::remove_by_admin($id, $this->b); },
+            'gets a tag'                 => function () use ($id, $tag) { \MailOptin\Core\Repositories\TagsRepository::add_to_subscribers($tag, [$id]); },
+            'loses a tag'                => function () use ($id, $tag) { \MailOptin\Core\Repositories\TagsRepository::remove_from_subscribers($tag, [$id]); },
+            'gets a field value'         => function () use ($id, $field) { \MailOptin\Core\Repositories\CustomFieldsRepository::set_values($id, ['city' => 'Lagos']); },
+        ];
+
+        foreach ($change as $what => $do) {
+            $GLOBALS['wpdb']->update(Subscribers::table(), ['updated_at' => '2020-01-01 00:00:00'], ['id' => $id]);
+            $do();
+            $this->assertNotSame('2020-01-01 00:00:00', Subscribers::get($id)['updated_at'], $what);
+        }
+    }
 }

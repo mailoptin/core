@@ -129,6 +129,16 @@ class SubscribersRepository extends AbstractRepository
     }
 
     /**
+     * Their lists, tags or fields changed: tools that poll the API for changes look at updated_at.
+     */
+    public static function touch($subscriber_ids)
+    {
+        foreach (array_chunk(array_filter(array_map('absint', (array)$subscriber_ids)), 1000) as $ids) {
+            self::wpdb()->query(self::wpdb()->prepare('UPDATE ' . self::table() . ' SET updated_at = %s WHERE id IN (' . implode(',', $ids) . ')', self::now()));
+        }
+    }
+
+    /**
      * Subscribers for the admin list table.
      *
      * @param array $args status, list_id, source_optin_id, search, per_page, page, orderby (created_at|email), order,
@@ -356,7 +366,11 @@ class SubscribersRepository extends AbstractRepository
 
     public static function remove_membership($subscriber_id, $list_id)
     {
-        return (bool)self::wpdb()->delete(self::memberships_table(), ['subscriber_id' => $subscriber_id, 'list_id' => $list_id], ['%d', '%d']);
+        $removed = (bool)self::wpdb()->delete(self::memberships_table(), ['subscriber_id' => $subscriber_id, 'list_id' => $list_id], ['%d', '%d']);
+
+        if ($removed) self::touch($subscriber_id);
+
+        return $removed;
     }
 
     public static function set_membership($subscriber_id, $list_id, $status)
@@ -364,7 +378,7 @@ class SubscribersRepository extends AbstractRepository
         $table = self::memberships_table();
         $now   = self::now();
 
-        return false !== self::wpdb()->query(
+        $changed = self::wpdb()->query(
                 self::wpdb()->prepare(
                     "INSERT INTO $table (list_id, subscriber_id, status, subscribed_at, unsubscribed_at) VALUES (%d, %d, %s, %s, NULL)
                     ON DUPLICATE KEY UPDATE status = VALUES(status), subscribed_at = IF(VALUES(status) = %s, subscribed_at, VALUES(subscribed_at)),
@@ -378,6 +392,10 @@ class SubscribersRepository extends AbstractRepository
                     $now
                 )
             );
+
+        if ($changed) self::touch($subscriber_id);
+
+        return false !== $changed;
     }
 
     /**
