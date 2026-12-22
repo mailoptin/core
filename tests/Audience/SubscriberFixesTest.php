@@ -1,0 +1,48 @@
+<?php
+
+namespace MailOptin\Tests\Core\Audience;
+
+use MailOptin\Core\Audience\Subscription;
+use MailOptin\Core\Repositories\ListsRepository;
+use MailOptin\Core\Repositories\SubscribersRepository as Subscribers;
+
+/**
+ * The Subscribers screens and the subscriber API: who is added, what is saved and what is reported.
+ */
+class SubscriberFixesTest extends \WP_UnitTestCase
+{
+    protected $a;
+    protected $b;
+
+    public function set_up()
+    {
+        parent::set_up();
+
+        $this->a = ListsRepository::create(['name' => 'Garden', 'double_optin' => 0]);
+        $this->b = ListsRepository::create(['name' => 'Offers', 'double_optin' => 1]);
+
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+    }
+
+    protected function person($email, $lists)
+    {
+        $id = Subscribers::create(['email' => $email, 'status' => Subscribers::STATUS_SUBSCRIBED]);
+
+        foreach ($lists as $list_id => $status) Subscribers::set_membership($id, $list_id, $status);
+
+        return $id;
+    }
+
+    public function test_adding_by_hand_leaves_out_the_lists_they_unsubscribed_from()
+    {
+        $id = $this->person('maya@example.org', [$this->a => 'subscribed', $this->b => 'unsubscribed']);
+        $c  = ListsRepository::create(['name' => 'Events']);
+
+        $this->assertSame(Subscription::ADMIN_REFUSED_UNSUBSCRIBED, Subscription::add_by_admin('maya@example.org', [$this->b], [], true));
+
+        Subscription::add_by_admin('maya@example.org', [$this->b, $c], [], true);
+
+        $this->assertSame('unsubscribed', Subscribers::get_membership($id, $this->b)['status']);
+        $this->assertSame('subscribed', Subscribers::get_membership($id, $c)['status']);
+    }
+}

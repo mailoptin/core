@@ -204,6 +204,7 @@ class Subscribers_Page extends AbstractSettingsPage
         $notices = [
             'added'                => [__('Subscriber added.', 'mailoptin'), 'success'],
             'confirmation_sent'    => [__('Subscriber added. A confirmation email was sent; they stay pending until they click it.', 'mailoptin'), 'success'],
+            'added_some_lists'     => [__('Saved, but not on every list you chose: they unsubscribed from one, so only they can join it again.', 'mailoptin'), 'warning'],
             'refused_unsubscribed' => [__('That address has unsubscribed, so it can\'t be added by an admin. They need to sign up again themselves.', 'mailoptin'), 'error'],
             'invalid'              => [__('Enter a valid email address and choose at least one list.', 'mailoptin'), 'error'],
             'saved'                => [__('Changes saved.', 'mailoptin'), 'success'],
@@ -953,6 +954,11 @@ class Subscribers_Page extends AbstractSettingsPage
                 if (Subscription::ADMIN_REFUSED_UNSUBSCRIBED === $result) return $this->redirect($result, add_query_arg('new', '1', self::page_url()));
 
                 $subscriber = Subscribers::get_by_email(wp_unslash($_POST['email']));
+
+                foreach (Subscribers::get_memberships($subscriber['id']) as $membership) {
+                    if (Subscribers::STATUS_UNSUBSCRIBED === $membership['status'] && in_array((int)$membership['list_id'], array_map('absint', (array)($_POST['list_ids'] ?? [])), true)) $result = 'added_some_lists';
+                }
+
                 return $this->redirect($result, add_query_arg('subscriber', $subscriber['id'], self::page_url()));
                 break;
 

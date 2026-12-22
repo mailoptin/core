@@ -269,6 +269,15 @@ class Subscription
 
         $subscriber = Subscribers::get_by_email($email);
 
+        // The same for a single list they left: only they can come back to it.
+        $list_ids = $subscriber ? array_filter($list_ids, function ($list_id) use ($subscriber) {
+            $membership = Subscribers::get_membership($subscriber['id'], $list_id);
+
+            return ! $membership || Subscribers::STATUS_UNSUBSCRIBED !== $membership['status'];
+        }) : $list_ids;
+
+        if (empty($list_ids)) return self::ADMIN_REFUSED_UNSUBSCRIBED;
+
         if ( ! $subscriber) {
             $subscriber_id = Subscribers::create(array_merge(['email' => $email, 'source' => $context['source'] ?? 'admin', 'consent_at' => Subscribers::now(), 'consent_method' => $context['consent_method'] ?? Consent::METHOD_ADMIN], array_filter(['consent_text' => $context['consent_text'] ?? null]), $names));
 
