@@ -1180,12 +1180,20 @@ class Subscribers_Page extends AbstractSettingsPage
         $screen = get_current_screen();
         if ( ! $screen || false === strpos($screen->id, 'mailoptin')) return;
 
-        $reached_at = (int)get_option(ConfirmationThrottle::SITE_LIMIT_REACHED_OPTION);
-        if ($reached_at < time() - DAY_IN_SECONDS) return;
+        $recent = time() - DAY_IN_SECONDS;
+
+        if ((int)get_option(ConfirmationThrottle::SITE_LIMIT_REACHED_OPTION) >= $recent) {
+            $message = __('Unusually many signups needed confirmation emails in one hour, so some were not sent. This is often a bot using your form. Those signups are kept as pending and you can resend from their profile.', 'mailoptin');
+        } elseif ((int)get_option(ConfirmationThrottle::IP_LIMIT_REACHED_OPTION) >= $recent) {
+            // Also what a site behind a proxy that hides visitors' addresses sees, for every signup after the first five.
+            $message = __('Many signups came from one IP address in an hour, so some confirmation emails were not sent. This is often a bot, or people sharing a connection. If it keeps happening, your site may be behind a proxy that hides visitors\' own addresses: ask your host. Those signups are kept as pending and you can resend from their profile.', 'mailoptin');
+        } else {
+            return;
+        }
 
         printf(
             '<div class="notice notice-warning"><p>%s <a href="%s">%s</a></p></div>',
-            esc_html__('Unusually many signups needed confirmation emails in one hour, so some were not sent. This is often a bot using your form. Those signups are kept as pending and you can resend from their profile.', 'mailoptin'),
+            esc_html($message),
             esc_url(add_query_arg('status', Subscribers::STATUS_PENDING, self::page_url())),
             esc_html__('Review pending subscribers', 'mailoptin')
         );

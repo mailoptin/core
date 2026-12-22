@@ -16,6 +16,7 @@ class ConfirmationThrottle
     const REASON_SITE_HOURLY = 'site_hourly_limit';
 
     const SITE_LIMIT_REACHED_OPTION = 'mo_confirmation_site_limit_reached';
+    const IP_LIMIT_REACHED_OPTION = 'mo_confirmation_ip_limit_reached';
 
     /**
      * @param int $subscriber_id
@@ -41,6 +42,8 @@ class ConfirmationThrottle
         $ip_limit = (int)apply_filters('mo_confirmation_email_hourly_limit_per_ip', 5);
 
         if ($ip_limit > 0 && filter_var($ip_address, FILTER_VALIDATE_IP) && self::ip_count($ip_address) >= $ip_limit) {
+            update_option(self::IP_LIMIT_REACHED_OPTION, time(), false);
+
             return self::REASON_IP_HOURLY;
         }
 
