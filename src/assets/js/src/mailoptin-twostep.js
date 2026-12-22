@@ -77,13 +77,28 @@ import mailoptin_globals from 'mailoptin_globals';
             var text_colour = function ($el) {
                 return $el.length ? window.getComputedStyle($el[0]).color : '';
             };
-            // [red, green, blue, opacity] of a computed colour.
+            // [red, green, blue, opacity] of a computed colour, or null. Browsers give oklch(), lab() and
+            // color-mix() back in their own form, so those are painted and read.
             var parts = function (colour) {
-                var n = (colour || '').match(/[\d.]+/g) || [0, 0, 0, 0];
-                return [+n[0], +n[1], +n[2], n.length > 3 ? +n[3] : 1];
+                if (/^rgba?\(/.test(colour)) {
+                    var n = colour.match(/[\d.]+/g);
+                    return [+n[0], +n[1], +n[2], n.length > 3 ? +n[3] : 1];
+                }
+
+                try {
+                    var pen = $('<canvas width="1" height="1"></canvas>')[0].getContext('2d'), marker = '#010203';
+                    pen.fillStyle = marker;
+                    pen.fillStyle = colour;
+                    if (pen.fillStyle === marker) return null;
+                    pen.fillRect(0, 0, 1, 1);
+                    var p = pen.getImageData(0, 0, 1, 1).data;
+                    return [p[0], p[1], p[2], p[3] / 255];
+                } catch (e) {
+                    return null;
+                }
             };
-            var light = function (colour) {
-                var n = $.map(parts(colour).slice(0, 3), function (c) {
+            var light = function (rgb) {
+                var n = $.map(rgb.slice(0, 3), function (c) {
                     c /= 255;
                     return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
                 });
@@ -92,12 +107,16 @@ import mailoptin_globals from 'mailoptin_globals';
             // The colour, or the nearest to it that can be read on what's behind $el: some templates have white
             // text on a coloured band, while their fields are on white.
             var readable = function (colour, $el) {
-                for (var el = $el[0], cs; el && el !== document.body; el = el.parentElement) {
-                    cs = window.getComputedStyle(el);
-                    if (cs.backgroundImage !== 'none') return colour;
-                    if (parts(cs.backgroundColor)[3] < 0.5) continue;
+                var text = parts(colour), el, cs, back;
+                if (!text) return colour;
 
-                    var a = light(colour), b = light(cs.backgroundColor);
+                for (el = $el[0]; el && el !== document.body; el = el.parentElement) {
+                    cs = window.getComputedStyle(el);
+                    back = parts(cs.backgroundColor);
+                    if (!back || cs.backgroundImage !== 'none') return colour;
+                    if (back[3] < 0.5) continue;
+
+                    var a = light(text), b = light(back);
                     if ((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5) return colour;
 
                     return b > 0.18 ? '#1f2933' : '#ffffff';
