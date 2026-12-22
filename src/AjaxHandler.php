@@ -105,7 +105,10 @@ class AjaxHandler
 
         $args['mailoptin-ajax'] = '%%endpoint%%';
 
-        return esc_url_raw(add_query_arg($args, preg_replace('/\?.*/s', '', $_SERVER['REQUEST_URI'])));
+        $url = esc_url_raw(add_query_arg($args, preg_replace('/\?.*/s', '', $_SERVER['REQUEST_URI'])));
+
+        // always a path on this site: "//name/" would be read as another one.
+        return preg_replace('#^/+#', '/', $url);
     }
 
     public function do_mailoptin_ajax()

@@ -25,4 +25,13 @@ class AjaxHandlerTest extends WP_UnitTestCase
         $this->assertSame('/?lang=de&mailoptin-ajax=%%endpoint%%', $this->endpoint_on('/?lang=de&add-to-cart=12'));
         $this->assertSame('/?page_id=7&mailoptin-ajax=%%endpoint%%', $this->endpoint_on('/?page_id=7&add-to-cart=12'));
     }
+
+    public function test_the_address_is_always_on_this_site()
+    {
+        foreach (['//name/', '///name/', '/"/name/', '/\\/name/'] as $uri) {
+            $_SERVER['REQUEST_URI'] = $uri;
+
+            $this->assertSame('/name/?mailoptin-ajax=%%endpoint%%', AjaxHandler::get_endpoint(), $uri);
+        }
+    }
 }
