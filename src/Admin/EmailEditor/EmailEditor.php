@@ -1163,9 +1163,9 @@ HTML;
         $email_campaign_id = self::authorize();
         $typed             = trim(self::posted('email'));
         // Left empty: to this person. Mistyped: an error, not a test quietly sent to someone else.
-        $to                = '' !== $typed ? sanitize_email($typed) : wp_get_current_user()->user_email;
+        $to                = '' !== $typed ? $typed : wp_get_current_user()->user_email;
 
-        if ( ! is_email($to)) wp_send_json_error(['message' => __('Enter a valid email address.', 'mailoptin')]);
+        if ( ! is_email($to)) wp_send_json_error(['message' => __('Enter one valid email address.', 'mailoptin')]);
 
         $context = self::context_for($email_campaign_id);
 

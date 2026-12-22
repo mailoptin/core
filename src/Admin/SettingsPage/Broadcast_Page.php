@@ -666,7 +666,7 @@ class Broadcast_Page
                 break;
 
             case 'send_test':
-                $sent = Broadcasts::send_test($email_campaign_id, sanitize_email(wp_unslash($_POST['test_email'] ?? '')));
+                $sent = Broadcasts::send_test($email_campaign_id, trim(wp_unslash((string)($_POST['test_email'] ?? ''))));
                 self::redirect(self::url($email_campaign_id, ['mo_notice' => $sent ? 'test_sent' : 'test_fail']));
                 break;
 

@@ -340,7 +340,7 @@ class Digest_Send_Page
                     break;
                 }
 
-                $sent = self::send_test($email_campaign_id, $posts, sanitize_email(wp_unslash($_POST['test_email'] ?? '')));
+                $sent = self::send_test($email_campaign_id, $posts, trim(wp_unslash((string)($_POST['test_email'] ?? ''))));
                 self::redirect(add_query_arg('mo_notice', $sent ? 'test_sent' : 'test_fail', $back));
                 break;
 

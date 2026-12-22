@@ -1402,7 +1402,7 @@ class Automations_Page
 
             case 'test':
                 $step = self::step_of($automation_id, $step_id, Repo::STEP_EMAIL);
-                $to   = sanitize_email(wp_unslash($_POST['test_email'] ?? ''));
+                $to   = trim(wp_unslash((string)($_POST['test_email'] ?? '')));
                 $sent = $step && is_email($to) && Engine::send_test($automation, $step, $to);
                 self::redirect(self::edit_url($automation_id, ['mo_notice' => $sent ? 'test_sent' : 'test_fail']));
 
