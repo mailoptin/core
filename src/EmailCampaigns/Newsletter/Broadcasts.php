@@ -181,6 +181,23 @@ class Broadcasts
     }
 
     /**
+     * Send the scheduled broadcasts whose time has come. For the queue's cron URL and command, which may be
+     * all that runs when WP-Cron is off.
+     */
+    public static function run_due()
+    {
+        global $wpdb;
+
+        $table = $wpdb->prefix . Core::email_campaign_meta_table_name;
+
+        foreach ($wpdb->get_col($wpdb->prepare(
+            "SELECT email_campaign_id FROM $table WHERE meta_key = %s AND meta_value <= %s", self::SCHEDULE_META, gmdate('Y-m-d H:i:s')
+        )) as $email_campaign_id) {
+            self::get_instance()->run_scheduled($email_campaign_id);
+        }
+    }
+
+    /**
      * Send a broadcast now, once: a double click, a resubmitted form or a scheduled send at the
      * same moment can't send it twice.
      *

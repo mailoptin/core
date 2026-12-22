@@ -10,6 +10,7 @@ use MailOptin\Core\Repositories\EmailCampaignRepository as ER;
 use MailOptin\Core\Repositories\ListsRepository;
 use MailOptin\Core\Repositories\SendQueueRepository;
 use MailOptin\Core\Repositories\SubscribersRepository as Subscribers;
+use MailOptin\Core\SendQueue\QueueRunner;
 use WP_UnitTestCase;
 
 class BroadcastsTest extends WP_UnitTestCase
@@ -112,6 +113,35 @@ class BroadcastsTest extends WP_UnitTestCase
         Broadcasts::get_instance()->run_scheduled($this->campaign_id);
         $this->assertSame(2, $this->queued());
         $this->assertSame(Broadcasts::STATUS_SENDING, Broadcasts::status($this->campaign_id)['status']);
+    }
+
+    public function test_the_cron_url_sends_a_broadcast_that_is_due()
+    {
+        $this->member('a@example.com');
+        Broadcasts::schedule($this->campaign_id, time() + HOUR_IN_SECONDS);
+
+        Broadcasts::run_due();
+        $this->assertSame(0, $this->queued(), 'Not yet.');
+
+        EmailCampaignMeta::update_meta_data($this->campaign_id, Broadcasts::SCHEDULE_META, gmdate('Y-m-d H:i:s', time() - 7200));
+        add_filter('wp_doing_ajax', '__return_true');
+        add_filter('wp_die_ajax_handler', function () {
+            return function () {
+                throw new \Exception('done');
+            };
+        });
+        $_GET['mo_queue_run'] = QueueRunner::run_key();
+
+        ob_start();
+        try {
+            QueueRunner::get_instance()->cron_url_handler();
+        } catch (\Exception $e) {
+            $this->assertSame('done', $e->getMessage());
+        }
+        ob_end_clean();
+
+        $this->assertSame(1, $this->queued());
+        $this->assertNull(Broadcasts::scheduled_at($this->campaign_id));
     }
 
     public function test_cancelled_schedule_doesnt_send()

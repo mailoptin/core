@@ -4,6 +4,7 @@ namespace MailOptin\Core\SendQueue;
 
 use MailOptin\Core\AsyncHandler\AsyncHandler;
 use MailOptin\Core\Connections\AbstractConnect;
+use MailOptin\Core\EmailCampaigns\Newsletter\Broadcasts;
 use MailOptin\Core\Logging\CampaignLogRepository;
 use MailOptin\Core\PluginSettings\Settings;
 use MailOptin\Core\Repositories\AbstractCampaignLogMeta;
@@ -571,6 +572,8 @@ class QueueRunner
         if ( ! hash_equals(self::run_key(), $key)) {
             wp_send_json_error(['message' => 'Invalid key'], 403);
         }
+
+        Broadcasts::run_due();
 
         wp_send_json_success(['handled' => $this->run_all()]);
     }

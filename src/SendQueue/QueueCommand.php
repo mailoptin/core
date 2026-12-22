@@ -2,6 +2,7 @@
 
 namespace MailOptin\Core\SendQueue;
 
+use MailOptin\Core\EmailCampaigns\Newsletter\Broadcasts;
 use MailOptin\Core\Repositories\SendQueueRepository as Queue;
 
 /**
@@ -10,7 +11,7 @@ use MailOptin\Core\Repositories\SendQueueRepository as Queue;
 class QueueCommand
 {
     /**
-     * Send queued emails until nothing is ready or the hourly limit is reached.
+     * Start scheduled broadcasts that are due, then send queued emails until nothing is ready or the hourly limit is reached.
      *
      * ## OPTIONS
      *
@@ -29,6 +30,8 @@ class QueueCommand
         $runner   = QueueRunner::get_instance();
         $campaign = isset($assoc_args['campaign']) ? absint($assoc_args['campaign']) : 0;
         $total    = 0;
+
+        if ( ! $campaign) Broadcasts::run_due();
 
         do {
             $handled = $campaign ? $runner->process($campaign) : $runner->run_all();
