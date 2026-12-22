@@ -945,6 +945,9 @@ class AjaxHandler
 
         if (is_array($form_custom_fields) && ! empty($form_custom_fields)) {
             foreach ($form_custom_fields as $custom_field) {
+                // Passwords are for the integration only: never saved, or emailed to the site's owner.
+                if ('password' === ($custom_field['field_type'] ?? '')) continue;
+
                 $field_key = $custom_field['cid'] ?? '';
                 $title     = $custom_field['placeholder'] ?? '';
                 if ( ! empty($conversion_data->payload[$field_key]) && ! empty($title)) {

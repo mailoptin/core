@@ -72,9 +72,14 @@ abstract class AbstractConnect
         return $lead_tags;
     }
 
+    /**
+     * Without passwords: some services get every field, and those are only for the one they are mapped to.
+     */
     public function form_custom_fields()
     {
-        return OptinCampaignsRepository::form_custom_fields($this->extras['optin_campaign_id']);
+        return array_filter(OptinCampaignsRepository::form_custom_fields($this->extras['optin_campaign_id']), function ($field) {
+            return 'password' !== ($field['field_type'] ?? '');
+        });
     }
 
     public function form_custom_field_mappings()

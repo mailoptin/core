@@ -93,6 +93,41 @@ class FormSignupTest extends WP_UnitTestCase
         $this->assertSame("D'Angelo", Subscribers::get_by_email("o'brien@example.com")['first_name']);
     }
 
+    public function test_a_typed_password_only_reaches_the_field_it_is_mapped_to()
+    {
+        $form = $this->form([
+            'integrations' => wp_json_encode([['connection_service' => 'PasswordConnect', 'connection_email_list' => 'x']]),
+            'fields'       => wp_json_encode([['cid' => 'f1', 'field_type' => 'password', 'placeholder' => 'Password'], ['cid' => 'f2', 'field_type' => 'text', 'placeholder' => 'Color']]),
+        ]);
+
+        // A service that is down, so the sign-up is kept for a retry.
+        if ( ! class_exists('MailOptin\PasswordConnect\Connect')) {
+            eval('namespace MailOptin\PasswordConnect; class Connect extends \MailOptin\Core\Connections\AbstractConnect {
+                public static $got; public $extras;
+                public static function get_instance() { return new self(); }
+                public function subscribe($email, $name, $list_id, $extras = null) { $this->extras = $extras; self::$got = [$extras["f1"] ?? null, wp_list_pluck($this->form_custom_fields(), "cid")]; return self::ajax_failure("down"); }
+            }');
+        }
+
+        $emailed = null;
+        add_filter('mo_leadbank_lead_data', function ($data) use (&$emailed) {
+            return $emailed = $data;
+        });
+
+        $this->submit($form, ['email' => 'ann@example.com', 'f1' => 'secret-word', 'f2' => 'red']);
+
+        // The integration still gets it, to make the user with, but not in the fields it sends along.
+        $this->assertSame(['secret-word', [1 => 'f2']], \MailOptin\PasswordConnect\Connect::$got);
+
+        $this->assertSame('{"Color":"red"}', $emailed['custom_fields']);
+
+        global $wpdb;
+        $this->assertStringNotContainsString('secret-word', wp_json_encode($wpdb->get_results("SELECT * FROM {$wpdb->prefix}mo_conversions")));
+        $syncs = $wpdb->get_col("SELECT retry_data FROM {$wpdb->prefix}mo_conversion_syncs");
+        $this->assertStringContainsString('red', end($syncs));
+        $this->assertStringNotContainsString('secret-word', wp_json_encode($syncs));
+    }
+
     public function test_values_that_do_not_fit_are_cut_instead_of_losing_the_submission()
     {
         $form = $this->form(['lead_bank_only' => true]);
