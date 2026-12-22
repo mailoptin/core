@@ -34,6 +34,9 @@ class Carts
     const IP_HOURLY_LIMIT = 5;
     const SESSION_EMAIL_LIMIT = 3;
 
+    /** An order not gone through: an emptied cart isn't down to it. */
+    const OPEN_ORDER_STATUSES = ['checkout-draft', 'pending', 'failed', 'cancelled'];
+
     public function __construct()
     {
         add_action('mailoptin_automations_changed', [__CLASS__, 'refresh_live_flag']);
@@ -201,8 +204,21 @@ class Carts
 
         if ('' === $key) return;
 
-        // Still being shopped: forgotten. Abandoned: its emails stop ("emptied their cart").
-        Carts_Repo::release_session($key, true);
+        $cart  = Carts_Repo::get_by_session($key);
+        $order = $cart && $cart['order_id'] ? Woo::order($cart['order_id']) : null;
+
+        // Emptied by checking out, for payment later (a check, a bank transfer): its emails stop because
+        // they ordered, and its products stay for the carts screen.
+        if ($order && Carts_Repo::STATUS_ABANDONED === $cart['status'] && ! in_array($order->get_status(), self::OPEN_ORDER_STATUSES, true)) {
+            Carts_Repo::release_session($key, false);
+            foreach (Carts_Repo::run_ids($cart['id']) as $run_id) {
+                $run = Repo::get_run($run_id);
+                if ($run && Repo::RUN_ACTIVE === $run['status']) Repo::finish_run($run_id, Repo::RUN_STOPPED, 'ordered');
+            }
+        } else {
+            // Still being shopped: forgotten. Abandoned: its emails stop ("emptied their cart").
+            Carts_Repo::release_session($key, true);
+        }
 
         if (self::session()) self::session()->set(self::SESSION_HASH, null);
     }
