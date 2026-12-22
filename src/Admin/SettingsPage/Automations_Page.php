@@ -1825,6 +1825,7 @@ class Automations_Page
                 $email = self::clone_email(absint($step['settings']['email_campaign_id'] ?? 0), $copy);
                 if ( ! $email) continue;
                 $step['settings']['email_campaign_id'] = $email;
+                unset($step['settings']['sent_before']);
             }
 
             $steps[] = ['type' => $step['type'], 'settings' => $step['settings']];

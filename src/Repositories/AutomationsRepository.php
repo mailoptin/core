@@ -270,16 +270,19 @@ class AutomationsRepository extends AbstractRepository
      */
     public static function step_sent_counts($automation_id)
     {
-        $steps = wp_list_pluck(self::steps($automation_id, true), 'id');
+        $steps  = array_column(self::steps($automation_id, true), null, 'id');
+        $counts = array_filter(array_map(function ($step) { return (int)($step['settings']['sent_before'] ?? 0); }, $steps));
 
         if (empty($steps)) return [];
 
         $rows = self::wpdb()->get_results(self::wpdb()->prepare(
-            'SELECT step_id, COUNT(*) n FROM ' . self::run_steps_table() . ' WHERE step_id IN (' . implode(',', array_map('absint', $steps)) . ') AND status = %s GROUP BY step_id',
+            'SELECT step_id, COUNT(*) n FROM ' . self::run_steps_table() . ' WHERE step_id IN (' . implode(',', array_map('absint', array_keys($steps))) . ') AND status = %s GROUP BY step_id',
             self::RUN_STEP_SENT
         ), 'ARRAY_A');
 
-        return array_map('intval', wp_list_pluck((array)$rows, 'n', 'step_id'));
+        foreach ((array)$rows as $row) $counts[(int)$row['step_id']] = ($counts[(int)$row['step_id']] ?? 0) + (int)$row['n'];
+
+        return $counts;
     }
 
     /**
@@ -691,6 +694,16 @@ class AutomationsRepository extends AbstractRepository
         if (empty($ids)) return 0;
 
         $in = implode(',', $ids);
+
+        // The report counts every email ever sent: what goes from the table is added up on its step.
+        foreach ((array)$wpdb->get_results($wpdb->prepare("SELECT step_id, COUNT(*) n FROM $run_steps WHERE run_id IN ($in) AND status = %s GROUP BY step_id", self::RUN_STEP_SENT), 'ARRAY_A') as $row) {
+            $step = self::get_step($row['step_id']);
+            if ( ! $step) continue;
+
+            $step['settings']['sent_before'] = (int)($step['settings']['sent_before'] ?? 0) + (int)$row['n'];
+            $wpdb->update(self::steps_table(), ['settings' => wp_json_encode($step['settings'])], ['id' => $step['id']]);
+        }
+
         $wpdb->query("DELETE FROM $run_steps WHERE run_id IN ($in)");
         $wpdb->query("DELETE FROM $runs WHERE id IN ($in)");
 

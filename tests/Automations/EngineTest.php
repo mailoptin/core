@@ -587,7 +587,14 @@ class EngineTest extends WP_UnitTestCase
         $wpdb->query($wpdb->prepare('UPDATE ' . Repo::runs_table() . ' SET finished_at = %s', gmdate('Y-m-d H:i:s', time() - 100 * DAY_IN_SECONDS)));
         self::$trigger->fire('active@example.org', 'r2', ['number' => '2']);
 
+        $sent = Repo::step_sent_counts($every);
+        $this->assertSame([1], array_values($sent));
+
         $this->assertSame(1, Repo::prune(90));
+        $this->assertSame($sent, Repo::step_sent_counts($every), 'Still counted as sent.');
+
+        Repo::save_steps($every, Repo::steps($every));
+        $this->assertSame($sent, Repo::step_sent_counts($every), 'Also after a save.');
 
         $left = $wpdb->get_results('SELECT automation_id, email, status FROM ' . Repo::runs_table(), 'ARRAY_A');
         $this->assertCount(3, $left);
