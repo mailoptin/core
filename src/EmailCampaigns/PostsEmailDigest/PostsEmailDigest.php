@@ -283,7 +283,7 @@ class PostsEmailDigest extends AbstractTriggers
         }
 
         if ( ! empty($tags) && is_object_in_taxonomy($filtered_post_type, 'post_tag')) {
-            $parameters['tag_id'] = implode(',', array_map('trim', $tags));
+            $parameters['tag__in'] = array_map('absint', (array)$tags);
         }
 
         return $parameters;

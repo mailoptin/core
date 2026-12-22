@@ -139,14 +139,14 @@ class LeftoverFiltersTest extends WP_UnitTestCase
         $query = PostsEmailDigest::get_instance()->post_collect_query($this->digest);
         $this->assertSame([], $query['tax_query']);
         $this->assertSame((string)$this->tools, $query['category']);
-        $this->assertSame('3', $query['tag_id']);
+        $this->assertSame([3], $query['tag__in']);
 
         ER::update_settings_by_id($this->digest, ['custom_post_type' => 'product', 'custom_post_type_settings' => wp_json_encode(['product_cat' => ['8']])]);
 
         $query = PostsEmailDigest::get_instance()->post_collect_query($this->digest);
         $this->assertSame([['taxonomy' => 'product_cat', 'field' => 'term_id', 'terms' => [8]]], $query['tax_query']);
         $this->assertArrayNotHasKey('category', $query);
-        $this->assertArrayNotHasKey('tag_id', $query);
+        $this->assertArrayNotHasKey('tag__in', $query);
     }
 
     public function test_a_digest_with_a_left_over_filter_still_finds_its_posts()

@@ -498,4 +498,17 @@ class DigestSendNowTest extends WP_UnitTestCase
         $this->digest->send_now($this->campaign_id, ['post_ids' => [$tulips], 'skip_next' => true, 'include_latest' => true]);
         $this->assertSame('2026-11-16 09:00:00', $this->meta(PostsEmailDigest::SKIP_UNTIL_META));
     }
+
+    public function test_every_chosen_tag_counts()
+    {
+        $tags = [self::factory()->tag->create(['name' => 'Bulbs']), self::factory()->tag->create(['name' => 'Roses'])];
+        foreach (['Planting tulips' => [$tags[0]], 'Pruning roses' => [$tags[1]], 'Raking leaves' => []] as $title => $terms) {
+            wp_set_post_tags($this->post($title, '2026-11-07 10:00:00'), $terms);
+        }
+
+        // As the Customizer saves them.
+        ER::update_settings_by_id($this->campaign_id, ['post_tags' => array_map('strval', $tags)]);
+
+        $this->assertEqualsCanonicalizing(['Planting tulips', 'Pruning roses'], wp_list_pluck($this->digest->post_collection($this->campaign_id), 'post_title'));
+    }
 }
