@@ -544,4 +544,45 @@ class DigestSendNowTest extends WP_UnitTestCase
 
         $this->assertSame([$roses], wp_list_pluck($this->digest->post_collection($this->campaign_id), 'ID'));
     }
+
+    public function late_slots()
+    {
+        // Sunday 8 November 2026 23:00; for the month, Saturday 28 November.
+        return [
+            'daily'   => [['schedule_interval' => 'every_day'], [2026, 11, 8], [2026, 11, 9]],
+            'weekly'  => [['schedule_interval' => 'every_week', 'schedule_day' => Carbon::SUNDAY], [2026, 11, 8], [2026, 11, 15]],
+            'monthly' => [['schedule_interval' => 'every_month', 'schedule_month_date' => 28], [2026, 11, 28], [2026, 12, 28]],
+        ];
+    }
+
+    /** @dataProvider late_slots */
+    public function test_a_late_evening_digest_can_go_out_after_midnight($schedule, $day, $next)
+    {
+        ER::update_settings_by_id($this->campaign_id, $schedule + ['schedule_time' => 23]);
+        EmailCampaignMeta::update_meta_data($this->campaign_id, 'last_processed_at', '2026-10-01 23:05:00');
+        $eleven = CarbonImmutable::create($day[0], $day[1], $day[2], 23, 0, 0, 'Europe/London');
+        $this->post('Planting tulips', $eleven->subHours(3)->format('Y-m-d H:i:s'));
+
+        // No visit until 00:20.
+        $this->clock($eleven->addMinutes(80));
+        $this->digest->run_job();
+        $this->assertCount(1, $this->logs());
+
+        // Once, and the next one still goes out on time.
+        $this->post('Pruning roses', $eleven->addMinutes(85)->format('Y-m-d H:i:s'));
+        $this->clock($eleven->addMinutes(100));
+        $this->digest->run_job();
+        $this->assertCount(1, $this->logs());
+
+        $later = CarbonImmutable::create($next[0], $next[1], $next[2], 23, 5, 0, 'Europe/London');
+        $this->clock($later);
+        $this->digest->run_job();
+        $this->assertCount(2, $this->logs());
+
+        // Sent on time, it isn't sent again after midnight.
+        $this->post('Bulb lasagne', $later->addMinutes(5)->format('Y-m-d H:i:s'));
+        $this->clock($later->addMinutes(60));
+        $this->digest->run_job();
+        $this->assertCount(2, $this->logs());
+    }
 }
