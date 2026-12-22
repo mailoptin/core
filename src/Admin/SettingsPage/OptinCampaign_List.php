@@ -128,7 +128,7 @@ class OptinCampaign_List extends \WP_List_Table
     /** The other versions in a split test are listed under their campaign, and not counted. */
     protected function not_a_variant()
     {
-        return "id NOT IN (SELECT optin_campaign_id FROM {$this->wpdb->optin_campaignmeta} WHERE meta_key = 'split_test_parent' AND meta_value > 0)";
+        return "id NOT IN (SELECT optin_campaign_id FROM {$this->wpdb->prefix}mo_optin_campaignmeta WHERE meta_key = 'split_test_parent' AND meta_value > 0)";
     }
 
     /**
