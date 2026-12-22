@@ -715,7 +715,8 @@ class OptinCampaign_List extends \WP_List_Table
             'reset_stat'    => [
                 'title' => __('Set views and subscribers back to zero', 'mailoptin'),
                 'href'  => self::_optin_campaign_reset_stat_url($optin_campaign_id),
-                'label' => __('Reset stats', 'mailoptin')
+                'label' => __('Reset stats', 'mailoptin'),
+                'class' => 'mo-delete-prompt'
             ],
             'clear_cookies' => [
                 'title' => __('Show it again in this browser, as if you had never closed it', 'mailoptin'),
