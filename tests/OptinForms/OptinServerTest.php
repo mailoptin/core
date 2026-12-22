@@ -193,4 +193,24 @@ class OptinServerTest extends WP_UnitTestCase
         \MailOptin\Core\cache_transform_flush();
         $this->assertSame(3, $stat->get_impressions());
     }
+
+    /**
+     * In its own process: custom fields are Premium's.
+     *
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function test_a_list_selection_without_lists_leaves_the_other_fields()
+    {
+        define('MAILOPTIN_DETACH_LIBSODIUM', true);
+        $id = $this->campaign(['fields' => wp_json_encode([
+            ['cid' => 'plan', 'field_type' => 'hidden', 'hidden_value' => 'the "big" one'],
+            ['cid' => 'lists', 'field_type' => 'list_subscription'],
+            ['cid' => 'phone', 'field_type' => 'text', 'placeholder' => 'Phone'],
+        ])]);
+        $html = \MailOptin\Core\Admin\Customizer\OptinForm\OptinFormFactory::make($id)->shortcode_optin_form_custom_fields([]);
+
+        $this->assertStringContainsString('name="phone"', $html);
+        $this->assertStringContainsString('value="the &quot;big&quot; one"', $html);
+    }
 }
