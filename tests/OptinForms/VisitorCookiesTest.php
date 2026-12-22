@@ -21,14 +21,23 @@ class VisitorCookiesTest extends WP_UnitTestCase
         if ( ! defined('MAILOPTIN_VERSION_NUMBER')) define('MAILOPTIN_VERSION_NUMBER', 'tests');
 
         wp_set_current_user(0);
-        update_option('mailoptin_settings', ['global_cookie' => 30, 'global_success_cookie' => 30] + (array)get_option('mailoptin_settings', []));
+        $this->settings(['global_cookie' => 30, 'global_success_cookie' => 30]);
         $this->go_to(get_permalink(self::factory()->post->create(['post_content' => '<p>Hello</p>'])));
     }
 
     public function tear_down()
     {
         $_COOKIE = [];
+        $this->settings([]);
         parent::tear_down();
+    }
+
+    /** The settings are read once a request, so they're set on the object too. */
+    protected function settings($settings)
+    {
+        $data = new \ReflectionProperty(\MailOptin\Core\PluginSettings\Settings::class, 'settings_data');
+        $data->setAccessible(true);
+        $data->setValue(\MailOptin\Core\PluginSettings\Settings::instance(), $settings);
     }
 
     protected function draw($state)
