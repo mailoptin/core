@@ -17,7 +17,8 @@ class WheelSlicesControl extends \WP_Customize_Control
     {
         if ( ! Wheel::woocommerce()) return [];
 
-        $ids = get_posts(['post_type' => 'shop_coupon', 'post_status' => 'publish', 'numberposts' => 200, 'orderby' => 'title', 'order' => 'ASC', 'fields' => 'ids', 'suppress_filters' => true]);
+        // Without the single-use codes Premium makes for each customer.
+        $ids = get_posts(['post_type' => 'shop_coupon', 'post_status' => 'publish', 'numberposts' => 200, 'orderby' => 'title', 'order' => 'ASC', 'fields' => 'ids', 'suppress_filters' => true, 'meta_query' => [['key' => '_mo_po_code_key', 'compare' => 'NOT EXISTS']]]);
         $out = [];
         foreach ($ids as $id) {
             $code = (string)wc_get_coupon_code_by_id($id);
