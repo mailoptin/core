@@ -327,18 +327,22 @@ class CartsRepository extends AbstractRepository
     /**
      * Carts an automation started for since a time, how many were recovered and the revenue.
      *
-     * @return array ['abandoned' => int, 'recovered' => int, 'revenue' => float]
+     * @return array ['abandoned' => int, 'recovered' => int, 'revenue' => currency => float]
      */
     public static function recovery_stats($automation_id, $since_utc)
     {
-        $row = self::wpdb()->get_row(self::wpdb()->prepare(
-            'SELECT COUNT(*) AS abandoned, SUM(c.status = %s) AS recovered, SUM(IF(c.status = %s, c.recovered_total, 0)) AS revenue
+        $rows = (array)self::wpdb()->get_results(self::wpdb()->prepare(
+            'SELECT c.currency, COUNT(*) AS abandoned, SUM(c.status = %s) AS recovered, SUM(IF(c.status = %s, c.recovered_total, 0)) AS revenue
             FROM ' . self::runs_table() . ' cr INNER JOIN ' . self::table() . ' c ON c.id = cr.cart_id
-            WHERE cr.automation_id = %d AND cr.run_id > 0 AND cr.created_at >= %s',
+            WHERE cr.automation_id = %d AND cr.run_id > 0 AND cr.created_at >= %s GROUP BY c.currency ORDER BY revenue DESC',
             self::STATUS_RECOVERED, self::STATUS_RECOVERED, $automation_id, $since_utc
         ), 'ARRAY_A');
 
-        return ['abandoned' => (int)($row['abandoned'] ?? 0), 'recovered' => (int)($row['recovered'] ?? 0), 'revenue' => (float)($row['revenue'] ?? 0)];
+        return [
+            'abandoned' => (int)array_sum(array_column($rows, 'abandoned')),
+            'recovered' => (int)array_sum(array_column($rows, 'recovered')),
+            'revenue'   => array_filter(array_map('floatval', array_column($rows, 'revenue', 'currency'))),
+        ];
     }
 
     /**

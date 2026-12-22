@@ -1097,9 +1097,12 @@ class Automations_Page
 
         $stats = Carts::recovery_stats($automation_id, Carts::now(-30 * DAY_IN_SECONDS));
         $share = $stats['abandoned'] ? round(100 * $stats['recovered'] / $stats['abandoned']) : 0;
+        // Each currency by itself; none at all is nothing in the store's own.
+        $money = [];
+        foreach ($stats['revenue'] ?: [get_woocommerce_currency() => 0] as $currency => $revenue) $money[] = Woo::money($revenue, $currency);
 
         return '<div class="mo-auto-recovery"><p><b>' . esc_html(number_format_i18n($stats['recovered'])) . '</b> ' . esc_html__('carts recovered', 'mailoptin')
-               . ' · <b>' . esc_html(Woo::money($stats['revenue'])) . '</b></p>'
+               . ' · <b>' . esc_html(implode(' + ', $money)) . '</b></p>'
                . '<p class="description">' . esc_html(sprintf(__('Last 30 days · %s%% of the carts it emailed', 'mailoptin'), number_format_i18n($share))) . '</p>'
                . '<p><a href="' . esc_url(self::url(['screen' => 'carts'])) . '">' . esc_html__('View abandoned carts', 'mailoptin') . '</a></p></div>';
     }

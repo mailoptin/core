@@ -217,8 +217,12 @@ class CartsTest extends EngineTest
 
         $this->assertSame(['' => 3, 'in_progress' => 1, 'recovered' => 1, 'lost' => 1], Carts::view_counts());
         $this->assertSame([$going], wp_list_pluck(Carts::page('in_progress')[0], 'id'));
-        $this->assertSame(['abandoned' => 3, 'recovered' => 1, 'revenue' => 40.0], Carts::recovery_stats($automation, Carts::now(-DAY_IN_SECONDS)));
-        $this->assertSame(['abandoned' => 0, 'recovered' => 0, 'revenue' => 0.0], Carts::recovery_stats($automation + 1000, Carts::now(-DAY_IN_SECONDS)));
+        $this->assertSame(['abandoned' => 3, 'recovered' => 1, 'revenue' => ['GBP' => 40.0]], Carts::recovery_stats($automation, Carts::now(-DAY_IN_SECONDS)));
+        $this->assertSame(['abandoned' => 0, 'recovered' => 0, 'revenue' => []], Carts::recovery_stats($automation + 1000, Carts::now(-DAY_IN_SECONDS)));
+
+        // Another currency isn't added to the first.
+        $GLOBALS['wpdb']->update(Carts::table(), ['currency' => 'JPY', 'status' => Carts::STATUS_RECOVERED, 'recovered_total' => 15000], ['id' => $lost]);
+        $this->assertEquals(['GBP' => 40.0, 'JPY' => 15000.0], Carts::recovery_stats($automation, Carts::now(-DAY_IN_SECONDS))['revenue']);
         $this->assertSame([], Carts::sent_counts([$won, $going, $lost]), 'Nothing sent yet: their first step is a wait.');
     }
 
