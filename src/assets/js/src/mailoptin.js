@@ -1764,13 +1764,17 @@ var mailoptin_optin = {
 
             if (typeof optin_uuid !== 'undefined') {
 
-                var selector = [
-                    "#" + optin_uuid + ".mo-optin-form-lightbox",
-                    "#" + optin_uuid + ".mo-optin-form-bar",
-                    "#" + optin_uuid + ".mo-optin-form-slidein"
-                ];
+                $('.mo-optin-form-lightbox, .mo-optin-form-bar, .mo-optin-form-slidein').filter(function () {
+                    if (this.id === optin_uuid) return true;
 
-                $(selector.join(',')).not('[data-mo-held]').mailoptin(true);
+                    // In a split test the page has one of the test's campaigns, not always the one the link names.
+                    var config = mailoptin_optin.optin_js_config(this.id), in_test = false;
+                    $.each((config && config.split_test_variants) || {}, function (id, variant) {
+                        if (variant.optin_uuid === optin_uuid) in_test = true;
+                    });
+
+                    return in_test;
+                }).not('[data-mo-held]').mailoptin(true);
             }
         }
 
