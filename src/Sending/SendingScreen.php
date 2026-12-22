@@ -39,7 +39,8 @@ class SendingScreen
 
     public static function service_cards($current)
     {
-        $notice = self::notice_text(sanitize_key($_GET['mo_sending_notice'] ?? ''));
+        // Saving keeps the address of the page, and with it the last action's notice.
+        $notice = isset($_GET['settings-updated']) ? null : self::notice_text(sanitize_key($_GET['mo_sending_notice'] ?? ''));
         if ($notice) {
             printf('<div class="notice notice-%s inline mo-sending-notice"><p>%s</p></div>', esc_attr($notice[0]), esc_html($notice[1]));
         }
