@@ -77,4 +77,29 @@ class SubscriberFixesTest extends \WP_UnitTestCase
         Subscribers::update($result['subscriber_id'], ['last_name' => str_repeat('n', 140)]);
         $this->assertSame(100, strlen(Subscribers::get($result['subscriber_id'])['last_name']));
     }
+
+    public function test_two_signups_for_a_new_address_at_the_same_moment()
+    {
+        $table  = Subscribers::table();
+        $racing = false;
+
+        // Another request saves the address between this one's look and its insert.
+        add_filter('query', $race = function ($sql) use ($table, &$racing) {
+            if ( ! $racing && 0 === strpos($sql, "INSERT INTO `$table`")) {
+                $racing = true;
+                Subscribers::create(['email' => 'maya@example.org']);
+            }
+
+            return $sql;
+        });
+
+        $GLOBALS['wpdb']->suppress_errors(true);
+        $result = Subscription::subscribe('maya@example.org', $this->a);
+        $GLOBALS['wpdb']->suppress_errors(false);
+        remove_filter('query', $race);
+
+        $this->assertTrue($racing);
+        $this->assertIsArray($result);
+        $this->assertSame('subscribed', Subscribers::get_membership($result['subscriber_id'], $this->a)['status']);
+    }
 }

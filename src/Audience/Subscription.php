@@ -71,11 +71,12 @@ class Subscription
         if ( ! $subscriber) {
             $subscriber_id = Subscribers::create(array_merge(['email' => $email], $names, $consent));
 
-            if ( ! $subscriber_id) {
+            // Not saved: another request with this address may have been a moment earlier.
+            $subscriber = $subscriber_id ? Subscribers::get($subscriber_id) : Subscribers::get_by_email($email);
+
+            if ( ! $subscriber) {
                 return new \WP_Error('mo_subscriber_not_saved', 'Subscriber could not be saved.');
             }
-
-            $subscriber = Subscribers::get($subscriber_id);
         } else {
             // Anyone can submit a form with someone else's address, so a signup only fills in what's
             // missing. The full details of every signup are kept on its timeline event.
