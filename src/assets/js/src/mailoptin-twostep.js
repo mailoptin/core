@@ -47,6 +47,9 @@ import mailoptin_globals from 'mailoptin_globals';
                 $fields = $form.find('.mo-optin-fields-wrapper').first(),
                 $submit = $form.find('.mo-optin-form-submit-button').first();
 
+            // Daisy gives the class to the box around its fields as well.
+            if ($submit.length && !$submit.is('input, button')) $submit = $submit.find('input[type="submit"], button').first();
+
             // Not a form this knows how to split: leave it as it is.
             if (!$form.length || !$fields.length || !$submit.length) return;
 
@@ -73,6 +76,34 @@ import mailoptin_globals from 'mailoptin_globals';
             // Computed colours resolve while a pop-up is still hidden, so this works before it shows.
             var text_colour = function ($el) {
                 return $el.length ? window.getComputedStyle($el[0]).color : '';
+            };
+            // [red, green, blue, opacity] of a computed colour.
+            var parts = function (colour) {
+                var n = (colour || '').match(/[\d.]+/g) || [0, 0, 0, 0];
+                return [+n[0], +n[1], +n[2], n.length > 3 ? +n[3] : 1];
+            };
+            var light = function (colour) {
+                var n = $.map(parts(colour).slice(0, 3), function (c) {
+                    c /= 255;
+                    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+                });
+                return 0.2126 * n[0] + 0.7152 * n[1] + 0.0722 * n[2];
+            };
+            // The colour, or the nearest to it that can be read on what's behind $el: some templates have white
+            // text on a coloured band, while their fields are on white.
+            var readable = function (colour, $el) {
+                for (var el = $el[0], cs; el && el !== document.body; el = el.parentElement) {
+                    cs = window.getComputedStyle(el);
+                    if (cs.backgroundImage !== 'none') return colour;
+                    if (parts(cs.backgroundColor)[3] < 0.5) continue;
+
+                    var a = light(colour), b = light(cs.backgroundColor);
+                    if ((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5) return colour;
+
+                    return b > 0.18 ? '#1f2933' : '#ffffff';
+                }
+
+                return colour;
             };
             var $headline = $form.find('.mo-optin-form-headline').first(),
                 $text = $form.find('.mo-optin-form-description').first(),
@@ -114,6 +145,10 @@ import mailoptin_globals from 'mailoptin_globals';
                 if (value !== '') $yes[0].style.setProperty(prop, value, 'important');
             });
             $yes[0].style.setProperty('cursor', 'pointer', 'important');
+            // A template may give its button a part of the row, with more weight than the style above.
+            $.each({width: '100%', 'max-width': 'none', margin: '0'}, function (prop, value) {
+                $yes[0].style.setProperty(prop, value, 'important');
+            });
             // At least a 44px tap target.
             if (!(parseFloat(look['min-height']) >= 44)) $yes[0].style.setProperty('min-height', '44px', 'important');
 
@@ -122,11 +157,23 @@ import mailoptin_globals from 'mailoptin_globals';
                 .append($('<div class="mo-twostep-yes-holder"></div>').append($yes));
 
             if (t.no) {
-                $question.append($('<a href="#" rel="moOptin:close" class="mo-twostep-no"></a>').text(t.no).css('color', ink || ''));
+                $question.append($('<a href="#" rel="moOptin:close" class="mo-twostep-no"></a>').text(t.no));
             }
 
             // Where the form sits: every template already places its fields in the right column or row.
             $fields.before($question);
+            $question.find('.mo-twostep-no').css('color', readable(ink, $question));
+
+            // Whether the template's close button lies over this: many have it in the form's top corner.
+            var under_close = function ($bar) {
+                var box = $bar[0].getBoundingClientRect();
+
+                // An image in it is often placed on its own.
+                return $optin.find('[rel~="moOptin:close"], .mo-optin-form-close-icon').find('*').addBack().filter(':visible').filter(function () {
+                    var x = this.getBoundingClientRect();
+                    return x.width && x.bottom > box.top && x.top < box.bottom && x.right > box.left && x.left < box.right;
+                }).length > 0;
+            };
 
             var observer = null;
 
@@ -145,10 +192,17 @@ import mailoptin_globals from 'mailoptin_globals';
                     var fill = window.getComputedStyle($submit[0]).backgroundColor;
                     if (!fill || fill === 'transparent' || fill === 'rgba(0, 0, 0, 0)') fill = '#1f7a4d';
 
-                    var $bar = $('<div class="mo-twostep-progress" role="progressbar" aria-valuemin="0" aria-valuemax="2" aria-valuenow="2"></div>').attr('aria-valuetext', t.step).css('color', ink || '')
+                    var $bar = $('<div class="mo-twostep-progress" role="progressbar" aria-valuemin="0" aria-valuemax="2" aria-valuenow="2"></div>').attr('aria-valuetext', t.step)
                         .append($('<div class="mo-twostep-progress-labels"></div>').append($('<span></span>').text(t.almost), $('<span></span>').text(t.step)))
                         .append($('<div class="mo-twostep-progress-track"></div>').append($('<div class="mo-twostep-progress-fill"></div>').css('background', fill)));
                     $form.prepend($bar);
+                    if (under_close($bar)) {
+                        $fields.before($bar);
+                        // In line with the fields, where a template indents each of them.
+                        var $field = $fields.find('input:visible').first(), indent = $field.length ? $field[0].getBoundingClientRect().left - $bar[0].getBoundingClientRect().left : 0;
+                        if (indent > 0 && indent < 60) $bar.css({'margin-left': indent, 'margin-right': indent});
+                    }
+                    $bar.css('color', readable(ink, $bar));
                 }
 
                 // A pop-up re-centres for its new height.
