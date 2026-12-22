@@ -20,8 +20,6 @@ var mo_script_src = document.currentScript ? String(document.currentScript.src |
 
 $.MailOptin = {
 
-    // flag to detect if we've already loaded showads.js file to detect adblock
-    is_adblock_script_loaded: false,
     /**
      * Is the current screen customizer preview?
      * @return {boolean}
@@ -246,10 +244,8 @@ var mailoptin_optin = {
                 });
             }
 
-            if (!$.MailOptin.is_customize_preview && self.is_adblock_rule_active(optin_js_config) === true && $.MailOptin.is_adblock_script_loaded === false) {
-                self.load_adblock_detect_script();
-                $.MailOptin.is_adblock_script_loaded = true;
-            }
+            // Also for a campaign that opens on a click: known by then.
+            if (self.is_adblock_rule_active(optin_js_config) === true) self.when_adblock_known($.noop);
         };
 
         $.fn.extend({
@@ -361,8 +357,26 @@ var mailoptin_optin = {
         return optin_config.exit_intent_status === true;
     },
 
-    load_adblock_detect_script: function () {
+    /**
+     * Call back once it's known whether the visitor has an ad blocker: the script it would stop has
+     * loaded, or didn't.
+     */
+    when_adblock_known: function (callback) {
+        if ($.MailOptin.is_customize_preview === true) return callback();
+
+        if (!this.adblock_known) {
+            this.adblock_known = $.Deferred();
+            this.load_adblock_detect_script(this.adblock_known.resolve);
+        }
+
+        this.adblock_known.done(function () {
+            callback();
+        });
+    },
+
+    load_adblock_detect_script: function (done) {
         var ad = document.createElement('script');
+        ad.onload = ad.onerror = done;
         // lists of terms blocked https://easylist.to/easylist/easylist.txt
         ad.src = mailoptin_globals.public_js + '/ad-m.js';
         ad.async = true;
@@ -518,13 +532,9 @@ var mailoptin_optin = {
         var _this = this;
 
         if (self.is_adblock_rule_active(optin_js_config) === true) {
-            // we're gonna wait until page is loaded so we can detect if adblock is enabled or not
-            var show = function () {
+            self.when_adblock_known(function () {
                 self.rule_base_show_optin_form.call(_this, optin_js_config, optin_type, skip_display_checks);
-            };
-
-            // An optimizer that delays scripts can run this one after the page has loaded.
-            if (document.readyState === 'complete') show(); else $(window).on('load', show);
+            });
         } else {
             self.rule_base_show_optin_form.call(_this, optin_js_config, optin_type, skip_display_checks);
         }
@@ -1978,7 +1988,11 @@ var mailoptin_optin = {
             if ($(this).attr('data-mo-held')) return;
 
             if (config && config.launcher && $.inArray(config.optin_type, ['lightbox', 'slidein', 'bar']) !== -1) {
-                self.add_launcher($(this), uuid, config);
+                var $optin = $(this), add = function () {
+                    self.add_launcher($optin, uuid, config);
+                };
+
+                if (self.is_adblock_rule_active(config) === true) self.when_adblock_known(add); else add();
             }
         });
     },
