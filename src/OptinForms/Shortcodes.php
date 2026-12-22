@@ -112,7 +112,7 @@ class Shortcodes
 
         // Placed by hand: the global cookies, which keep the automatically shown campaigns away, don't apply.
         $embedded = function ($config) {
-            unset($config['gone_with']);
+            $config['gone_with'] = array_values(array_diff($config['gone_with'], ['mo_global_cookie', 'mo_global_success_cookie']));
 
             return $config;
         };

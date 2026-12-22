@@ -85,9 +85,28 @@ class VisitorCookiesTest extends WP_UnitTestCase
 
         $this->assertStringContainsString('"gone_with":["mo_success_' . $uuid . '","mo_global_cookie","mo_global_success_cookie"]', $page);
         $this->assertStringContainsString('"gone_with":["mo_global_cookie","mo_global_success_cookie"]', $this->draw('success_message_shown'));
+    }
 
-        // Placed by hand, the global cookies don't apply.
-        $this->assertStringNotContainsString('mo_global_cookie', Shortcodes::get_instance()->get_optin($this->ids['inpost']));
+    /** By shortcode or block (the template function draws it the same way): the global cookies don't apply, its own setting does. */
+    public function test_a_form_placed_by_hand()
+    {
+        $this->draw('optin_form_hidden');
+        $uuid = Repository::get_optin_campaign_uuid($this->ids['inpost']);
+
+        if ( ! \WP_Block_Type_Registry::get_instance()->is_registered('mailoptin/email-optin')) \MailOptin\Core\BlockEditor\Init::get_instance()->register_blocks();
+
+        $placed = [
+            'shortcode' => do_shortcode('[mo-optin-form id="' . $uuid . '"]'),
+            'block'     => render_block(['blockName' => 'mailoptin/email-optin', 'attrs' => ['id' => $uuid], 'innerBlocks' => [], 'innerHTML' => '', 'innerContent' => []]),
+        ];
+
+        foreach ($placed as $how => $form) {
+            $this->assertStringContainsString('"gone_with":["mo_success_' . $uuid . '"]', $form, $how);
+            $this->assertStringContainsString('(mo_success_' . $uuid . ')=true/.test(document.cookie)', $form, "$how: hidden before it's drawn");
+        }
+
+        $this->draw('success_message_shown');
+        $this->assertStringContainsString('"gone_with":[]', do_shortcode('[mo-optin-form id="' . $uuid . '"]'));
     }
 
     public function test_a_sites_own_rule_still_hides_the_form()
