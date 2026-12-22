@@ -1,0 +1,73 @@
+<?php
+
+namespace MailOptin\Tests\Core\OptinForms;
+
+use MailOptin\Core\AjaxHandler;
+use MailOptin\Core\Connections\AbstractConnect;
+use MailOptin\Core\OptinForms\FrontEndOutput;
+use MailOptin\Core\OptinForms\Wheel\Spins;
+use MailOptin\Core\OptinForms\Wheel\Wheel;
+use MailOptin\Core\Repositories\OptinCampaignsRepository as Repository;
+use MailOptin\Core\Repositories\OptinCampaignStat;
+use WP_UnitTestCase;
+
+/** Optin campaigns: where they show, how they're counted, and what a sign-up answers. */
+class OptinServerTest extends WP_UnitTestCase
+{
+    public function set_up()
+    {
+        parent::set_up();
+        if ( ! defined('MAILOPTIN_VERSION_NUMBER')) define('MAILOPTIN_VERSION_NUMBER', 'tests');
+        $GLOBALS['wpdb']->optin_campaignmeta = $GLOBALS['wpdb']->prefix . \MailOptin\Core\Core::optin_campaign_meta_table_name;
+        Repository::flush_saved_customizer_data_cache();
+        \MailOptin\Core\cache_transform_flush();
+    }
+
+    private function campaign($settings = [], $class = 'BareMetal', $type = 'lightbox')
+    {
+        $id = Repository::add_optin_campaign(wp_generate_password(10, false), wp_generate_password(8, false), $class, $type);
+        $this->save($id, $settings + ['activate_optin' => true]);
+
+        return $id;
+    }
+
+    private function save($id, $settings)
+    {
+        Repository::update_settings_by_id($id, $settings);
+        \MailOptin\Core\cache_transform_flush();
+    }
+
+    public function test_page_rules_on_lists_of_posts()
+    {
+        $category = self::factory()->category->create();
+        $post     = self::factory()->post->create(['post_category' => [$category]]);
+        $front    = self::factory()->post->create(['post_type' => 'page']);
+        $blog     = self::factory()->post->create(['post_type' => 'page', 'post_title' => 'Blog']);
+        $id       = $this->campaign();
+
+        $shows = function ($url, $settings) use ($id) {
+            $this->save($id, $settings + ['load_optin_globally' => false, 'load_optin_index' => false, 'exclusive_post_types_load' => [], 'exclusive_post_types_posts_load' => [], 'pages_never_load' => []]);
+            $this->go_to($url);
+
+            return FrontEndOutput::get_instance()->page_level_targeting_rule_checker($id);
+        };
+        $posts = ['exclusive_post_types_load' => ['post']];
+
+        $this->assertTrue($shows(get_permalink($post), $posts));
+        $this->assertFalse($shows(get_category_link($category), $posts), 'A category is a list, not a post.');
+        $this->assertFalse($shows('/?s=a', $posts));
+
+        update_option('show_on_front', 'page');
+        update_option('page_on_front', $front);
+        update_option('page_for_posts', $blog);
+        $on    = ['exclusive_post_types_posts_load' => [$blog]];
+        $never = ['load_optin_globally' => true, 'pages_never_load' => [$blog]];
+
+        $this->assertTrue($shows(get_permalink($blog), $on));
+        $this->assertFalse($shows(get_permalink($blog), $never));
+        foreach ([get_category_link($category), '/?s=a', '/?p=999999'] as $url) {
+            $this->assertFalse($shows($url, $on), $url);
+            $this->assertTrue($shows($url, $never), $url);
+        }
+    }
+}
