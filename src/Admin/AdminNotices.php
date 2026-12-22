@@ -20,6 +20,7 @@ class AdminNotices
             add_action('admin_notices', array($this, 'template_class_not_found'));
             add_action('admin_notices', array($this, 'optin_class_not_found'));
             add_action('admin_notices', array($this, 'failed_campaign_retried'));
+            add_action('admin_notices', array($this, 'submissions_import_skipped'));
             add_action('admin_notices', array($this, 'email_campaign_count_limit_exceeded'));
             add_action('admin_notices', array($this, 'optin_branding_added_by_default'));
             add_action('admin_notices', array($this, 'review_plugin_notice'));
@@ -120,6 +121,22 @@ class AdminNotices
                 </p>
             </div>
         <?php endif;
+    }
+
+    /**
+     * Rows a submissions import left out.
+     */
+    public function submissions_import_skipped()
+    {
+        $skipped = absint($_GET['mo_skipped'] ?? 0);
+
+        if ( ! $skipped || 'csv' !== ($_GET['import'] ?? '') || ! \MailOptin\Core\current_user_has_privilege()) return;
+
+        printf(
+            '<div class="notice notice-warning"><p>%s</p></div>',
+            /* translators: %s: number of rows */
+            esc_html(sprintf(_n('%s row was left out: it has no valid email address.', '%s rows were left out: they have no valid email address.', $skipped, 'mailoptin'), number_format_i18n($skipped)))
+        );
     }
 
     /**

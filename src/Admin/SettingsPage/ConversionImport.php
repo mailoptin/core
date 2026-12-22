@@ -4,6 +4,7 @@ namespace MailOptin\Core\Admin\SettingsPage;
 
 
 use League\Csv\Reader;
+use MailOptin\Core\Audience\SubscriberImport;
 use MailOptin\Core\Repositories\OptinConversionsRepository;
 use function MailOptin\Core\moVar;
 
@@ -61,9 +62,18 @@ class ConversionImport
             $reader->setHeaderOffset(0);
             $records = $reader->getRecords();
 
-            $conversionRepoResponse = '';
+            $added   = 0;
+            $skipped = 0;
 
             foreach ($records as $record) {
+
+                // Without the apostrophe our export puts before what a spreadsheet would run as a formula.
+                $record = array_map([SubscriberImport::class, 'clean_cell'], $record);
+
+                if ( ! is_email(moVar($record, $fields['email'] ?? '', ''))) {
+                    $skipped++;
+                    continue;
+                }
 
                 $insert_data = [];
 
@@ -82,17 +92,17 @@ class ConversionImport
                 $insert_data['optin_campaign_id']   = 0; // since it's non mailoptin form, set it to zero.
                 $insert_data['optin_campaign_type'] = esc_html__('CSV', 'mailoptin');
 
-                $conversionRepoResponse = OptinConversionsRepository::add($insert_data);
+                OptinConversionsRepository::add($insert_data) ? $added++ : $skipped++;
             }
 
-            if ($conversionRepoResponse !== false) {
-                //remove the file path
-                wp_delete_file($file_path);
+            if (0 === $added) return __('Nothing was imported: no row has an email address in the column you matched to Subscriber Email.', 'mailoptin');
 
-                //delete the path saved in wp_options table
-                delete_option($this->conversion_data);
-                \MailOptin\Core\do_admin_redirect(add_query_arg('step', '3', MAILOPTIN_LEAD_IMPORT_CSV_SETTINGS_PAGE));
-            }
+            //remove the file path
+            wp_delete_file($file_path);
+
+            //delete the path saved in wp_options table
+            delete_option($this->conversion_data);
+            \MailOptin\Core\do_admin_redirect(add_query_arg(['step' => '3', 'mo_skipped' => $skipped], MAILOPTIN_LEAD_IMPORT_CSV_SETTINGS_PAGE));
         } catch (\Exception $e) {
             return $e->getMessage();
         }

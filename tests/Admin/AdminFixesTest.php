@@ -71,4 +71,17 @@ class AdminFixesTest extends WP_UnitTestCase
         $this->assertSame(["'=1+1", 'maya@example.org', '{"City":"Lagos"}'], array_slice($row, 1, 3));
         $this->assertSame('203.0.113.9', $row[8]);
     }
+
+    public function test_the_submissions_import_leaves_out_rows_without_an_email_address()
+    {
+        $path = get_temp_dir() . 'mo-import-' . wp_generate_password(6, false) . '.csv';
+        file_put_contents($path, "Name,Email\nMaya,not an address\n,\n");
+        update_option('mo_conversion_csv_path', $path);
+
+        $result = \MailOptin\Core\Admin\SettingsPage\ConversionImport::get_instance()->import(['name' => 'Name', 'email' => 'Email']);
+
+        $this->assertStringContainsString('Nothing was imported', $result);
+        $this->assertFileExists($path, 'Another column can be matched.');
+        unlink($path);
+    }
 }
