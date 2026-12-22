@@ -390,15 +390,15 @@ class Subscribers_Page extends AbstractSettingsPage
         return ob_get_clean();
     }
 
-    /**
-     * Whether an admin may put someone on a list: not when they bounced, complained, or are
-     * suppressed (they unsubscribed from everything and can only sign up again themselves).
-     */
     public static function unsubscribe_question()
     {
         return __('Unsubscribe them from every list? Only they can undo this, by signing up again.', 'mailoptin');
     }
 
+    /**
+     * Whether an admin may put someone on a list: not when they bounced, complained, or are
+     * suppressed (they unsubscribed from everything and can only sign up again themselves).
+     */
     protected static function can_add_to_lists($subscriber)
     {
         return ! in_array($subscriber['status'], [Subscribers::STATUS_BOUNCED, Subscribers::STATUS_COMPLAINED], true)
