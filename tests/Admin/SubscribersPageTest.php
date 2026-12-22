@@ -319,4 +319,16 @@ class SubscribersPageTest extends WP_UnitTestCase
         $table->delete_a_campaign_log($campaign_log_id);
         $this->assertSame(0, array_sum(Queue::counts($campaign_log_id)), 'Deleting a log removes its queue rows.');
     }
+
+    public function test_bulk_add_to_list_leaves_someone_who_has_yet_to_confirm_it()
+    {
+        $workshops = ListsRepository::create(['name' => 'Workshops', 'double_optin' => 1]);
+        Subscription::add_by_admin('amara@example.com', [$this->list_id], [], true);
+        $amara = Subscribers::get_by_email('amara@example.com');
+        Subscribers::set_membership($amara['id'], $workshops, 'pending');
+
+        $notice = $this->request(['action' => 'add_to_list', 'mo_bulk_list' => $workshops, 'subscriber_ids' => [$amara['id']]], [], 'bulk-subscribers');
+
+        $this->assertSame('pending', Subscribers::get_membership($amara['id'], $workshops)['status']);
+    }
 }

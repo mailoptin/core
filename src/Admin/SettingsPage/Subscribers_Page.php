@@ -1133,9 +1133,8 @@ class Subscribers_Page extends AbstractSettingsPage
                 case 'add_to_list':
                     if ( ! self::can_add_to_lists($subscriber)) break;
                     $status = Subscribers::STATUS_SUBSCRIBED === $subscriber['status'] ? Subscribers::STATUS_SUBSCRIBED : Subscribers::STATUS_PENDING;
-                    // Never re-add someone who unsubscribed from this list.
-                    $membership = Subscribers::get_membership($subscriber_id, $list_id);
-                    if ($membership && Subscribers::STATUS_UNSUBSCRIBED === $membership['status']) break;
+                    // Never re-add someone who unsubscribed from this list, or confirm it for someone who hasn't yet.
+                    if (Subscribers::get_membership($subscriber_id, $list_id)) break;
                     Subscribers::set_membership($subscriber_id, $list_id, $status);
                     Subscribers::sync_status($subscriber_id);
                     break;
