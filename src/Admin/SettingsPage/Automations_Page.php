@@ -1632,6 +1632,11 @@ class Automations_Page
 
             if ('' === trim((string)ER::get_customizer_value($email_id, 'email_campaign_title'))) return __('Give every email a subject first ("Edit email", then Settings).', 'mailoptin');
 
+            if (\MailOptin\Core\Admin\EmailEditor\EmailEditor::edits($email_id) && \MailOptin\Core\Admin\EmailEditor\Checks::is_unwritten($email_id)) {
+                /* translators: %s: an email's subject */
+                return sprintf(__('"%s" still has the sample text it started with. Write it first.', 'mailoptin'), ER::get_customizer_value($email_id, 'email_campaign_title'));
+            }
+
             $emails++;
         }
 

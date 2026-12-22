@@ -209,7 +209,14 @@ class AdminPageTest extends EngineTest
         $this->post($id, 'go_live');
         $this->assertSame(Repo::STATUS_DRAFT, Repo::get($id)['status']);
 
-        ER::update_settings_by_id($step['settings']['email_campaign_id'], ['email_campaign_title' => 'Hello']);
+        $email = $step['settings']['email_campaign_id'];
+        $text  = function ($text) { return ['email_campaign_title' => 'Hello', 'email_newsletter_content' => wp_json_encode([['id' => 'a', 'type' => 'text', 'settings' => ['text_content' => "<p>$text</p>"]]])]; };
+
+        ER::update_settings_by_id($email, $text('Write your message here.'));
+        $this->post($id, 'go_live');
+        $this->assertStringContainsString('sample text', get_transient('mo_automation_error_' . get_current_user_id()));
+
+        ER::update_settings_by_id($email, $text('Tulips are in.'));
         $this->assertStringContainsString('mo_notice=live', $this->post($id, 'go_live'));
         $this->assertSame(Repo::STATUS_LIVE, Repo::get($id)['status']);
 
