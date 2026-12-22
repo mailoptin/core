@@ -419,7 +419,7 @@ class Campaign_Log_List extends \WP_List_Table
 
         // Nothing queued (older logs): the stored status, in words.
         if (0 === $total) {
-            $words = ['processed' => __('Completed', 'mailoptin'), 'failed' => __('Failed', 'mailoptin'), 'draft' => __('Draft', 'mailoptin')];
+            $words = ['processed' => __('Completed', 'mailoptin'), 'failed' => __('Failed', 'mailoptin'), 'draft' => __('Draft', 'mailoptin'), 'canceled' => __('Canceled', 'mailoptin')];
 
             return esc_html(isset($words[$item['status']]) ? $words[$item['status']] : ucfirst((string)$item['status']));
         }

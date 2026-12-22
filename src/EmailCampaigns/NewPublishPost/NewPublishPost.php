@@ -82,13 +82,22 @@ class NewPublishPost extends AbstractTriggers
     }
 
     /**
-     * Send scheduled newsletter.
+     * Send an email whose delay is over.
      *
      * @param int $email_campaign_id
      * @param int $campaign_id
      */
     public function send_scheduled_email_campaign($email_campaign_id, $campaign_id)
     {
+        $post_id = absint(AbstractCampaignLogMeta::get_campaignlog_meta($campaign_id, 'new_publish_post_id'));
+
+        // The automation was turned off, or the post deleted or unpublished, while the email waited.
+        if ( ! ER::is_campaign_active($email_campaign_id) || ($post_id && in_array(get_post_status($post_id), [false, 'trash', 'draft', 'pending', 'auto-draft'], true))) {
+            $this->update_campaign_status($campaign_id, 'canceled');
+
+            return;
+        }
+
         // self::send_campaign()automatically update campaign status when processed or failed.
         $this->send_campaign($email_campaign_id, $campaign_id);
     }

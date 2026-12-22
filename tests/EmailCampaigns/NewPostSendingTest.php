@@ -1,0 +1,86 @@
+<?php
+
+namespace MailOptin\Tests\Core\EmailCampaigns;
+
+use MailOptin\Core\Core;
+use MailOptin\Core\DBUpdates;
+use MailOptin\Core\EmailCampaigns\Newsletter\Broadcasts;
+use MailOptin\Core\EmailCampaigns\Newsletter\Newsletter;
+use MailOptin\Core\EmailCampaigns\NewPublishPost\NewPublishPost;
+use MailOptin\Core\Repositories\EmailCampaignRepository as ER;
+use MailOptin\Core\Repositories\ListsRepository;
+use MailOptin\Core\Repositories\SubscribersRepository as Subscribers;
+use WP_UnitTestCase;
+
+/** When a new-post email goes out, and when it shouldn't. */
+class NewPostSendingTest extends WP_UnitTestCase
+{
+    protected $email;
+    protected $list;
+
+    public function set_up()
+    {
+        parent::set_up();
+
+        foreach ([17, 20, 21, 22] as $version) DBUpdates::get_instance()->{'update_routine_' . $version}();
+        update_option('mo_db_ver', DBUpdates::DB_VER);
+        DBUpdates::get_instance()->update_routine_7();
+        \MailOptin\Core\Base::get_instance()->register_metadata_table();
+        if (is_null(\MailOptin\Core\AsyncHandler\AsyncHandler::get_instance()->bg_process)) {
+            \MailOptin\Core\AsyncHandler\AsyncHandler::get_instance()->bg_process = new \MailOptin\Core\AsyncHandler\BGProcess();
+        }
+        add_filter('pre_http_request', function () { return ['response' => ['code' => 200], 'body' => '']; });
+        update_option(MAILOPTIN_SETTINGS_DB_OPTION_NAME, ['from_name' => 'Acme Garden Supply', 'from_email' => 'hello@acmegarden.co']);
+
+        $this->list = ListsRepository::create(['name' => 'Newsletter']);
+        Subscribers::set_membership(Subscribers::create(['email' => 'ann@example.org', 'status' => Subscribers::STATUS_SUBSCRIBED]), $this->list, Subscribers::STATUS_SUBSCRIBED);
+
+        $this->email = ER::add_email_campaign('New post alert', ER::NEW_PUBLISH_POST, 'Lucid');
+        $this->set([
+            'activate_email_campaign' => true,
+            'email_campaign_subject'  => 'New: {{title}}',
+            'connection_service'      => 'MailOptinConnect',
+            'connection_email_list'   => (string)$this->list,
+            'custom_post_type'        => 'post',
+            'send_immediately'        => true,
+        ]);
+    }
+
+    protected function set($settings)
+    {
+        ER::update_settings_by_id($this->email, $settings);
+    }
+
+    protected function logs($email = 0)
+    {
+        global $wpdb;
+
+        return $wpdb->get_results($wpdb->prepare('SELECT * FROM ' . $wpdb->prefix . Core::campaign_log_table_name . ' WHERE email_campaign_id = %d ORDER BY id', $email ?: $this->email));
+    }
+
+    public function test_a_delayed_email_is_canceled_with_its_post_or_automation()
+    {
+        $this->set(['send_immediately' => false, 'schedule_digit' => '1', 'schedule_type' => 'hours']);
+
+        $changes = [
+            'nothing changed'   => function () {},
+            'deleted'           => function ($post) { wp_delete_post($post, true); },
+            'in the trash'      => function ($post) { wp_trash_post($post); },
+            'back to a draft'   => function ($post) { wp_update_post(['ID' => $post, 'post_status' => 'draft']); },
+            'automation paused' => function () { $this->set(['activate_email_campaign' => false]); },
+        ];
+
+        foreach ($changes as $what => $change) {
+            $post = self::factory()->post->create();
+            $logs = $this->logs();
+            $log  = end($logs);
+            $this->assertSame('queued', $log->status);
+
+            $change($post);
+            do_action('mailoptin_send_scheduled_email_campaign', $this->email, (int)$log->id);
+
+            $logs = $this->logs();
+            $this->assertSame('nothing changed' === $what ? 'sending' : 'canceled', end($logs)->status, $what);
+        }
+    }
+}
