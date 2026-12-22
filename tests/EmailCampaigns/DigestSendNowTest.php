@@ -585,4 +585,24 @@ class DigestSendNowTest extends WP_UnitTestCase
         $this->digest->run_job();
         $this->assertCount(2, $this->logs());
     }
+
+    public function test_a_post_due_before_the_digest_is_in_it_when_both_run_late()
+    {
+        // Really in the past, as publishing checks the real clock.
+        $this->clock($now = CarbonImmutable::now('Europe/London')->startOfDay()->subDay()->hour(9)->minute(30));
+        ER::update_settings_by_id($this->campaign_id, ['schedule_interval' => 'every_day', 'schedule_time' => 9]);
+        EmailCampaignMeta::update_meta_data($this->campaign_id, 'last_processed_at', $now->subDay()->format('Y-m-d H:i:s'));
+
+        global $wpdb;
+        foreach (['Due' => $now->subMinutes(35), 'Not due' => $now->addYears(1)] as $title => $date) {
+            $id = $this->post($title, $date->format('Y-m-d H:i:s'));
+            $wpdb->update($wpdb->posts, ['post_status' => 'future'], ['ID' => $id]);
+            clean_post_cache($id);
+        }
+
+        $this->digest->run_job();
+
+        $this->assertStringContainsString('>Due<', preg_replace('/>\s+|\s+</', '$0', str_replace(["\n", '  '], '', $this->logs()[0]['content_html'])));
+        $this->assertStringNotContainsString('Not due', $this->logs()[0]['content_html']);
+    }
 }

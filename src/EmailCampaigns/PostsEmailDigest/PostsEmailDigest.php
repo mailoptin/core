@@ -467,6 +467,8 @@ class PostsEmailDigest extends AbstractTriggers
         if ( ! $this->lock($email_campaign_id)) return;
 
         try {
+            if ($slot) $this->publish_due_posts($email_campaign_id);
+
             $campaign_id = $this->create_campaign($email_campaign_id);
 
             if ($campaign_id) {
@@ -479,6 +481,23 @@ class PostsEmailDigest extends AbstractTriggers
         } finally {
             $this->unlock($email_campaign_id);
         }
+    }
+
+    /**
+     * Publish posts whose time has come, as WordPress is about to when its scheduled tasks run late and the
+     * digest is first. Published after it, but dated before it, they would be in no digest.
+     */
+    protected function publish_due_posts($email_campaign_id)
+    {
+        $posts = get_posts([
+            'post_type'      => ER::get_merged_customizer_value($email_campaign_id, 'custom_post_type') ?: 'post',
+            'post_status'    => 'future',
+            'date_query'     => [['column' => 'post_date', 'before' => $this->now_mysql(), 'inclusive' => true]],
+            'posts_per_page' => 100,
+            'fields'         => 'ids'
+        ]);
+
+        foreach ($posts as $post_id) check_and_publish_future_post($post_id);
     }
 
     /**
