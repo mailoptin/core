@@ -859,7 +859,8 @@ class Custom_Settings_Page_Api
         $tr_id                = isset($args['tr_id']) ? $args['tr_id'] : "{$key}_row";
         $disabled             = isset($args['disabled']) && $args['disabled'] === true ? 'disabled="disabled"' : '';
         $options              = $args['options'];
-        $default_select_value = $args['value'] ?? '';
+        // "0" can be a choice too.
+        $selected_value       = isset($db_options[$key], $options[$db_options[$key]]) ? $db_options[$key] : ($args['value'] ?? '');
         $option_name          = $this->option_name;
         ob_start() ?>
         <tr id="<?php echo $tr_id; ?>">
@@ -870,7 +871,7 @@ class Custom_Settings_Page_Api
                 <select id="<?php echo $key; ?>"
                         name="<?php echo $option_name, '[', $key, ']'; ?>" <?php echo $disabled; ?>>
                     <?php foreach ($options as $option_key => $option_value) : ?>
-                        <option value="<?php echo $option_key; ?>" <?php ! empty($db_options[$key]) ? selected($db_options[$key], $option_key) : selected($option_key, $default_select_value); ?>><?php echo esc_attr($option_value); ?></option>
+                        <option value="<?php echo $option_key; ?>" <?php selected((string)$selected_value, (string)$option_key); ?>><?php echo esc_attr($option_value); ?></option>
                     <?php endforeach; ?>
                 </select>
                 <?php do_action('wp_cspa_after_select_dropdown', $db_options, $option_name, $key, $args); ?>
