@@ -141,9 +141,10 @@ class Subscribers_Suppressions
      */
     public static function add_by_hand($text)
     {
-        $result = ['added' => 0, 'already' => 0, 'unsubscribed' => 0, 'invalid' => [], 'invalid_count' => 0];
-        // Cut the text first so a huge paste isn't split in full before the line limit applies.
-        $lines  = array_slice(preg_split('/[\r\n,;\t]+/', substr($text, 0, self::MAX_LINES * 100)), 0, self::MAX_LINES);
+        $result = ['added' => 0, 'already' => 0, 'unsubscribed' => 0, 'invalid' => [], 'invalid_count' => 0, 'left_over' => 0];
+        $lines  = preg_split('/[\r\n,;\t]+/', $text, self::MAX_LINES + 1);
+        // What's over the limit comes back in one piece.
+        if (count($lines) > self::MAX_LINES) $result['left_over'] = count(array_filter(array_map('trim', preg_split('/[\r\n,;\t]+/', array_pop($lines))), 'strlen'));
         $seen   = [];
 
         foreach ($lines as $line) {
@@ -408,7 +409,12 @@ class Subscribers_Suppressions
             if ($result['invalid_count'] > count($result['invalid'])) $html .= '<br>' . esc_html__('…and more.', 'mailoptin');
         }
 
-        return UI::note($html, $result['invalid_count'] ? 'warn' : 'ok');
+        if ( ! empty($result['left_over'])) {
+            /* translators: 1: number of addresses, 2: how many are read at a time */
+            $html .= '<br>' . esc_html(sprintf(_n('%1$s more address was not read, and can still be emailed. Paste at most %2$s at a time.', '%1$s more addresses were not read, and can still be emailed. Paste at most %2$s at a time.', $result['left_over'], 'mailoptin'), number_format_i18n($result['left_over']), number_format_i18n(self::MAX_LINES)));
+        }
+
+        return UI::note($html, $result['invalid_count'] || ! empty($result['left_over']) ? 'warn' : 'ok');
     }
 
     protected static function lift_html($hash)

@@ -122,4 +122,21 @@ class SubscriberFixesTest extends \WP_UnitTestCase
             $this->assertNotSame('2020-01-01 00:00:00', Subscribers::get($id)['updated_at'], $what);
         }
     }
+
+    public function test_addresses_over_the_limit_are_counted_not_forgotten()
+    {
+        $lines = [];
+        for ($i = 0; $i < 5003; $i++) $lines[] = $i < 3 ? "person$i@example.org" : 'person0@example.org';
+
+        $result = \MailOptin\Core\Admin\SettingsPage\Subscribers_Suppressions::add_by_hand(implode("\r\n", $lines) . "\n");
+
+        $this->assertSame(3, $result['added']);
+        $this->assertSame(3, $result['left_over']);
+        $this->assertSame(0, $result['invalid_count']);
+
+        // Long addresses aren't cut by a limit on characters.
+        $long   = array_map(function ($i) { return str_repeat('a', 60) . '@' . str_repeat('b', 60) . "$i.example.org"; }, range(1, 3));
+        $result = \MailOptin\Core\Admin\SettingsPage\Subscribers_Suppressions::add_by_hand(implode(',', $long));
+        $this->assertSame([3, 0], [$result['added'], $result['left_over']]);
+    }
 }
