@@ -906,6 +906,10 @@ var mailoptin_optin = {
             return;
         }
 
+        // Already on screen: a trigger that fires again, such as each exit, isn't another view.
+        if ($.MailOptin.is_customize_preview === false && this.data('mo-on-screen') === true) return;
+        this.data('mo-on-screen', true);
+
         self.animate_optin_display.call(this, optin_config.effects);
         self.flag_optin_type_displayed(optin_config, optin_type);
 
@@ -1080,6 +1084,8 @@ var mailoptin_optin = {
      * @private
      */
     _close_optin: function (optin_container) {
+        optin_container.removeData('mo-on-screen');
+
         optin_container.fadeOut(400, function () {
             $(this).trigger('moOptin:close', [this]);
 
