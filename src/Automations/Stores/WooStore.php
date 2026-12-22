@@ -342,8 +342,12 @@ class WooStore extends Store
         $code = (string)WC()->session->get(self::SESSION_PENDING);
         if ('' === $code) return;
 
+        if ( ! WC()->cart->has_discount($code) && ! WC()->cart->apply_coupon($code)) {
+            // Under its minimum spend: tried again when they add more.
+            if ((float)(new \WC_Coupon($code))->get_minimum_amount() > (float)WC()->cart->get_displayed_subtotal()) return;
+        }
+
         WC()->session->set(self::SESSION_PENDING, null);
-        if ( ! WC()->cart->has_discount($code)) WC()->cart->apply_coupon($code);
     }
 
     /**
