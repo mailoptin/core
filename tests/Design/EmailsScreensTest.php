@@ -50,6 +50,10 @@ class EmailsScreensTest extends \WP_UnitTestCase
         $this->assertStringContainsString('>Plain text</a>', $html);
         $this->assertStringNotContainsString('dashicons-visibility', $html, 'No unlabelled eye icons.');
 
+        $import = \MailOptin\Core\Audience\ImportConfirmations::create_log('people.csv');
+        $import = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$wpdb->prefix}" . \MailOptin\Core\Core::campaign_log_table_name . ' WHERE id = %d', $import), ARRAY_A);
+        $this->assertStringNotContainsString('<a', $logs->column_content_html($import) . $logs->column_email_campaign($import), 'Nothing to preview, and no campaign to open.');
+
         $row = $logs->column_subject(['id' => 3, 'title' => 'New <b>posts</b>', 'status' => 'failed', 'email_campaign_id' => 0]);
         $this->assertStringContainsString('New &lt;b&gt;posts&lt;/b&gt;', $row, 'The subject is escaped.');
         $this->assertStringContainsString('>Resend</a>', $row, 'The Resend link reads "Resend".');

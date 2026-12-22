@@ -304,6 +304,9 @@ class Campaign_Log_List extends \WP_List_Table
     {
         $campaign_id = intval($item['id']);
 
+        // An import's confirmation emails are written per person, when they're sent.
+        if (array_key_exists('content_html', $item) && '' === trim($item['content_html'] . ($item['content_text'] ?? ''))) return '<span aria-hidden="true">—</span>';
+
         // Both versions as labelled links (they were two columns of unlabelled eye icons).
         $link = function ($type, $label) use ($campaign_id) {
             return sprintf(
@@ -337,7 +340,10 @@ class Campaign_Log_List extends \WP_List_Table
             );
         }
 
-        $email_campaign_id    = absint($item['email_campaign_id']);
+        $email_campaign_id = absint($item['email_campaign_id']);
+
+        if ( ! $email_campaign_id) return '<span aria-hidden="true">—</span>';
+
         $email_campaign_title = EmailCampaignRepository::get_email_campaign_name($email_campaign_id);
 
         $customize_url = Email_Campaign_List::_campaign_customize_url($email_campaign_id);
