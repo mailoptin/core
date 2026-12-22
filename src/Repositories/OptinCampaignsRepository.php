@@ -898,29 +898,9 @@ class OptinCampaignsRepository extends AbstractRepository
     }
 
     /**
-     * Check to determine if optin should be shown base on whether global success and interaction cookie is set and active
-     *
-     * @return bool
-     */
-    public static function global_cookie_check_result()
-    {
-        $global_exit_cookie = Settings::instance()->global_cookie();
-        $global_exit_cookie = ! empty($global_exit_cookie) ? absint($global_exit_cookie) : 0;
-
-        $global_success_cookie = Settings::instance()->global_success_cookie();
-        $global_success_cookie = ! empty($global_success_cookie) ? absint($global_success_cookie) : 0;
-
-        // Do not show if global interaction/exit cookie is set
-        if (isset($_COOKIE['mo_global_cookie']) && $_COOKIE['mo_global_cookie'] === 'true' && $global_exit_cookie > 0) return false;
-
-        // Do not show if global success cookie is set
-        if (isset($_COOKIE['mo_global_success_cookie']) && $_COOKIE['mo_global_success_cookie'] === 'true' && $global_success_cookie > 0) return false;
-
-        return true;
-    }
-
-    /**
-     * True if optin form has successfully received opt-in from current visitor/user.
+     * Whether a site's own code says the current visitor already subscribed to an optin form.
+     * The visitor's cookies are read in the browser instead (mailoptin.js), because a page made here may be
+     * cached and shown to everyone.
      *
      * @param int $optin_campaign_uuid
      *
@@ -928,9 +908,7 @@ class OptinCampaignsRepository extends AbstractRepository
      */
     public static function user_has_successful_optin($optin_campaign_uuid)
     {
-        $result = isset($_COOKIE['mo_success_' . $optin_campaign_uuid]) && $_COOKIE['mo_success_' . $optin_campaign_uuid] === 'true';
-
-        return apply_filters('mo_user_has_successful_optin', $result, $optin_campaign_uuid);
+        return apply_filters('mo_user_has_successful_optin', false, $optin_campaign_uuid);
     }
 
     /**

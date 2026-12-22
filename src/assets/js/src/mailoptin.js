@@ -441,6 +441,37 @@ var mailoptin_optin = {
     },
 
     /**
+     * Take away the campaigns this visitor's cookies keep off the page, and show "Thanks" over the forms they
+     * already filled in. Done here rather than by the site, because a cached page is the same for everyone.
+     */
+    apply_visitor_cookies: function () {
+        var self = this;
+
+        if ($.MailOptin.is_customize_preview === true) return;
+
+        $('.moOptinForm').each(function () {
+            var $form = $(this), config = self.optin_js_config(this.id);
+
+            if (!config) return;
+
+            if ($.grep(config.gone_with || [], function (name) { return Cookies.get(name); }).length) {
+                // With its widget, whose title would otherwise stay behind.
+                var $widget = $form.closest('.widget_mo_optin_widgets');
+                ($widget.length ? $widget : $form).remove();
+                return;
+            }
+
+            if (config.state_after_conversion !== 'success_message_shown' || !Cookies.get('mo_success_' + this.id)) return;
+
+            self.addProcessingOverlay.call($form);
+            self.removeSpinner.call($form);
+            self.displaySuccessContent.call($form);
+            // One in the page stays there; the others only open from a click.
+            if ($form.is('.mo-optin-form-inpost, .mo-optin-form-sidebar')) $form.show();
+        });
+    },
+
+    /**
      * Determine if optin variants should display or not.
      *
      * @param {object} optin_config
@@ -2201,6 +2232,7 @@ var mailoptin_optin = {
             if (_this.countdown_init) _this.countdown_init();
             // Before they show: a two-step campaign opens on its question.
             if (_this.init_twostep) _this.init_twostep();
+            _this.apply_visitor_cookies();
             _this.initOptinForms();
             _this.init_launchers();
             _this.optin_conversion();

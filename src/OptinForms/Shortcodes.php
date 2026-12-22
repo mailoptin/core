@@ -110,7 +110,18 @@ class Shortcodes
 
         if ( ! $this->query_level_targeting_rule_checker($optin_campaign_id)) return '';
 
-        return OptinFormFactory::build(absint($optin_campaign_id));
+        // Placed by hand: the global cookies, which keep the automatically shown campaigns away, don't apply.
+        $embedded = function ($config) {
+            unset($config['gone_with']);
+
+            return $config;
+        };
+
+        add_filter('mo_optin_js_config', $embedded);
+        $form = OptinFormFactory::build(absint($optin_campaign_id));
+        remove_filter('mo_optin_js_config', $embedded);
+
+        return $form;
     }
 
     /**
