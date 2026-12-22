@@ -347,4 +347,11 @@ class SubscribersPageTest extends WP_UnitTestCase
         $event = Subscribers::get_events($amara['id'], 1)[0];
         $this->assertSame(get_current_user_id(), json_decode($event['meta'], true)['by_admin']);
     }
+
+    public function test_the_number_per_page_is_saved()
+    {
+        new \MailOptin\Core\Admin\SettingsPage\Subscribers_Page();
+
+        $this->assertSame(50, apply_filters('set_screen_option_mo_subscribers_per_page', false, 'mo_subscribers_per_page', '50'));
+    }
 }

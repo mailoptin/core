@@ -51,6 +51,11 @@ class Subscribers_Page extends AbstractSettingsPage
         add_action('mailoptin_admin_settings_submenu_page_export', [$this, 'render_export']);
         add_action('mailoptin_admin_settings_submenu_page_' . Subscribers_Suppressions::TAB, [$this, 'render_suppressions']);
 
+        // WordPress saves Screen Options before it loads the page.
+        add_filter('set_screen_option_mo_subscribers_per_page', function ($status, $option, $value) {
+            return absint($value);
+        }, 10, 3);
+
         add_action('admin_init', [$this, 'handle_actions']);
         add_action('admin_notices', [$this, 'confirmation_limit_notice']);
     }
@@ -98,10 +103,6 @@ class Subscribers_Page extends AbstractSettingsPage
             'default' => 20,
             'option'  => 'mo_subscribers_per_page',
         ]);
-
-        add_filter('set-screen-option', function ($status, $option, $value) {
-            return 'mo_subscribers_per_page' === $option ? absint($value) : $status;
-        }, 10, 3);
 
         $this->list_table = new Subscribers_List();
     }
