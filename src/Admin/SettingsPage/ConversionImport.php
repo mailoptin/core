@@ -6,6 +6,7 @@ namespace MailOptin\Core\Admin\SettingsPage;
 use League\Csv\Reader;
 use MailOptin\Core\Repositories\OptinConversionsRepository;
 use function MailOptin\Core\moVar;
+use function MailOptin\Core\protect_folder;
 
 class ConversionImport
 {
@@ -18,17 +19,21 @@ class ConversionImport
 
     public function process_upload($file)
     {
-        $csv_mines = array('text/x-comma-separated-values', 'text/comma-separated-values', 'application/octet-stream', 'application/vnd.ms-excel', 'application/x-csv', 'text/x-csv', 'text/csv', 'application/csv', 'application/excel', 'application/vnd.msexcel', 'text/plain');
-
         $file_temp_name = $file['tmp_name'];
-        $file_name      = $file['name'];
-        $file_type      = $file['type'];
 
-        $target_dir = wp_get_upload_dir();
+        if (in_array(strtolower(pathinfo($file['name'], PATHINFO_EXTENSION)), ['csv', 'txt'], true)) {
 
-        $new_file_path = $target_dir['path'] . '/' . wp_rand(1, 9999) . '-' . $file_name;
+            // submissions are personal data: keep the file out of reach until it is imported and deleted.
+            $target_dir = wp_get_upload_dir()['basedir'] . '/mailoptin-imports';
 
-        if ( ! empty($file_name) && in_array($file_type, $csv_mines)) {
+            protect_folder($target_dir);
+
+            $new_file_path = $target_dir . '/' . wp_generate_password(40, false) . '.csv';
+
+            // left over from an import that was never finished
+            $previous_file = get_option($this->conversion_data);
+
+            if ( ! empty($previous_file)) wp_delete_file($previous_file);
 
             if (is_uploaded_file($file_temp_name) && move_uploaded_file($file_temp_name, $new_file_path)) {
                 //save csv
