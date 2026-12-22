@@ -7,6 +7,7 @@ use Carbon\CarbonImmutable;
 use MailOptin\Core\Connections\ConnectionFactory;
 use MailOptin\Core\EmailCampaigns\AbstractTriggers;
 use MailOptin\Core\EmailCampaigns\Misc;
+use MailOptin\Core\Repositories\AbstractCampaignLogMeta;
 use MailOptin\Core\Repositories\EmailCampaignMeta;
 use MailOptin\Core\Repositories\EmailCampaignRepository as ER;
 use WP_Post;
@@ -49,6 +50,9 @@ class PostsEmailDigest extends AbstractTriggers
 
     /** Scheduled sends up to and including this time (site time, Y-m-d H:i:s) are skipped. */
     const SKIP_UNTIL_META = 'skip_scheduled_until';
+
+    /** Campaign log meta: when a digest's posts were collected (site time). Posts since then are the next one's. */
+    const COLLECTED_AT_META = 'digest_collected_at';
 
     /** Lets a digest that has never been sent by its schedule say so, once it has been sent by hand. */
     const NEVER = 'never';
@@ -561,13 +565,6 @@ class PostsEmailDigest extends AbstractTriggers
             }
 
             if ( ! $this->send_campaign($email_campaign_id, $campaign_log_id)) {
-                // Nothing went out: the posts stay for the next digest and the schedule is untouched.
-                if ('' === $last_processed) {
-                    EmailCampaignMeta::delete_meta_data($email_campaign_id, 'last_processed_at');
-                } else {
-                    EmailCampaignMeta::update_meta_data($email_campaign_id, 'last_processed_at', $last_processed);
-                }
-
                 return new \WP_Error('mo_digest_send_failed', __('The digest couldn\'t be sent. The campaign log says why.', 'mailoptin'));
             }
 
@@ -598,15 +595,20 @@ class PostsEmailDigest extends AbstractTriggers
 
         if (empty($post_collection)) return false;
 
+        $collected_at  = $this->now_mysql();
         $email_subject = apply_filters('mailoptin_digest_email_campaign_subject', $email_subject, $email_campaign_id, $post_collection);
 
         $content_html = (new Templatify($email_campaign_id, $post_collection))->forge();
 
-        return $this->save_campaign_log(
+        $campaign_log_id = $this->save_campaign_log(
             $email_campaign_id,
             $email_subject,
             $content_html
         );
+
+        if ($campaign_log_id) AbstractCampaignLogMeta::update_campaignlog_meta($campaign_log_id, self::COLLECTED_AT_META, $collected_at);
+
+        return $campaign_log_id;
     }
 
     /**
@@ -628,7 +630,12 @@ class PostsEmailDigest extends AbstractTriggers
 
         if ( ! $connection_instance) return false;
 
-        EmailCampaignMeta::update_meta_data($email_campaign_id, 'last_processed_at', $this->now_mysql());
+        // The next digest starts where this one's posts end. Sending an older one again leaves it alone.
+        $last_processed = (string)$this->last_processed_at($email_campaign_id);
+        $collected_at   = (string)AbstractCampaignLogMeta::get_campaignlog_meta($campaign_log_id, self::COLLECTED_AT_META);
+        $is_latest      = $collected_at > $last_processed;
+
+        if ($is_latest) EmailCampaignMeta::update_meta_data($email_campaign_id, 'last_processed_at', $collected_at);
 
         $response = $connection_instance->send_newsletter(
             $email_campaign_id,
@@ -648,6 +655,13 @@ class PostsEmailDigest extends AbstractTriggers
         }
 
         $this->update_campaign_status($campaign_log_id, 'failed');
+
+        // Nothing went out: the posts stay for the next digest.
+        if ($is_latest && '' === $last_processed) {
+            EmailCampaignMeta::delete_meta_data($email_campaign_id, 'last_processed_at');
+        } elseif ($is_latest) {
+            EmailCampaignMeta::update_meta_data($email_campaign_id, 'last_processed_at', $last_processed);
+        }
 
         return false;
     }

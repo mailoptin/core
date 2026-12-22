@@ -511,4 +511,37 @@ class DigestSendNowTest extends WP_UnitTestCase
 
         $this->assertEqualsCanonicalizing(['Planting tulips', 'Pruning roses'], wp_list_pluck($this->digest->post_collection($this->campaign_id), 'post_title'));
     }
+
+    public function test_sending_an_older_digest_again_keeps_the_waiting_posts()
+    {
+        $this->post('Planting tulips', '2026-11-09 08:00:00');
+        $this->clock(CarbonImmutable::create(2026, 11, 9, 9, 10, 0, 'Europe/London'));
+        $this->digest->run_job();
+        $this->assertSame('2026-11-09 09:10:00', $this->meta('last_processed_at'));
+
+        $roses = $this->post('Pruning roses', '2026-11-10 10:00:00');
+        $this->clock(CarbonImmutable::create(2026, 11, 11, 9, 0, 0, 'Europe/London'));
+        $this->digest->send_campaign($this->campaign_id, $this->logs()[0]['id']);
+
+        $this->assertSame([$roses], wp_list_pluck($this->digest->post_collection($this->campaign_id), 'ID'));
+    }
+
+    public function test_posts_of_a_failed_scheduled_digest_wait_until_it_is_sent()
+    {
+        $tulips = $this->post('Planting tulips', '2026-11-09 08:00:00');
+        $this->failing_connection();
+        $this->clock(CarbonImmutable::create(2026, 11, 9, 9, 10, 0, 'Europe/London'));
+        $this->digest->run_job();
+
+        $this->assertSame('failed', $this->logs()[0]['status']);
+        $this->assertSame([$tulips], wp_list_pluck($this->digest->post_collection($this->campaign_id), 'ID'));
+
+        // Sent again from the campaign log once the service works: they aren't in the next digest too.
+        ER::update_settings_by_id($this->campaign_id, ['connection_service' => 'MailOptinConnect']);
+        $roses = $this->post('Pruning roses', '2026-11-10 10:00:00');
+        $this->clock(CarbonImmutable::create(2026, 11, 11, 9, 0, 0, 'Europe/London'));
+        $this->digest->send_campaign($this->campaign_id, $this->logs()[0]['id']);
+
+        $this->assertSame([$roses], wp_list_pluck($this->digest->post_collection($this->campaign_id), 'ID'));
+    }
 }
