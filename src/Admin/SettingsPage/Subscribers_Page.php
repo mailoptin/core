@@ -215,6 +215,7 @@ class Subscribers_Page extends AbstractSettingsPage
             'resubscribed'         => [__('They can be emailed again. Their lists decide their status.', 'mailoptin'), 'success'],
             'deleted'              => [__('Deleted.', 'mailoptin'), 'success'],
             'bulk_done'            => [__('Bulk action applied.', 'mailoptin'), 'success'],
+            'bulk_none'            => [__('Nothing changed: this doesn\'t apply to anyone you selected.', 'mailoptin'), 'warning'],
             'bulk_no_list'         => [__('Choose a list in "List for bulk action" first.', 'mailoptin'), 'error'],
             'list_saved'           => [__('List saved.', 'mailoptin'), 'success'],
             'list_deleted'         => [__('List deleted. Its subscribers were kept.', 'mailoptin'), 'success'],
@@ -1125,6 +1126,8 @@ class Subscribers_Page extends AbstractSettingsPage
             if (null !== $notice) return $this->redirect($notice, $back);
         }
 
+        $changed = 0;
+
         foreach ($ids as $subscriber_id) {
             $subscriber = Subscribers::get($subscriber_id);
             if ( ! $subscriber) continue;
@@ -1135,25 +1138,25 @@ class Subscribers_Page extends AbstractSettingsPage
                     $status = Subscribers::STATUS_SUBSCRIBED === $subscriber['status'] ? Subscribers::STATUS_SUBSCRIBED : Subscribers::STATUS_PENDING;
                     // Never re-add someone who unsubscribed from this list, or confirm it for someone who hasn't yet.
                     if (Subscribers::get_membership($subscriber_id, $list_id)) break;
-                    Subscribers::set_membership($subscriber_id, $list_id, $status);
+                    $changed += (int)Subscribers::set_membership($subscriber_id, $list_id, $status);
                     Subscribers::sync_status($subscriber_id);
                     break;
                 case 'remove_from_list':
-                    Subscription::remove_by_admin($subscriber_id, $list_id);
+                    $changed += (int)Subscription::remove_by_admin($subscriber_id, $list_id);
                     break;
                 case 'resend_confirmation':
-                    Subscription::send_confirmation($subscriber_id, '', true);
+                    $changed += (int)Subscription::send_confirmation($subscriber_id, '', true);
                     break;
                 case 'unsubscribe':
-                    Subscription::unsubscribe($subscriber_id);
+                    $changed += (int)Subscription::unsubscribe($subscriber_id);
                     break;
                 case 'delete':
-                    Subscribers::delete($subscriber_id);
+                    $changed += (int)Subscribers::delete($subscriber_id);
                     break;
             }
         }
 
-        return $this->redirect('bulk_done', $back);
+        return $this->redirect($changed ? 'bulk_done' : 'bulk_none', $back);
     }
 
     /**

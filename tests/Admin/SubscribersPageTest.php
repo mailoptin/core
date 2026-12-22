@@ -329,6 +329,7 @@ class SubscribersPageTest extends WP_UnitTestCase
 
         $notice = $this->request(['action' => 'add_to_list', 'mo_bulk_list' => $workshops, 'subscriber_ids' => [$amara['id']]], [], 'bulk-subscribers');
 
+        $this->assertSame('bulk_none', $notice);
         $this->assertSame('pending', Subscribers::get_membership($amara['id'], $workshops)['status']);
     }
 }
