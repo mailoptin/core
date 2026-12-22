@@ -438,13 +438,14 @@ class SendingSettings
         $regenerate_url = wp_nonce_url(add_query_arg('mo_regenerate_queue_key', '1'), 'mo_regenerate_queue_key');
 
         return sprintf(
-            '<h4 style="margin:16px 0 4px">' . esc_html__('Background sending', 'mailoptin') . '</h4><p>%1$s</p><p>%2$s</p><p><code>%3$s</code> <a href="%4$s">%5$s</a></p><p>%6$s</p><p><code>wp mailoptin queue run</code></p>',
+            '<h4 style="margin:16px 0 4px">' . esc_html__('Background sending', 'mailoptin') . '</h4><p>%1$s</p><p>%2$s</p><p><code>%3$s</code> <a href="%4$s" onclick="return confirm(%7$s)">%5$s</a></p><p>%6$s</p><p><code>wp mailoptin queue run</code></p>',
             esc_html__('By default sending runs on WP-Cron, which only runs when your site gets visits. For faster, steadier sending, use one of these:', 'mailoptin'),
             esc_html__('Call this URL every minute from your host\'s cron settings:', 'mailoptin'),
             esc_html(QueueRunner::run_url()),
             esc_url($regenerate_url),
             esc_html__('Regenerate', 'mailoptin'),
-            esc_html__('Or run this WP-CLI command every minute:', 'mailoptin')
+            esc_html__('Or run this WP-CLI command every minute:', 'mailoptin'),
+            esc_attr(wp_json_encode(__('Make a new URL? The one in your host\'s cron settings stops working until you replace it.', 'mailoptin')))
         );
     }
 
