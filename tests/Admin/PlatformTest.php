@@ -62,4 +62,19 @@ class PlatformTest extends \WP_UnitTestCase
             \MailOptin\Core\Base::get_instance()->wpmu_drop_tables([])
         )));
     }
+
+    public function test_no_scripts_on_a_site_without_campaigns()
+    {
+        $queued = function () {
+            $GLOBALS['wp_scripts'] = null;
+            \MailOptin\Core\RegisterScripts::get_instance()->public_js();
+
+            return array_values(array_intersect(['mailoptin', 'mo-google-webfont'], wp_scripts()->queue));
+        };
+
+        $this->assertSame([], $queued());
+
+        \MailOptin\Core\Repositories\OptinCampaignsRepository::add_optin_campaign('abcdefghij', 'First', 'BareMetal', 'lightbox');
+        $this->assertSame(['mailoptin', 'mo-google-webfont'], $queued());
+    }
 }
