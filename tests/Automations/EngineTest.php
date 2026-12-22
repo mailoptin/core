@@ -834,4 +834,19 @@ class EngineTest extends WP_UnitTestCase
         $this->make_due($run_id);
         $this->assertSame(['Second'], wp_list_pluck($this->deliver(), 'subject'));
     }
+
+    public function test_an_email_queued_by_a_request_that_died_is_still_sent()
+    {
+        $this->automation([$this->email_step()]);
+        self::$trigger->fire('first@example.org', 'r1', ['number' => '1']);
+        $this->assertCount(1, $this->deliver());
+
+        // Queued, but the request ends before the campaign is started.
+        $run = Repo::get_run(self::$trigger->fire('second@example.org', 'r2', ['number' => '2'])[0]);
+        Engine::get_instance()->process($run);
+        Engine::flush_cache();
+
+        QueueRunner::get_instance()->run_all();
+        $this->assertSame(1, (int)$GLOBALS['wpdb']->get_var('SELECT COUNT(*) FROM ' . Queue::table() . " WHERE email = 'second@example.org' AND status = 'sent'"));
+    }
 }

@@ -697,6 +697,12 @@ class Engine
             return false;
         }
 
+        // Marked as sending before the first is queued: should this request die before start_queued(), the
+        // queue's own schedule still finds them.
+        if ( ! isset(self::$to_start[$log_id]) && ! AbstractCampaignLogMeta::get_campaignlog_meta($log_id, QueueRunner::STATE_META_KEY)) {
+            AbstractCampaignLogMeta::update_campaignlog_meta($log_id, QueueRunner::STATE_META_KEY, QueueRunner::STATE_SENDING);
+        }
+
         Queue::enqueue($log_id, $email_campaign_id, [[
             'email'          => $run['email'],
             'recipient_type' => self::RECIPIENT_TYPE,
