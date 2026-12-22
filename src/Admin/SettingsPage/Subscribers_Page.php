@@ -392,6 +392,11 @@ class Subscribers_Page extends AbstractSettingsPage
      * Whether an admin may put someone on a list: not when they bounced, complained, or are
      * suppressed (they unsubscribed from everything and can only sign up again themselves).
      */
+    public static function unsubscribe_question()
+    {
+        return __('Unsubscribe them from every list? Only they can undo this, by signing up again.', 'mailoptin');
+    }
+
     protected static function can_add_to_lists($subscriber)
     {
         return ! in_array($subscriber['status'], [Subscribers::STATUS_BOUNCED, Subscribers::STATUS_COMPLAINED], true)
@@ -429,6 +434,11 @@ class Subscribers_Page extends AbstractSettingsPage
                     $admin = Subscribers_Tags_Fields::admin_name($meta['removed_by_admin']) ?: __('an admin', 'mailoptin');
 
                     return $list ? sprintf(__('Removed from %1$s by %2$s', 'mailoptin'), $list['name'], $admin) : sprintf(__('Removed from a list by %s', 'mailoptin'), $admin);
+                }
+
+                if ( ! empty($meta['by_admin'])) {
+                    /* translators: %s: admin name */
+                    return sprintf(__('Unsubscribed from all lists by %s', 'mailoptin'), Subscribers_Tags_Fields::admin_name($meta['by_admin']) ?: __('an admin', 'mailoptin'));
                 }
 
                 return $list ? sprintf(__('Unsubscribed from %s', 'mailoptin'), $list['name']) : __('Unsubscribed from all lists', 'mailoptin');
@@ -578,7 +588,7 @@ class Subscribers_Page extends AbstractSettingsPage
                     <a class="button" href="<?php echo esc_url(self::action_url('resend', $subscriber_id)); ?>"><?php esc_html_e('Resend confirmation', 'mailoptin'); ?></a>
                 <?php endif; ?>
                 <?php if (Subscribers::STATUS_UNSUBSCRIBED !== $subscriber['status']) : ?>
-                    <a class="button" href="<?php echo esc_url(self::action_url('unsubscribe', $subscriber_id)); ?>"><?php esc_html_e('Unsubscribe from all', 'mailoptin'); ?></a>
+                    <a class="button mo-confirm" data-confirm="<?php echo esc_attr(self::unsubscribe_question()); ?>" href="<?php echo esc_url(self::action_url('unsubscribe', $subscriber_id)); ?>"><?php esc_html_e('Unsubscribe from all', 'mailoptin'); ?></a>
                 <?php endif; ?>
                 <a class="button mo-delete-prompt" href="<?php echo esc_url(self::action_url('delete', $subscriber_id)); ?>"><?php esc_html_e('Delete', 'mailoptin'); ?></a>
             </div>
@@ -978,7 +988,7 @@ class Subscribers_Page extends AbstractSettingsPage
 
             case 'unsubscribe':
                 check_admin_referer('mo_subscriber_unsubscribe_' . $subscriber_id);
-                Subscription::unsubscribe($subscriber_id);
+                Subscription::unsubscribe($subscriber_id, 0, 0, true);
                 return $this->redirect('unsubscribed', wp_get_referer() ?: self::page_url());
                 break;
 
@@ -1148,7 +1158,7 @@ class Subscribers_Page extends AbstractSettingsPage
                     $changed += (int)Subscription::send_confirmation($subscriber_id, '', true);
                     break;
                 case 'unsubscribe':
-                    $changed += (int)Subscription::unsubscribe($subscriber_id);
+                    $changed += (int)Subscription::unsubscribe($subscriber_id, 0, 0, true);
                     break;
                 case 'delete':
                     $changed += (int)Subscribers::delete($subscriber_id);

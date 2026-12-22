@@ -469,10 +469,11 @@ class Subscription
      * @param int $subscriber_id
      * @param int $list_id 0 for every list
      * @param int $campaign_log_id campaign whose link was clicked; its pending email to them is canceled
+     * @param bool $by_admin an admin did it on the Subscribers screen, not the person
      *
      * @return bool
      */
-    public static function unsubscribe($subscriber_id, $list_id = 0, $campaign_log_id = 0)
+    public static function unsubscribe($subscriber_id, $list_id = 0, $campaign_log_id = 0, $by_admin = false)
     {
         $subscriber = Subscribers::get($subscriber_id);
 
@@ -490,14 +491,14 @@ class Subscription
         $status = Subscribers::sync_status($subscriber_id);
 
         if (Subscribers::STATUS_UNSUBSCRIBED === $status) {
-            SuppressionRepository::add($subscriber['email'], SuppressionRepository::REASON_UNSUBSCRIBED, 'unsubscribe_link');
+            SuppressionRepository::add($subscriber['email'], SuppressionRepository::REASON_UNSUBSCRIBED, $by_admin ? SuppressionRepository::SOURCE_ADMIN : 'unsubscribe_link');
         }
 
         if ($campaign_log_id) {
             SendQueueRepository::skip_unsent($campaign_log_id, $subscriber['email'], __('Unsubscribed while the campaign was sending.', 'mailoptin'));
         }
 
-        Subscribers::log_event($subscriber_id, Subscribers::EVENT_UNSUBSCRIBED, ['list_id' => (int)$list_id], (int)$campaign_log_id);
+        Subscribers::log_event($subscriber_id, Subscribers::EVENT_UNSUBSCRIBED, ['list_id' => (int)$list_id] + ($by_admin ? ['by_admin' => get_current_user_id()] : []), (int)$campaign_log_id);
 
         do_action('mo_subscriber_unsubscribed', (int)$subscriber_id, (int)$list_id, (int)$campaign_log_id);
 

@@ -332,4 +332,19 @@ class SubscribersPageTest extends WP_UnitTestCase
         $this->assertSame('bulk_none', $notice);
         $this->assertSame('pending', Subscribers::get_membership($amara['id'], $workshops)['status']);
     }
+
+    public function test_an_admins_unsubscribe_is_recorded_as_theirs()
+    {
+        Subscription::add_by_admin('amara@example.com', [$this->list_id], [], true);
+        $amara = Subscribers::get_by_email('amara@example.com');
+
+        $this->request(['action' => 'unsubscribe', 'subscriber_ids' => [$amara['id']]], [], 'bulk-subscribers');
+
+        $row = SuppressionRepository::get_by_hash(hash('sha256', 'amara@example.com'));
+        $this->assertSame('admin', $row['source']);
+        $this->assertSame('unsubscribed', $row['reason']);
+
+        $event = Subscribers::get_events($amara['id'], 1)[0];
+        $this->assertSame(get_current_user_id(), json_decode($event['meta'], true)['by_admin']);
+    }
 }
