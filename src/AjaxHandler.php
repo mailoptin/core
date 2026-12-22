@@ -26,6 +26,7 @@ use MailOptin\Core\Repositories\OptinCampaignStat;
 use MailOptin\Core\Repositories\OptinConversionsRepository;
 use MailOptin\Core\Repositories\OptinThemesRepository;
 use MailOptin\Core\Repositories\StateRepository;
+use MailOptin\Core\Repositories\SubscribersRepository;
 use MailOptin\Core\Submissions\SubmissionSync;
 use MailOptin\Libsodium\LeadBank\LeadBank;
 
@@ -215,6 +216,21 @@ class AjaxHandler
         $content_html            = $data[0];
         $formatted_email_subject = $data[1];
 
+        // Links that only work for real recipients point nowhere; other tags use the subscriber with that address.
+        $subscriber = SubscribersRepository::get_by_email($admin_email) ?: [];
+        $tags       = [
+            '{{unsubscribe}}'           => '#',
+            '{{webversion}}'            => '#',
+            '{{preferences}}'           => '#',
+            '{{list.name}}'             => '',
+            '{{subscriber.email}}'      => $subscriber['email'] ?? '',
+            '{{subscriber.first_name}}' => $subscriber['first_name'] ?? '',
+            '{{subscriber.last_name}}'  => $subscriber['last_name'] ?? '',
+        ];
+
+        $content_html            = \MailOptin\Core\Audience\CampaignRenderer::replace_tags(\MailOptin\Core\Audience\CampaignRenderer::replace_fallback_tags($content_html, $subscriber, true), $tags, true);
+        $formatted_email_subject = \MailOptin\Core\Audience\CampaignRenderer::replace_tags(\MailOptin\Core\Audience\CampaignRenderer::replace_fallback_tags($formatted_email_subject, $subscriber, false), $tags, false);
+
         $response = wp_mail($admin_email, $formatted_email_subject, $content_html, $headers);
 
         if ( ! $response) {
@@ -244,7 +260,7 @@ class AjaxHandler
         }
 
         if ( ! empty($preview_post_id)) {
-            $post = get_post($preview_post_id);
+            $post = get_post($preview_post_id) ?: $post;
         }
 
         return [

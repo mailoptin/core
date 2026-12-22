@@ -16,7 +16,8 @@ class NewPublishPostTemplatePreview extends Templatify
 
         $post = $this->postMockObject();
 
-        if ( ! empty($preview_post_id)) {
+        // Not one deleted since it was chosen.
+        if ( ! empty($preview_post_id) && get_post($preview_post_id)) {
             $post = $preview_post_id;
         }
 
