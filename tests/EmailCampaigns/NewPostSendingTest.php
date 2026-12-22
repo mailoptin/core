@@ -141,4 +141,11 @@ class NewPostSendingTest extends WP_UnitTestCase
         $list->delete_all_campaign_log();
         $this->assertSame([], $kept());
     }
+
+    public function test_the_email_is_titled_with_its_subject()
+    {
+        self::factory()->post->create(['post_title' => 'Save $10 & more']);
+
+        $this->assertStringContainsString('<title>New: Save $10 &amp; more</title>', $this->logs()[0]->content_html);
+    }
 }
