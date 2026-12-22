@@ -118,7 +118,8 @@ class DeliveryEvents
                 '%' . $wpdb->esc_like('"message_id":' . wp_json_encode($message_id)) . '%'
             ));
 
-            if ($found) return true;
+            // Another email of the same campaign, sent after the address was allowed again, is news.
+            return (bool)$found;
         }
 
         // Without a campaign, a repeat within ten minutes is the same event.
