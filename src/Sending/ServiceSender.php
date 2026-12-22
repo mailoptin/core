@@ -3,6 +3,7 @@
 namespace MailOptin\Core\Sending;
 
 use MailOptin\Core\Audience\DeliveryEvents;
+use MailOptin\Core\EmailSenders\Address;
 use MailOptin\Core\EmailSenders\Message;
 use MailOptin\Core\EmailSenders\SendResult;
 use MailOptin\Core\EmailSenders\SenderInterface;
@@ -49,7 +50,7 @@ class ServiceSender implements BatchSenderInterface
         foreach ($rows as $id => $row) {
             $content = $this->composer->compose($row, $campaign_log_id);
 
-            $messages[$id] = self::message($row['email'], $content['subject'], $content['html'], (string)($content['text'] ?? ''), (array)$content['headers'], '', [DeliveryEvents::QUEUE_KEY => (string)$id]);
+            $messages[$id] = self::from_account(self::message($row['email'], $content['subject'], $content['html'], (string)($content['text'] ?? ''), (array)$content['headers'], '', [DeliveryEvents::QUEUE_KEY => (string)$id]), $this->sender);
         }
 
         $results = [];
@@ -114,6 +115,22 @@ class ServiceSender implements BatchSenderInterface
         }
 
         return Message::make($args);
+    }
+
+    /**
+     * Gmail and Microsoft 365 send only as the signed-in mailbox, and Microsoft refuses any other From. Send
+     * as the account, with replies going to the address the campaign uses, as SiteMailer does.
+     */
+    public static function from_account(Message $message, SenderInterface $sender)
+    {
+        $account = method_exists($sender, 'sends_as_account') && $sender->sends_as_account() ? (string)$sender->default_from() : '';
+
+        if ('' === $account || 0 === strcasecmp($message->from->email, $account)) return $message;
+
+        if ( ! $message->reply_to) $message->reply_to = $message->from;
+        $message->from = new Address($account, $message->from->name);
+
+        return $message;
     }
 
     protected static function text_version($html)

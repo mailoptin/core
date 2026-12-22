@@ -169,7 +169,7 @@ class Sending
         if (QueueRunner::blocked()) return null;
 
         $message = ServiceSender::message($args['to'], $args['subject'], $args['html'], (string)$args['text'], (array)$args['headers']);
-        $sent    = current($client->send([$message]));
+        $sent    = current($client->send([ServiceSender::from_account($message, $client)]));
 
         if ( ! $sent instanceof SendResult) return new \WP_Error('mo_sending_service_failed', __('The sending service returned no result.', 'mailoptin'));
 

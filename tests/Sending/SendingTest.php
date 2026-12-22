@@ -10,6 +10,7 @@ use MailOptin\Core\EmailSenders\SiteMailer;
 use MailOptin\Core\Sending\EmailLog;
 use MailOptin\Core\Sending\Sending;
 use MailOptin\Core\Sending\SendingStore;
+use MailOptin\Core\Sending\ServiceSender;
 use MailOptin\Core\Sending\SendingScreen;
 use WP_UnitTestCase;
 
@@ -292,6 +293,32 @@ class SendingTest extends WP_UnitTestCase
         $this->sending->after_save([], MAILOPTIN_SETTINGS_DB_OPTION_NAME);
 
         $this->assertSame('', SiteMailer::owner());
+    }
+
+    public function test_a_campaign_goes_out_as_the_signed_in_account()
+    {
+        $account = new class extends FakeSiteSender {
+            public function sends_as_account()
+            {
+                return true;
+            }
+
+            public function default_from()
+            {
+                return 'me@company.example';
+            }
+        };
+        $headers = ['From: Acme News <news@acme.example>'];
+
+        $sent = ServiceSender::from_account(ServiceSender::message('a@example.com', 'Hi', '<p>Hi</p>', '', $headers), $account);
+        $this->assertSame(['me@company.example', 'Acme News'], [$sent->from->email, $sent->from->name]);
+        $this->assertSame('news@acme.example', $sent->reply_to->email);
+
+        $sent = ServiceSender::from_account(ServiceSender::message('a@example.com', 'Hi', '<p>Hi</p>', '', array_merge($headers, ['Reply-To: help@acme.example'])), $account);
+        $this->assertSame('help@acme.example', $sent->reply_to->email);
+
+        $sent = ServiceSender::from_account(ServiceSender::message('a@example.com', 'Hi', '<p>Hi</p>', '', $headers), new FakeSiteSender());
+        $this->assertSame('news@acme.example', $sent->from->email, 'Other services send from any address.');
     }
 
     public function test_site_emails_go_through_the_service_and_are_logged()
