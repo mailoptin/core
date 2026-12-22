@@ -234,6 +234,7 @@ class Subscription
 
     const ADMIN_ADDED = 'added';
     const ADMIN_CONFIRMATION_SENT = 'confirmation_sent';
+    const ADMIN_CONFIRMATION_NOT_SENT = 'confirmation_not_sent';
     const ADMIN_REFUSED_UNSUBSCRIBED = 'refused_unsubscribed';
 
     /**
@@ -303,9 +304,7 @@ class Subscription
 
         if ($has_consent) return self::ADMIN_ADDED;
 
-        self::send_confirmation($subscriber_id, '', true);
-
-        return self::ADMIN_CONFIRMATION_SENT;
+        return self::send_confirmation($subscriber_id, '', true) ? self::ADMIN_CONFIRMATION_SENT : self::ADMIN_CONFIRMATION_NOT_SENT;
     }
 
     /**

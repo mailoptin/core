@@ -204,6 +204,7 @@ class Subscribers_Page extends AbstractSettingsPage
         $notices = [
             'added'                => [__('Subscriber added.', 'mailoptin'), 'success'],
             'confirmation_sent'    => [__('Subscriber added. A confirmation email was sent; they stay pending until they click it.', 'mailoptin'), 'success'],
+            'confirmation_not_sent' => [__('Subscriber saved, but no confirmation email was sent. If they\'re pending, use "Resend confirmation" once your site can send email.', 'mailoptin'), 'warning'],
             'added_some_lists'     => [__('Saved, but not on every list you chose: they unsubscribed from one, so only they can join it again.', 'mailoptin'), 'warning'],
             'refused_unsubscribed' => [__('That address has unsubscribed, so it can\'t be added by an admin. They need to sign up again themselves.', 'mailoptin'), 'error'],
             'invalid'              => [__('Enter a valid email address and choose at least one list.', 'mailoptin'), 'error'],

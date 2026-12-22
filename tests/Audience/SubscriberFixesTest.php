@@ -45,4 +45,15 @@ class SubscriberFixesTest extends \WP_UnitTestCase
         $this->assertSame('unsubscribed', Subscribers::get_membership($id, $this->b)['status']);
         $this->assertSame('subscribed', Subscribers::get_membership($id, $c)['status']);
     }
+
+    public function test_a_confirmation_that_could_not_be_sent_is_not_reported_as_sent()
+    {
+        add_filter('pre_wp_mail', '__return_false');
+
+        $this->assertSame(Subscription::ADMIN_CONFIRMATION_NOT_SENT, Subscription::add_by_admin('ben@example.org', [$this->a]));
+
+        remove_filter('pre_wp_mail', '__return_false');
+
+        $this->assertSame(Subscription::ADMIN_CONFIRMATION_SENT, Subscription::add_by_admin('cleo@example.org', [$this->a]));
+    }
 }
