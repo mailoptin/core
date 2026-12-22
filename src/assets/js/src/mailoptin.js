@@ -519,9 +519,12 @@ var mailoptin_optin = {
 
         if (self.is_adblock_rule_active(optin_js_config) === true) {
             // we're gonna wait until page is loaded so we can detect if adblock is enabled or not
-            $(window).on('load', function () {
+            var show = function () {
                 self.rule_base_show_optin_form.call(_this, optin_js_config, optin_type, skip_display_checks);
-            });
+            };
+
+            // An optimizer that delays scripts can run this one after the page has loaded.
+            if (document.readyState === 'complete') show(); else $(window).on('load', show);
         } else {
             self.rule_base_show_optin_form.call(_this, optin_js_config, optin_type, skip_display_checks);
         }
