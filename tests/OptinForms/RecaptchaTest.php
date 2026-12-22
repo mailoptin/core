@@ -8,7 +8,14 @@ use MailOptin\Core\PluginSettings\Settings;
 use MailOptin\Core\Repositories\OptinCampaignsRepository as Repository;
 use WP_UnitTestCase;
 
-/** A form with a reCAPTCHA field, on both of Google's platforms. */
+/**
+ * A form with a reCAPTCHA field, on both of Google's platforms.
+ *
+ * In its own process: it runs as Premium, which other tests must not.
+ *
+ * @runTestsInSeparateProcesses
+ * @preserveGlobalState disabled
+ */
 class RecaptchaTest extends WP_UnitTestCase
 {
     private $before;
