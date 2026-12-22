@@ -641,6 +641,37 @@ class AutomationsRepository extends AbstractRepository
     }
 
     /**
+     * Point automations at the tag another was merged into: the one that starts them, and those left out.
+     * People part-way through were started by the old tag, and leave when they lose it: now by the new one.
+     */
+    public static function replace_tag($from_id, $into_id)
+    {
+        if ( ! self::is_ready()) return;
+
+        $swap = function ($id) use ($from_id, $into_id) {
+            return (int)$id === (int)$from_id ? (int)$into_id : $id;
+        };
+
+        foreach (self::all() as $automation) {
+            $settings = $automation['trigger_settings'];
+            $audience = $automation['audience'];
+
+            if (isset($settings['tag_id'])) $settings['tag_id'] = $swap($settings['tag_id']);
+            if ( ! empty($audience['exclude_tag_ids'])) $audience['exclude_tag_ids'] = array_values(array_unique(array_map($swap, (array)$audience['exclude_tag_ids'])));
+
+            if ($settings !== $automation['trigger_settings'] || $audience !== $automation['audience']) {
+                self::update($automation['id'], ['trigger_settings' => $settings, 'audience' => $audience]);
+            }
+
+            self::wpdb()->update(
+                self::runs_table(),
+                ['context' => wp_json_encode(['tag_id' => (int)$into_id])],
+                ['automation_id' => $automation['id'], 'status' => self::RUN_ACTIVE, 'context' => wp_json_encode(['tag_id' => (int)$from_id])]
+            );
+        }
+    }
+
+    /**
      * Delete finished runs, and their run steps, older than $days. Runs of "once" automations
      * (empty trigger_ref) are kept: they are what stops the person starting again.
      *

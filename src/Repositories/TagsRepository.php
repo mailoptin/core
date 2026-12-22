@@ -186,9 +186,10 @@ class TagsRepository extends AbstractRepository
             )
         );
 
-        // Forms, segments and campaigns that used the old tag use the new one.
+        // Forms, segments, campaigns and automations that used the old tag use the new one.
         if (SegmentsRepository::is_ready()) SegmentsRepository::replace_tag($from_id, $into_id);
         SegmentsRepository::replace_excluded_tag($from_id, $into_id);
+        AutomationsRepository::replace_tag($from_id, $into_id);
 
         do_action('mo_tag_merged', $from_id, $into_id);
 

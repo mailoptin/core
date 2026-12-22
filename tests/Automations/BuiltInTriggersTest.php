@@ -731,4 +731,32 @@ class BuiltInTriggersTest extends EngineTest
         $trigger->scan(Repo::get($other));
         $this->assertCount(0, $this->runs($other));
     }
+
+    public function test_merging_a_tag_keeps_the_automations_that_use_it()
+    {
+        $list = ListsRepository::create(['name' => 'All', 'double_optin' => 0]);
+        $old  = TagsRepository::create('customer');
+        $new  = TagsRepository::create('customers');
+        $id   = $this->automation_for('tag_added', ['tag_id' => $old]);
+        $not  = Repo::create(['name' => 'Others', 'trigger_id' => 'list_joined', 'trigger_settings' => ['list_id' => $list], 'audience' => ['exclude_tag_ids' => [$old]], 'status' => Repo::STATUS_LIVE]);
+
+        Subscription::subscribe('before@example.org', $list);
+        TagsRepository::add_to_subscribers([$old], [Subscribers::get_by_email('before@example.org')['id']]);
+        $this->assertCount(1, $this->runs($id));
+
+        TagsRepository::merge($old, $new);
+        Repo::flush_cache();
+
+        $this->assertSame($new, (int)Repo::get($id)['trigger_settings']['tag_id']);
+        $this->assertSame([$new], Repo::get($not)['audience']['exclude_tag_ids']);
+
+        // Someone part-way through carries on; someone tagged now starts.
+        $this->make_due($this->runs($id)[0]['id']);
+        Engine::get_instance()->run(time() + 5);
+        $this->assertSame('', Repo::get_run($this->runs($id)[0]['id'])['stop_reason']);
+
+        Subscription::subscribe('after@example.org', $list);
+        TagsRepository::add_to_subscribers([$new], [Subscribers::get_by_email('after@example.org')['id']]);
+        $this->assertContains('after@example.org', array_column($this->runs($id), 'email'));
+    }
 }
