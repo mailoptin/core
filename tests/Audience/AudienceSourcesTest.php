@@ -138,6 +138,32 @@ class AudienceSourcesTest extends AudienceSourcesTestCase
         $this->assertCount(3, tests_retrieve_phpmailer_instance()->mock_sent);
     }
 
+    public function test_someone_who_left_the_campaigns_list_isnt_reached_as_a_customer()
+    {
+        $other = ListsRepository::create(['name' => 'Events']);
+
+        foreach (['stays@example.com' => 'subscribed', 'left@example.com' => 'unsubscribed'] as $email => $status) {
+            $this->user($email);
+            $id = Subscribers::create(['email' => $email, 'status' => 'subscribed']);
+            Subscribers::set_membership($id, $this->list_id, $status);
+            Subscribers::set_membership($id, $other, 'subscribed');
+        }
+
+        $selection = [['source' => 'users', 'option' => 'author']];
+        $this->choose($selection);
+        $reached = function () {
+            $audience = Sources::campaign_audience($this->campaign_id, []);
+
+            return array_column(Sources::recipients(Sources::get('users'), 'author', $audience['narrow'], '', 50), 'email');
+        };
+
+        $this->assertSame(['left@example.com', 'stays@example.com'], $reached(), 'The campaign goes to users only.');
+
+        Broadcasts::save($this->campaign_id, ['connection_email_list' => (string)$this->list_id]);
+
+        $this->assertSame(['stays@example.com'], $reached());
+    }
+
     public function test_unsubscribe_link_suppresses_and_a_bad_token_does_nothing()
     {
         $this->user('ana@example.com', 'editor');
