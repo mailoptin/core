@@ -202,6 +202,26 @@
                 window.location.href = $(this).attr('href');
             }
         });
+
+        // Bulk deletes of campaigns and logs ask too. Subscribers and submissions ask on their own screens.
+        // While capturing, so before WordPress refuses an action without ticked rows, which "Delete all" doesn't need.
+        document.addEventListener('submit', function (e) {
+            var button = (e.submitter || {}).id, rows, action;
+
+            if ('doaction' !== button && 'doaction2' !== button) return;
+
+            rows   = $(e.target).find('input[name="email_campaign_ids[]"], input[name="optin_campaign_id[]"], input[name="bulk-delete[]"]');
+            action = $('#bulk-action-selector-' + ('doaction' === button ? 'top' : 'bottom')).val();
+
+            if (0 === rows.length || (action !== 'bulk-delete-all' && (action !== 'bulk-delete' || 0 === rows.filter(':checked').length))) return;
+
+            if ( ! confirm('bulk-delete-all' === action ? mailoptin_globals.js_delete_all_logs_text : mailoptin_globals.js_confirm_text)) {
+                e.preventDefault();
+                e.stopPropagation();
+            } else if ('bulk-delete-all' === action) {
+                rows.prop('checked', true);
+            }
+        }, true);
     });
 
 }(jQuery));
