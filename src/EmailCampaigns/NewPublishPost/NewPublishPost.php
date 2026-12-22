@@ -358,9 +358,12 @@ class NewPublishPost extends AbstractTriggers
         // As plain text: a subject has no HTML, and WordPress saves "&" as "&amp;" for authors.
         $replace = [html_entity_decode(wp_strip_all_tags($data_source->post_title), ENT_QUOTES, 'UTF-8')];
 
+        $subject = do_shortcode(str_replace($search, $replace, $email_subject));
+
         return apply_filters(
             'mailoptin_new_post_email_campaign_subject',
-            do_shortcode(str_replace($search, $replace, $email_subject)),
+            // One line. Text that isn't valid UTF-8 gives null with /u.
+            trim(preg_replace('/\s+/u', ' ', $subject) ?? preg_replace('/\s+/', ' ', $subject)),
             $email_subject, $data_source
         );
     }

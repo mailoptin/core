@@ -126,7 +126,7 @@ class NewPostSendingTest extends WP_UnitTestCase
 
     public function test_a_title_is_plain_text_in_the_subject()
     {
-        foreach (['Tom &amp; Jerry <em>say</em> "hi"' => 'New: Tom & Jerry say "hi"', 'Fish &#8217;n&#8217; chips' => 'New: Fish ’n’ chips', '5 < 6' => 'New: 5 < 6'] as $title => $subject) {
+        foreach (['Tom &amp; Jerry <em>say</em> "hi"' => 'New: Tom & Jerry say "hi"', 'Fish &#8217;n&#8217; chips' => 'New: Fish ’n’ chips', '5 < 6' => 'New: 5 < 6', 'One&#10;line&#13;&#10; of&nbsp;text' => 'New: One line of text', "Caf\xE9&#10;noir" => "New: Caf\xE9 noir"] as $title => $subject) {
             $this->assertSame($subject, NewPublishPost::format_campaign_subject('New: {{title}}', (object)['post_title' => $title]));
         }
     }
