@@ -288,7 +288,14 @@ class Carts
 
         if ( ! $trigger || ! $trigger->is_available() || ! Engine::is_available()) return;
 
-        foreach (self::automations() as $automation) $trigger->scan($automation);
+        foreach (self::automations() as $automation) {
+            $trigger->scan($automation);
+
+            // Then the next cart's turn: an earlier check stood in for the one it asked for.
+            $delay = WooCartAbandoned::delay_minutes($automation['trigger_settings']) * MINUTE_IN_SECONDS;
+            $next  = Carts_Repo::next_change(Carts_Repo::now(-$delay));
+            if ($next) self::schedule_check(strtotime($next . ' UTC') + $delay + MINUTE_IN_SECONDS);
+        }
     }
 
     /* ---------------------------------------------------------------------------------------------

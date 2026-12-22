@@ -206,6 +206,18 @@ class CartsRepository extends AbstractRepository
     }
 
     /**
+    /**
+     * When the next open cart was last changed, of those too recent to count as abandoned yet.
+     *
+     * @return string|null UTC
+     */
+    public static function next_change($newest)
+    {
+        return self::wpdb()->get_var(self::wpdb()->prepare(
+            'SELECT MIN(updated_at) FROM ' . self::table() . " WHERE status = %s AND updated_at > %s AND email <> ''", self::STATUS_ACTIVE, $newest
+        ));
+    }
+
      * The cart an order recovers or completes: the one checked out with it, else (for an order placed
      * at checkout) the newest cart of the same address within the recovery window.
      *
