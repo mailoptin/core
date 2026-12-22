@@ -122,4 +122,23 @@ class NewPostSendingTest extends WP_UnitTestCase
 
         $this->assertSame(['New: From a feed'], wp_list_pluck($this->logs(), 'title'));
     }
+
+    public function test_deleting_a_log_deletes_what_was_kept_with_it()
+    {
+        global $wpdb;
+        $GLOBALS['hook_suffix'] = 'mailoptin';
+        $meta = $wpdb->prefix . Core::campaign_log_meta_table_name;
+        $kept = function () use ($wpdb, $meta) { return array_map('intval', $wpdb->get_col("SELECT DISTINCT campaign_log_id FROM $meta ORDER BY 1")); };
+
+        for ($i = 0; $i < 3; $i++) self::factory()->post->create();
+        $ids = array_map('intval', wp_list_pluck($this->logs(), 'id'));
+        $this->assertSame($ids, $kept());
+
+        $list = \MailOptin\Core\Admin\SettingsPage\Campaign_Log_List::get_instance();
+        $list->delete_a_campaign_log($ids[0]);
+        $this->assertSame([$ids[1], $ids[2]], $kept());
+
+        $list->delete_all_campaign_log();
+        $this->assertSame([], $kept());
+    }
 }

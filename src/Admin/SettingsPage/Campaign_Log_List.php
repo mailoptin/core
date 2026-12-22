@@ -113,6 +113,7 @@ class Campaign_Log_List extends \WP_List_Table
     {
         SendQueueRepository::delete_campaign($id);
         if (\MailOptin\Core\Repositories\CampaignActivityRepository::is_ready()) \MailOptin\Core\Repositories\CampaignActivityRepository::delete_campaign($id);
+        $this->wpdb->delete($this->wpdb->prefix . Core::campaign_log_meta_table_name, ['campaign_log_id' => $id], ['%d']);
 
         return $this->wpdb->delete(
             $this->table,
@@ -130,6 +131,7 @@ class Campaign_Log_List extends \WP_List_Table
     {
         $this->wpdb->query("DELETE FROM " . SendQueueRepository::table());
         if (\MailOptin\Core\Repositories\CampaignActivityRepository::is_ready()) \MailOptin\Core\Repositories\CampaignActivityRepository::delete_all();
+        $this->wpdb->query("DELETE FROM {$this->wpdb->prefix}" . Core::campaign_log_meta_table_name);
 
         return $this->wpdb->query("DELETE FROM $this->table");
     }
