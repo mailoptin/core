@@ -338,27 +338,42 @@ class Carts
 
         // Only orders placed by the shopper count; not ones made in the admin or renewals.
         $from_checkout = in_array($order->get_created_via(), ['checkout', 'store-api'], true);
-        $cart          = Carts_Repo::for_order($order_id, Woo::order_email($order), $from_checkout);
+        $created       = $order->get_date_created();
 
-        if ( ! $cart) return;
+        self::ordered($order_id, Woo::order_email($order), $from_checkout ? gmdate('Y-m-d H:i:s', $created ? $created->getTimestamp() : time()) : '', (float)$order->get_total());
+    }
 
-        if (Carts_Repo::STATUS_ABANDONED === $cart['status']) {
-            Carts_Repo::update($cart['id'], [
+    /**
+     * An order was paid: one abandoned cart is recovered, its own or else the newest of the address, and
+     * the emails about all of them stop now rather than at their next step.
+     *
+     * @param string $placed_at when it was placed at checkout (UTC); '' for any other order
+     */
+    public static function ordered($order_id, $email, $placed_at, $total)
+    {
+        $recovered = false;
+
+        foreach (Carts_Repo::for_order($order_id, $email, $placed_at) as $cart) {
+            // Ordered before it was ever abandoned: nothing to recover or to remember.
+            if (Carts_Repo::STATUS_ABANDONED !== $cart['status']) {
+                Carts_Repo::delete($cart['id']);
+
+                continue;
+            }
+
+            // The order tells any later check why the others stopped.
+            Carts_Repo::update($cart['id'], ['order_id' => $order_id, 'session_key' => 'done-' . $cart['id']] + ($recovered ? [] : [
                 'status'          => Carts_Repo::STATUS_RECOVERED,
-                'order_id'        => $order_id,
-                'recovered_total' => (float)$order->get_total(),
+                'recovered_total' => $total,
                 'recovered_at'    => Carts_Repo::now(),
-                'session_key'     => 'done-' . $cart['id'],
-            ]);
+            ]));
 
-            // Its emails stop now rather than at their next step.
+            $recovered = true;
+
             foreach (Carts_Repo::run_ids($cart['id']) as $run_id) {
                 $run = Repo::get_run($run_id);
                 if ($run && Repo::RUN_ACTIVE === $run['status']) Repo::finish_run($run_id, Repo::RUN_STOPPED, 'ordered');
             }
-        } else {
-            // Ordered before it was ever abandoned: nothing to recover or to remember.
-            Carts_Repo::delete($cart['id']);
         }
     }
 

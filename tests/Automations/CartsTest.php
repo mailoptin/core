@@ -198,11 +198,42 @@ class CartsTest extends EngineTest
         $this->cart('c', 'someone@example.org', 500);
         $this->cart('d', 'buyer@example.org', 40 * 24 * 60);
 
-        $this->assertSame($newer, Carts::for_order(99, 'Buyer@example.org', true)['id']);
-        $this->assertNull(Carts::for_order(99, 'buyer@example.org', false), 'An admin-made order or renewal recovers nothing by email alone.');
+        $ids = function ($placed_at) {
+            return wp_list_pluck(Carts::for_order(99, 'Buyer@example.org', $placed_at), 'id');
+        };
+
+        $this->assertSame([$newer, $older], $ids(Carts::now()));
+        $this->assertSame([], $ids(''), 'An admin-made order or renewal recovers nothing by email alone.');
+        $this->assertSame([], $ids(Carts::now(-HOUR_IN_SECONDS)), 'A cart started after the order is not part of it.');
 
         Carts::update($older, ['order_id' => 99]);
-        $this->assertSame($older, Carts::for_order(99, 'buyer@example.org', false)['id'], 'The checked-out cart first.');
+        $this->assertSame([$older], $ids(''));
+        $this->assertSame([$older, $newer], $ids(Carts::now()), 'The checked-out cart first.');
+    }
+
+    public function test_an_order_stops_the_emails_about_every_cart_of_that_address()
+    {
+        // Two automations: one starts for the phone's cart, the other, for larger ones, for the laptop's.
+        $all    = $this->cart_automation();
+        $large  = $this->cart_automation([], ['min_total' => '50']);
+        $phone  = $this->cart('phone', 'buyer@example.org', 200);
+        $laptop = $this->cart('laptop', 'buyer@example.org', 100, null, 80);
+        $other  = $this->cart('other', 'someone@example.org', 100);
+        foreach ([$all, $large] as $automation) $this->carts->scan(Repo::get($automation));
+        $this->assertTrue(Carts::has_active_run($laptop));
+
+        // Bought from a third cart, which wasn't abandoned.
+        $bought = $this->cart('tablet', 'buyer@example.org', 1);
+        Carts::update($bought, ['order_id' => 99]);
+        CartRecorder::ordered(99, 'buyer@example.org', Carts::now(), 40.5);
+
+        $this->assertNull(Carts::get($bought));
+        $this->assertSame([Carts::STATUS_RECOVERED, 40.5], [Carts::get($laptop)['status'], Carts::get($laptop)['recovered_total']]);
+        $this->assertSame([Carts::STATUS_ABANDONED, 0.0], [Carts::get($phone)['status'], Carts::get($phone)['recovered_total']], 'One order recovers one cart.');
+
+        $this->assertFalse(Carts::has_active_run($phone));
+        $this->assertFalse(Carts::has_active_run($laptop));
+        $this->assertTrue(Carts::has_active_run($other));
     }
 
     public function test_a_discount_or_a_new_quantity_does_not_make_it_another_cart()
