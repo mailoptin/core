@@ -31,7 +31,7 @@ class TagAdded extends AbstractTrigger
 
     public function description()
     {
-        return __('From a form, an import, a bulk action or the API. From a form on a double opt-in list, when they confirm.', 'mailoptin');
+        return __('From a form, an import, a bulk action or the API. From a form on a double opt-in list, when they confirm. Signing up again while they still have the tag doesn\'t start it again.', 'mailoptin');
     }
 
     public function tip()
@@ -62,7 +62,7 @@ class TagAdded extends AbstractTrigger
             'runs'   => [
                 'label'   => __('Runs for each person', 'mailoptin'),
                 'type'    => 'radio',
-                'options' => ['once' => __('Once', 'mailoptin'), 'every' => __('Every time they get it', 'mailoptin')],
+                'options' => ['once' => __('Once', 'mailoptin'), 'every' => __('Each time it\'s added back after being removed', 'mailoptin')],
                 'default' => 'once',
             ],
         ];
