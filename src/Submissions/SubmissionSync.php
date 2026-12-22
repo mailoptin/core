@@ -6,6 +6,7 @@ use MailOptin\Core\AjaxHandler;
 use MailOptin\Core\Connections\AbstractConnect;
 use MailOptin\Core\OptinForms\ConversionDataBuilder;
 use MailOptin\Core\Repositories\ConversionSyncRepository as Syncs;
+use MailOptin\Core\Repositories\OptinCampaignsRepository;
 
 /**
  * Sends a submission to an integration and records whether it got there, so the Submissions
@@ -292,8 +293,15 @@ class SubmissionSync
      */
     public static function retry_data(ConversionDataBuilder $conversion_data)
     {
+        $payload = self::without_sensitive_fields($conversion_data->payload);
+
+        // A password field's name says nothing. A new user made by a retry gets WordPress's email to set one.
+        foreach (OptinCampaignsRepository::form_custom_fields($conversion_data->optin_campaign_id) as $field) {
+            if ('password' === ($field['field_type'] ?? '')) unset($payload[$field['cid'] ?? '']);
+        }
+
         return [
-            'payload'                    => self::without_sensitive_fields($conversion_data->payload),
+            'payload'                    => $payload,
             'optin_uuid'                 => $conversion_data->optin_uuid,
             'optin_campaign_id'          => $conversion_data->optin_campaign_id,
             'optin_campaign_type'        => $conversion_data->optin_campaign_type,
