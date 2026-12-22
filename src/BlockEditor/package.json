@@ -1,7 +1,7 @@
 {
   "main": "build/index.js",
   "devDependencies": {
-    "@wordpress/scripts": "^24.1.2"
+    "@wordpress/scripts": "^38.0.1"
   },
   "scripts": {
     "build": "wp-scripts build",
