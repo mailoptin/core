@@ -123,4 +123,14 @@ class OptinServerTest extends WP_UnitTestCase
 
         $this->assertSame(AbstractConnect::ajax_failure(AjaxHandler::no_email_provider_or_list_error()), AjaxHandler::do_optin_conversion($data));
     }
+
+    public function test_the_error_email_is_escaped_and_does_not_leak_into_the_next()
+    {
+        reset_phpmailer_instance();
+        AbstractConnect::send_optin_error_email($this->campaign(), 'Bad key <form>x</form>');
+        wp_mail('a@example.com', 'Please confirm', 'Hello');
+
+        $this->assertStringNotContainsString('<form', substr(strstr(tests_retrieve_phpmailer_instance()->get_sent(0)->body, 'Content-Type: text/html'), 0));
+        $this->assertStringNotContainsString('Bad key', tests_retrieve_phpmailer_instance()->get_sent(1)->body);
+    }
 }

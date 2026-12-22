@@ -426,13 +426,16 @@ $footer_content";
             $url = 'https://bit.ly/2KyV3Ng';
 
             $plain_text_message = self::error_message_plain_text($main_message, $footer_message, $url);
-            $html_message       = self::error_message_html_template($main_message, $footer_message, $url);
+            $html_message       = self::error_message_html_template(wp_kses_post($main_message), esc_html($footer_message), $url);
 
-            add_action('phpmailer_init', function ($phpmailer) use ($plain_text_message) {
+            add_action('phpmailer_init', $alternative = function ($phpmailer) use ($plain_text_message) {
                 $phpmailer->AltBody = $plain_text_message;
             });
 
-            $response = wp_mail($email, $subject, $html_message, ['Content-Type' => 'text/html']);
+            $response = wp_mail($email, $subject, $html_message, ['Content-Type: text/html; charset=UTF-8']);
+
+            // Not in the next email of this request, such as the subscriber's confirmation.
+            remove_action('phpmailer_init', $alternative);
 
             if ( ! $response) wp_mail($email, $subject, $plain_text_message);
 
