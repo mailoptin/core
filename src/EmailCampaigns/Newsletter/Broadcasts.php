@@ -4,6 +4,7 @@ namespace MailOptin\Core\EmailCampaigns\Newsletter;
 
 use MailOptin\Core\Admin\Customizer\EmailCampaign\NewsletterTemplatePreview;
 use MailOptin\Core\Audience\CampaignRenderer;
+use MailOptin\Core\Connections\ConnectionFactory;
 use MailOptin\Core\Core;
 use MailOptin\Core\EmailCampaigns\Misc;
 use MailOptin\Core\PluginSettings\Settings;
@@ -325,6 +326,11 @@ class Broadcasts
             ['label' => __('Sender address', 'mailoptin'), 'ok' => is_email(Settings::instance()->from_email()), 'blocking' => true],
             ['label' => __('Who it goes to', 'mailoptin'), 'ok' => self::has_recipients_set($email_campaign_id), 'blocking' => true],
         ];
+
+        $connection = (string)self::get($email_campaign_id, 'connection_service');
+        if ('' !== $connection && ! class_exists(ConnectionFactory::get_fqn_class($connection))) {
+            $checks[] = ['label' => __('The email service it was set to is no longer available. Choose another one.', 'mailoptin'), 'ok' => false, 'blocking' => true];
+        }
 
         // A chosen role, level or plugin that's gone: it's left out, so say so rather than send to fewer people.
         if ('MailOptinConnect' === self::get($email_campaign_id, 'connection_service')) {

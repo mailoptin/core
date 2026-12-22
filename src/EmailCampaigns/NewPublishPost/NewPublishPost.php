@@ -298,7 +298,12 @@ class NewPublishPost extends AbstractTriggers
 
         $connection_instance = ConnectionFactory::make($connection_service);
 
-        if ( ! $connection_service) return;
+        // No service was chosen, or its integration is gone.
+        if ( ! $connection_instance) {
+            $this->update_campaign_status($campaign_log_id, 'failed');
+
+            return;
+        }
 
         $response = $connection_instance->send_newsletter(
             $email_campaign_id,

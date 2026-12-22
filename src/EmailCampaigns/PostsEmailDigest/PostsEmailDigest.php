@@ -619,7 +619,11 @@ class PostsEmailDigest extends AbstractTriggers
 
         $connection_instance = ConnectionFactory::make($connection_service);
 
-        if ( ! $connection_instance) return false;
+        if ( ! $connection_instance) {
+            $this->update_campaign_status($campaign_log_id, 'failed');
+
+            return false;
+        }
 
         // The next digest starts where this one's posts end. Sending an older one again leaves it alone.
         $last_processed = (string)$this->last_processed_at($email_campaign_id);

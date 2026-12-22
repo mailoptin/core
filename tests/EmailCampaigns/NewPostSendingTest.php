@@ -83,4 +83,22 @@ class NewPostSendingTest extends WP_UnitTestCase
             $this->assertSame('nothing changed' === $what ? 'sending' : 'canceled', end($logs)->status, $what);
         }
     }
+
+    public function test_an_integration_that_is_gone_is_a_failed_send()
+    {
+        $this->set(['connection_service' => 'GoneConnect']);
+        self::factory()->post->create();
+        $this->assertSame('failed', $this->logs()[0]->status);
+
+        $broadcast = ER::add_email_campaign('Sale', ER::NEWSLETTER, 'Lucid');
+        ER::update_settings_by_id($broadcast, ['email_campaign_title' => 'Sale', 'connection_service' => 'GoneConnect', 'connection_email_list' => '3']);
+
+        $this->assertFalse(Broadcasts::can_send($broadcast));
+        $this->assertStringContainsString('no longer available', implode(' ', wp_list_pluck(array_filter(Broadcasts::checks($broadcast), function ($check) { return ! $check['ok']; }), 'label')));
+
+        // Scheduled before it went away.
+        $this->assertFalse(Newsletter::get_instance()->dispatch($broadcast)['success']);
+        $this->assertSame('failed', $this->logs($broadcast)[0]->status);
+        $this->assertSame(Broadcasts::STATUS_FAILED, Broadcasts::status($broadcast)['status']);
+    }
 }
