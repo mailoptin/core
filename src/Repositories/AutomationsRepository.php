@@ -626,6 +626,20 @@ class AutomationsRepository extends AbstractRepository
     }
 
     /**
+     * An automation goes live again: whoever's next step came due while it was stopped takes it now,
+     * rather than being left out as overdue.
+     */
+    public static function resume_runs($automation_id)
+    {
+        $now = self::now();
+
+        self::wpdb()->query(self::wpdb()->prepare(
+            'UPDATE ' . self::runs_table() . ' SET next_run_at = %s WHERE automation_id = %d AND status = %s AND next_run_at < %s',
+            $now, $automation_id, self::RUN_ACTIVE, $now
+        ));
+    }
+
+    /**
      * Delete finished runs, and their run steps, older than $days. Runs of "once" automations
      * (empty trigger_ref) are kept: they are what stops the person starting again.
      *

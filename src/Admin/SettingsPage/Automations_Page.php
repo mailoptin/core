@@ -1346,7 +1346,9 @@ class Automations_Page
                     return;
                 }
 
+                if (Repo::STATUS_LIVE !== $automation['status']) Repo::resume_runs($automation_id);
                 Repo::update($automation_id, ['status' => Repo::STATUS_LIVE]);
+                Engine::ensure_tick();
                 self::redirect(self::edit_url($automation_id, ['mo_notice' => 'live']));
 
                 return;

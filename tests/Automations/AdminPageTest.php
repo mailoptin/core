@@ -674,4 +674,19 @@ class AdminPageTest extends EngineTest
 
         $this->assertTrue(\MailOptin\Core\Repositories\OptinCampaignsRepository::is_activated($id));
     }
+
+    public function test_going_live_again_after_a_long_stop_keeps_the_people_part_way_through()
+    {
+        global $wpdb;
+
+        $id  = $this->automation([$this->email_step('Hello')]);
+        $run = Repo::start_run($id, 'maya@example.org', 'r1', []);
+        $this->post($id, 'stop');
+        $wpdb->update(Repo::runs_table(), ['next_run_at' => Repo::now(-10 * DAY_IN_SECONDS)], ['id' => $run]);
+
+        $this->assertStringContainsString('mo_notice=live', $this->post($id, 'go_live'));
+        Engine::get_instance()->run(time() + 5);
+
+        $this->assertSame(Repo::RUN_COMPLETED, Repo::get_run($run)['status']);
+    }
 }
