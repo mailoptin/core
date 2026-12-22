@@ -79,6 +79,44 @@ class StandardLicenseTest extends WP_UnitTestCase
         $this->assertStringContainsString('disabled', $html);
     }
 
+    public function test_a_service_chosen_on_pro_stays_chosen_and_says_emails_go_through_wordpress()
+    {
+        update_option(MAILOPTIN_SETTINGS_DB_OPTION_NAME, [SendingSettings::SERVICE_SETTING => 'postmark']);
+
+        $method = new \ReflectionMethod(SendingSettings::class, 'services_html');
+        $method->setAccessible(true);
+        $html = $method->invoke((new \ReflectionClass(SendingSettings::class))->newInstanceWithoutConstructor());
+
+        $this->assertSame('wp_mail', SendingSettings::service(), 'Sent through WordPress meanwhile');
+        $this->assertStringContainsString('Postmark is chosen, but needs MailOptin Pro: emails go through WordPress until MailOptin Pro is active.', $html);
+
+        // Saving keeps it: the hidden field comes before the cards, so choosing a card still replaces it.
+        $name   = 'mailoptin_settings[' . SendingSettings::SERVICE_SETTING . ']';
+        $hidden = strpos($html, '<input type="hidden" name="' . $name . '" value="postmark">');
+        $this->assertNotFalse($hidden);
+        $this->assertLessThan(strpos($html, 'type="radio"'), $hidden);
+        $this->assertDoesNotMatchRegularExpression('/value="wp_mail"\s+checked/', $html);
+        $this->assertMatchesRegularExpression('/value="postmark"\s+checked=\'checked\'\s+disabled/', $html);
+
+        // Nothing held when WordPress or a free service is chosen.
+        update_option(MAILOPTIN_SETTINGS_DB_OPTION_NAME, [SendingSettings::SERVICE_SETTING => 'smtp']);
+        $this->assertStringNotContainsString('type="hidden" name="' . $name . '"', $method->invoke((new \ReflectionClass(SendingSettings::class))->newInstanceWithoutConstructor()));
+    }
+
+    public function test_the_digest_page_asks_for_pro()
+    {
+        $html = \MailOptin\Core\Admin\SettingsPage\Digest_Send_Page::html();
+
+        $this->assertStringContainsString('Posts digests need MailOptin Pro.', $html);
+        $this->assertStringContainsString('Upgrade to MailOptin Pro', $html);
+        $this->assertStringNotContainsString('MailOptin Premium', $html);
+    }
+
+    public function test_a_paying_site_isnt_told_the_rest_stays_free()
+    {
+        $this->assertStringNotContainsString('stays free', UI::locked_feature(['title' => 'Segments', 'pro' => true]));
+    }
+
     public function test_a_campaign_held_back_for_its_segment_names_pro()
     {
         $error = Segments::filters_for(5, []);

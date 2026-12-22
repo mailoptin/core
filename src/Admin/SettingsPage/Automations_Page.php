@@ -108,6 +108,7 @@ class Automations_Page
         echo '<div class="wrap mo-auto">';
 
         if ( ! Engine::is_available()) {
+            echo self::paused_html();
             echo self::upsell_html();
             echo '</div>';
 
@@ -129,6 +130,28 @@ class Automations_Page
         }
 
         echo '</div>';
+    }
+
+    /**
+     * Automations left live when MailOptin Pro lapsed: nothing says otherwise that their emails stopped.
+     */
+    protected static function paused_html()
+    {
+        $live = Repo::is_ready() ? Repo::count_live() : 0;
+
+        if ( ! $live) return '';
+
+        return UI::note(esc_html(sprintf(
+            _n(
+                '%1$s automation is paused: its emails won\'t send until %2$s is active, and any more than %3$d days late by then are skipped.',
+                '%1$s automations are paused: their emails won\'t send until %2$s is active, and any more than %3$d days late by then are skipped.',
+                $live,
+                'mailoptin'
+            ),
+            number_format_i18n($live),
+            UI::upgrade_name(),
+            Engine::overdue_days()
+        )), 'warn');
     }
 
     protected static function upsell_html()
@@ -1161,6 +1184,7 @@ class Automations_Page
             'error'              => __('An error', 'mailoptin'),
             'cart_deleted'       => __('Cart no longer kept', 'mailoptin'),
             'cart_emptied'       => __('Emptied their cart', 'mailoptin'),
+            'overdue'            => sprintf(__('More than %d days overdue', 'mailoptin'), Engine::overdue_days()),
         ];
 
         if (isset($labels[$reason])) return $labels[$reason];

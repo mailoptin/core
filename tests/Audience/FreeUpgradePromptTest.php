@@ -38,6 +38,7 @@ class FreeUpgradePromptTest extends WP_UnitTestCase
         $locked = UI::locked_feature(['title' => 'Lead bank']);
         $this->assertStringContainsString('MailOptin Premium', $locked);
         $this->assertStringContainsString('See Premium plans', $locked);
+        $this->assertStringContainsString('stays free', $locked);
     }
 
     public function test_the_sending_services_card_asks_for_pro()

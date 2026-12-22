@@ -278,11 +278,11 @@ class SubscribersRepository extends AbstractRepository
             if ($sql) $where[] = $sql;
         }
 
-        if (CampaignActivityRepository::is_ready()) {
-            foreach ((array)($args['engagement'] ?? []) as $condition) {
-                $sql = CampaignActivityRepository::condition_sql($condition, $args['id_window'] ?? null);
-                if ($sql) $where[] = $sql;
-            }
+        foreach ((array)($args['engagement'] ?? []) as $condition) {
+            // Without Pro, or before opens and clicks are recorded, it matches nobody: skipping it would
+            // widen a bookmarked view or an export, as for purchases above.
+            $sql = SegmentsRepository::is_available() && CampaignActivityRepository::is_ready() ? CampaignActivityRepository::condition_sql($condition, $args['id_window'] ?? null) : null;
+            $where[] = $sql ?: '1 = 0';
         }
     }
 

@@ -97,7 +97,9 @@ class Digest_Send_Page
         $back = '<p><a href="' . esc_url(MAILOPTIN_EMAIL_CAMPAIGNS_SETTINGS_PAGE) . '">&larr; ' . esc_html__('Emails', 'mailoptin') . '</a></p>';
 
         if ( ! self::is_enabled()) {
-            return '<div class="wrap mo-ui-page">' . $back . UI::note(esc_html__('Posts digests need MailOptin Premium.', 'mailoptin'), 'warn') . '</div>';
+            // Digests come with Pro and Agency, so MailOptin Premium on Standard doesn't turn them on.
+            return '<div class="wrap mo-ui-page">' . $back . UI::note(esc_html(sprintf(__('Posts digests need %s.', 'mailoptin'), UI::upgrade_name())), 'warn')
+                   . '<p>' . UI::button(UI::upgrade_button(), \MailOptin\MailOptinConnect\CampaignAudience::upsell_url('posts_email_digest'), 'primary', ['target' => '_blank']) . '</p></div>';
         }
 
         $email_campaign_id = self::campaign_id();

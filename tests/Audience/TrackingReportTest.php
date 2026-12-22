@@ -54,7 +54,11 @@ class TrackingReportTest extends TrackingTest
 
         $filters = Subscriber_Filters::from_request(['e' => [['what' => 'clicked', 'campaign' => $this->log_id, 'days' => 0]]]);
 
-        $this->assertSame([], $filters['engagement']);
+        // Kept, so a bookmarked view or an export isn't widened to everyone: it matches nobody, and says why.
+        $this->assertSame([['what' => 'clicked', 'campaign' => $this->log_id, 'days' => 0]], $filters['engagement']);
+        $this->assertSame(0, (int)Subscribers::query($filters)['total']);
+        $this->assertSame(['e' => $filters['engagement']], Subscriber_Filters::to_query($filters));
+        $this->assertStringContainsString('It filters by opens and clicks, which needs MailOptin Pro.', Subscriber_Filters::chips_html($filters, null));
     }
 
     public function test_report_hides_who_opened_without_premium()
