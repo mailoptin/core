@@ -1143,7 +1143,7 @@ class CustomizerControls
 
         if ( ! apply_filters('mailoptin_enable_leadbank', false)) {
             $content = sprintf(
-                __('To store subscribers in MailOptin without requiring an email marketing software like Mailchimp and gain access to premium integrations such as Webhook, %sUpgrade to premium%s now.', 'mailoptin'),
+                __('%sUpgrade to premium%s for more integrations, such as Webhook.', 'mailoptin'),
                 '<a target="_blank" href="https://mailoptin.io/pricing/?utm_source=wp_dashboard&utm_medium=upgrade&utm_campaign=integrations_panel">',
                 '</a>'
             );
