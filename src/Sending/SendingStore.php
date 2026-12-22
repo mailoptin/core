@@ -151,6 +151,8 @@ class SendingStore
     /** Change one service's credentials, keeping everything else (Premium's included). */
     public static function update_service_credentials($service, array $changes)
     {
+        self::forget(self::CREDENTIALS_OPTION);
+
         $credentials           = self::credentials();
         $credentials[$service] = array_replace((array)($credentials[$service] ?? []), $changes);
         self::save_credentials($credentials);
@@ -163,8 +165,26 @@ class SendingStore
         return is_array($state) ? $state : [];
     }
 
+    /**
+     * Read an option from the database next time. Another request may have changed it while this one
+     * waited for an answer from a service (SES calls the site back while it's being set up), and writing
+     * back what we read earlier would undo that.
+     */
+    protected static function forget($option)
+    {
+        wp_cache_delete($option, 'options');
+
+        $missing = wp_cache_get('notoptions', 'options');
+        if (is_array($missing) && isset($missing[$option])) {
+            unset($missing[$option]);
+            wp_cache_set('notoptions', $missing, 'options');
+        }
+    }
+
     public static function update_state(array $changes)
     {
+        self::forget(self::STATE_OPTION);
+
         $state = self::state();
 
         foreach ($changes as $key => $value) {
@@ -204,6 +224,11 @@ class SendingStore
             $config['token'] = (array)($config['token'] ?? []);
             // Each refreshed token is stored straight away: the old one stops working within the hour.
             $config['on_token'] = function (Token $token) use ($service) {
+                self::forget(self::CREDENTIALS_OPTION);
+
+                // Signed out while the token was being refreshed: stay signed out.
+                if (empty(self::credentials()[$service]['token'])) return;
+
                 self::update_service_credentials($service, ['token' => $token->to_array()]);
             };
         }

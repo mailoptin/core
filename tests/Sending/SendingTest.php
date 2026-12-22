@@ -201,6 +201,33 @@ class SendingTest extends WP_UnitTestCase
         $this->assertSame(Sending::OWNER, SiteMailer::owner());
     }
 
+    public function test_another_requests_changes_are_kept()
+    {
+        global $wpdb;
+
+        $write = function ($option, $value) use ($wpdb) {
+            $wpdb->query($wpdb->prepare("REPLACE INTO $wpdb->options (option_name, option_value, autoload) VALUES (%s, %s, 'no')", $option, maybe_serialize($value)));
+        };
+
+        delete_option(SendingStore::STATE_OPTION);
+        $this->assertSame([], SendingStore::state());
+        $write(SendingStore::STATE_OPTION, ['ses' => ['configuration_set' => 'mailoptin-1']]);
+        SendingStore::update_state(['webhooks' => ['ses' => ['ok' => true]]]);
+        $this->assertSame('mailoptin-1', SendingStore::state()['ses']['configuration_set']);
+
+        // A token refreshed while the password was changed, then while the account was signed out.
+        SendingStore::save_credentials(['smtp' => ['password' => 'old'], 'gmail' => ['token' => ['access_token' => 'one', 'email' => 'me@example.com']]]);
+        $on_token = SendingStore::config('gmail')['on_token'];
+        $write(SendingStore::CREDENTIALS_OPTION, SendingStore::encrypt(['smtp' => ['password' => 'new']] + SendingStore::credentials()));
+        $on_token(\MailOptin\Core\EmailSenders\OAuth\Token::from_array(['access_token' => 'two']));
+        $this->assertSame('new', SendingStore::credentials()['smtp']['password']);
+        $this->assertSame('two', SendingStore::credentials()['gmail']['token']['access_token']);
+
+        $write(SendingStore::CREDENTIALS_OPTION, SendingStore::encrypt(['smtp' => ['password' => 'new'], 'gmail' => ['client_id' => 'x']]));
+        $on_token(\MailOptin\Core\EmailSenders\OAuth\Token::from_array(['access_token' => 'three']));
+        $this->assertArrayNotHasKey('token', SendingStore::credentials()['gmail']);
+    }
+
     public function test_sign_up_emails_fall_back_to_wordpress_while_sending_is_stopped()
     {
         SendingStore::save_credentials(['smtp' => ['host' => '127.0.0.1', 'port' => '1', 'encryption' => 'none']]);
