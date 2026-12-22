@@ -66,4 +66,15 @@ class SubscriberFixesTest extends \WP_UnitTestCase
         $this->assertSame(1, Subscribers::query(['search' => 'maya@'])['total']);
         $this->assertSame(0, Subscribers::query(['search' => 'Maya Okoro'])['total']);
     }
+
+    public function test_a_very_long_name_is_cut_not_refused()
+    {
+        $result = Subscription::subscribe('maya@example.org', $this->a, ['first_name' => str_repeat('é', 140)]);
+
+        $this->assertIsArray($result);
+        $this->assertSame(str_repeat('é', 100), Subscribers::get($result['subscriber_id'])['first_name']);
+
+        Subscribers::update($result['subscriber_id'], ['last_name' => str_repeat('n', 140)]);
+        $this->assertSame(100, strlen(Subscribers::get($result['subscriber_id'])['last_name']));
+    }
 }

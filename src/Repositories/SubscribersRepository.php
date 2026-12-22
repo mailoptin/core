@@ -83,6 +83,16 @@ class SubscribersRepository extends AbstractRepository
         );
     }
 
+    /** Names as long as their columns hold; a longer one would fail the whole row. */
+    protected static function fit_names($data)
+    {
+        foreach (['first_name', 'last_name'] as $key) {
+            if (isset($data[$key])) $data[$key] = mb_substr((string)$data[$key], 0, 100);
+        }
+
+        return $data;
+    }
+
     /**
      * @param array $data columns of the subscribers table; email is required.
      *
@@ -102,7 +112,7 @@ class SubscribersRepository extends AbstractRepository
 
         if ( ! is_email($data['email'])) return false;
 
-        $inserted = self::wpdb()->insert(self::table(), $data);
+        $inserted = self::wpdb()->insert(self::table(), self::fit_names($data));
 
         return $inserted ? (int)self::wpdb()->insert_id : false;
     }
@@ -115,7 +125,7 @@ class SubscribersRepository extends AbstractRepository
             $data['email'] = self::normalize_email($data['email']);
         }
 
-        return false !== self::wpdb()->update(self::table(), $data, ['id' => $subscriber_id]);
+        return false !== self::wpdb()->update(self::table(), self::fit_names($data), ['id' => $subscriber_id]);
     }
 
     /**
