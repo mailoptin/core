@@ -150,4 +150,21 @@ class FormSignupTest extends WP_UnitTestCase
         $this->assertCount(2, $this->sent_mail(), 'One for each new list, none for the repeated signup.');
         $this->assertStringContainsString('Events', $this->sent_mail()[1]['body']);
     }
+
+
+    public function test_page_addresses_outside_latin_script_are_kept()
+    {
+        $page = 'https://example.org/%E3%83%96%E3%83%AD%E3%82%B0/?q=%CE%B1';
+        $from = 'android-app://com.google.android.googlequicksearchbox/';
+
+        $this->submit($this->form(['lead_bank_only' => true]), ['email' => 'ann@example.com', 'conversion_page' => $page, 'referrer' => $from]);
+
+        $saved = OptinConversionsRepository::get_conversions_by_email('ann@example.com')[0];
+        $this->assertSame($page, $saved['conversion_page']);
+        $this->assertSame($from, $saved['referrer']);
+
+        // What a view is counted with, and what isn't an address.
+        $view = \MailOptin\Core\sanitize_data(['conversion_page' => $page, 'referrer' => 'data:text/plain,hello', 'tz' => 'Asia/Tokyo<b>']);
+        $this->assertSame(['conversion_page' => $page, 'referrer' => '', 'tz' => 'Asia/Tokyo'], $view);
+    }
 }

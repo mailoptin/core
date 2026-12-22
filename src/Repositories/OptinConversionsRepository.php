@@ -66,7 +66,7 @@ class OptinConversionsRepository extends AbstractRepository
      */
     private static function fit($column, $value)
     {
-        $value = sanitize_text_field($value);
+        $value = in_array($column, ['conversion_page', 'referrer'], true) ? \MailOptin\Core\sanitize_address($value) : sanitize_text_field($value);
         $fits  = self::wpdb()->strip_invalid_text_for_column(self::conversions_table(), $column, $value);
 
         return is_string($fits) ? $fits : $value;
