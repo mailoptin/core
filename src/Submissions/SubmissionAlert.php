@@ -19,7 +19,8 @@ class SubmissionAlert
     public static function count()
     {
         if (null === self::$count) {
-            self::$count = Syncs::count_unsent_submissions(Syncs::now(-self::DAYS * DAY_IN_SECONDS));
+            // Not while another request is still updating the database.
+            self::$count = SubmissionSync::is_ready() ? Syncs::count_unsent_submissions(Syncs::now(-self::DAYS * DAY_IN_SECONDS)) : 0;
         }
 
         return self::$count;

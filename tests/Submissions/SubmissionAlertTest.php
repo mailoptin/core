@@ -13,6 +13,7 @@ class SubmissionAlertTest extends WP_UnitTestCase
     {
         parent::set_up();
         SubmissionAlert::reset();
+        update_option('mo_db_ver', \MailOptin\Core\DBUpdates::DB_VER);
     }
 
     protected function failure($days_ago = 0, $status = Syncs::STATUS_FAILED, $service = 'MailChimpConnect')
@@ -82,5 +83,19 @@ class SubmissionAlertTest extends WP_UnitTestCase
         $this->assertNull($sync['retry_data']);
         $this->assertSame(Syncs::STATUS_FAILED, $sync['status']);
         $this->assertNull($sync['next_attempt_at']);
+    }
+
+    public function test_nothing_is_counted_before_the_table_is_there()
+    {
+        update_option('mo_db_ver', 18);
+        $queries = 0;
+        add_filter('query', function ($query) use (&$queries) {
+            if (strpos($query, 'mo_conversion_syncs')) $queries++;
+
+            return $query;
+        });
+
+        $this->assertSame(0, SubmissionAlert::count());
+        $this->assertSame(0, $queries);
     }
 }
