@@ -354,4 +354,21 @@ class SubscribersPageTest extends WP_UnitTestCase
 
         $this->assertSame(50, apply_filters('set_screen_option_mo_subscribers_per_page', false, 'mo_subscribers_per_page', '50'));
     }
+
+    public function test_links_keep_a_search_and_a_filter_with_special_characters()
+    {
+        $field = \MailOptin\Core\Repositories\CustomFieldsRepository::create(['label' => 'Shop', 'type' => 'text']);
+
+        update_option('mo_db_ver', \MailOptin\Core\DBUpdates::DB_VER);
+$request = ['s' => 'Tom & Jerry+co', 'f' => [['field' => $field, 'op' => 'contains', 'value' => 'Ben & J']]];
+
+        parse_str(wp_parse_url(\MailOptin\Core\Admin\SettingsPage\Subscribers_Import_Page::export_url($request), PHP_URL_QUERY), $export);
+        $this->assertSame('Tom & Jerry+co', $export['s']);
+        $this->assertSame('Ben & J', $export['f'][0]['value']);
+
+        $filters = \MailOptin\Core\Admin\SettingsPage\Subscriber_Filters::from_request($request);
+        parse_str(wp_parse_url(\MailOptin\Core\Admin\SettingsPage\Subscribers_Segments::view_url(['id' => 4, 'filters' => $filters]), PHP_URL_QUERY), $segment);
+        $this->assertSame('Ben & J', $segment['f'][0]['value']);
+        $this->assertSame('4', $segment['segment']);
+    }
 }

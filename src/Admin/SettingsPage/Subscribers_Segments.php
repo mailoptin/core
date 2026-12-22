@@ -21,7 +21,7 @@ class Subscribers_Segments
      */
     public static function view_url($segment)
     {
-        return add_query_arg(Subscriber_Filters::to_query($segment['filters']) + ['segment' => $segment['id']], Subscribers_Page::page_url());
+        return Subscriber_Filters::url($segment['filters'], Subscribers_Page::page_url(), ['segment' => $segment['id']]);
     }
 
     protected static function upsell_link($text, $campaign)
@@ -206,7 +206,7 @@ class Subscribers_Segments
                 if (is_wp_error($result)) {
                     Subscribers_Tags_Fields::set_error($result->get_error_message());
 
-                    return ['error', add_query_arg(Subscriber_Filters::to_query($filters), Subscribers_Page::page_url())];
+                    return ['error', Subscriber_Filters::url($filters, Subscribers_Page::page_url())];
                 }
 
                 return ['segment_saved', $url];
@@ -222,7 +222,7 @@ class Subscribers_Segments
                 if (is_wp_error($result)) {
                     Subscribers_Tags_Fields::set_error($result->get_error_message());
 
-                    return ['error', add_query_arg(Subscriber_Filters::to_query($filters) + ['segment' => $segment_id], Subscribers_Page::page_url())];
+                    return ['error', Subscriber_Filters::url($filters, Subscribers_Page::page_url(), ['segment' => $segment_id])];
                 }
 
                 return ['segment_updated', $url];

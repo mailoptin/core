@@ -49,9 +49,15 @@ class Subscribers_Import_Page
             ];
     }
 
+    /** A link that keeps the list's search and filters, encoded as in Subscriber_Filters::url(). */
+    public static function view_url($request, $view = '')
+    {
+        return add_query_arg(map_deep(self::view_args($request), 'rawurlencode'), Subscribers_Page::page_url($view));
+    }
+
     public static function export_url($request)
     {
-        return add_query_arg(self::view_args($request), Subscribers_Page::page_url('export'));
+        return self::view_url($request, 'export');
     }
 
     protected static function steps_html($current)
@@ -418,7 +424,7 @@ class Subscribers_Import_Page
 
         ob_start();
         ?>
-        <p><a href="<?php echo esc_url(add_query_arg($view, Subscribers_Page::page_url())); ?>">&larr; <?php esc_html_e('Back to the list', 'mailoptin'); ?></a></p>
+        <p><a href="<?php echo esc_url(self::view_url($_GET)); ?>">&larr; <?php esc_html_e('Back to the list', 'mailoptin'); ?></a></p>
         <form method="get" class="mo-card mo-narrow">
             <input type="hidden" name="page" value="<?php echo esc_attr(Subscribers_Page::SLUG); ?>">
             <input type="hidden" name="view" value="export">
