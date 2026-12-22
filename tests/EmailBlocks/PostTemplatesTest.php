@@ -542,4 +542,19 @@ class PostTemplatesTest extends \WP_UnitTestCase
             }
         }
     }
+
+    /** A digest and a new-post email can be drawn in the same request, as when one cron run sends both. */
+    public function test_a_digests_length_is_its_own()
+    {
+        $words = function ($type, $template) {
+            return (int)ER::get_merged_customizer_value(ER::add_email_campaign($template . uniqid(), $type, $template), 'post_content_length');
+        };
+
+        foreach (['Lucid' => 60, 'Folio' => 30] as $template => $length) $this->assertNotSame('', $this->make($template, ER::POSTS_EMAIL_DIGEST));
+
+        $this->assertSame(150, $words(ER::NEW_PUBLISH_POST, 'Lucid'));
+        $this->assertSame(150, $words(ER::NEW_PUBLISH_POST, 'Folio'));
+        $this->assertSame(60, $words(ER::POSTS_EMAIL_DIGEST, 'Lucid'));
+        $this->assertSame(30, $words(ER::POSTS_EMAIL_DIGEST, 'Folio'));
+    }
 }

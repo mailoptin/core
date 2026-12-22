@@ -25,6 +25,19 @@ abstract class AbstractTemplate extends ParentAbstractTemplate
     }
 
     /**
+     * How many words of each post a digest in this template shows, until it's set. Only this template's: other
+     * emails can be drawn in the same request.
+     */
+    protected function default_post_length($words)
+    {
+        $template = (new \ReflectionClass($this))->getShortName();
+
+        add_filter('mailoptin_customizer_email_campaign_post_content_length', function ($length, $defaults = null, $campaign_type = null, $template_class = null) use ($words, $template) {
+            return ER::POSTS_EMAIL_DIGEST === $campaign_type && $template_class === $template ? $words : $length;
+        }, 10, 4);
+    }
+
+    /**
      * HTML structure for single post item
      *
      * @return mixed

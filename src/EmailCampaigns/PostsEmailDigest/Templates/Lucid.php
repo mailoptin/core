@@ -22,9 +22,7 @@ class Lucid extends AbstractTemplate
             return $args;
         });
 
-        add_filter('mailoptin_customizer_email_campaign_post_content_length', function () {
-            return 60;
-        });
+        $this->default_post_length(60);
 
         parent::__construct($email_campaign_id, $posts);
 
