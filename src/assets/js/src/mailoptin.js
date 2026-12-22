@@ -1833,11 +1833,8 @@ var mailoptin_optin = {
                 // return true of optin should display or false otherwise
                 result = (now >= start && now <= end);
 
-                if (result === false) {
-                    $(this).remove();
-                } else {
-                    $(this).mailoptin();
-                }
+                // The rest start with every other campaign, once countdowns and two steps are set up.
+                if (result === false) $(this).remove();
             }
         });
     },
