@@ -1029,8 +1029,8 @@ class OptinCampaignsRepository extends AbstractRepository
 
         OptinCampaignsRepository::delete_settings_by_id($optin_campaign_id);
 
-        OptinCampaignMeta::delete_campaign_meta($optin_campaign_id, 'split_test_parent');
-        \MailOptin\Core\OptinForms\TwoStep::clear_counts($optin_campaign_id);
+        parent::wpdb()->delete(parent::wpdb()->optin_campaignmeta, ['optin_campaign_id' => $optin_campaign_id], ['%d']);
+        wp_cache_delete($optin_campaign_id, 'optin_campaign_meta');
         \MailOptin\Core\OptinForms\Wheel\Spins::delete_campaign($optin_campaign_id);
     }
 

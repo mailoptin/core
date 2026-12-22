@@ -213,4 +213,30 @@ class OptinServerTest extends WP_UnitTestCase
         $this->assertStringContainsString('name="phone"', $html);
         $this->assertStringContainsString('value="the &quot;big&quot; one"', $html);
     }
+
+    public function test_versions_of_a_split_test_are_not_counted_and_nothing_stays_after_deleting()
+    {
+        global $wpdb;
+        $parent = $this->campaign();
+        $list   = new \ReflectionClass(\MailOptin\Core\Admin\SettingsPage\OptinCampaign_List::class);
+        $counts = function () use ($list, $wpdb) {
+            $table = $list->newInstanceWithoutConstructor();
+            foreach (['wpdb' => $wpdb, 'table' => $wpdb->prefix . 'mo_optin_campaigns', 'fqn_lite_themes' => ['lightbox/BareMetal']] as $name => $value) {
+                $p = $list->getProperty($name);
+                $p->setAccessible(true);
+                $p->setValue($table, $value);
+            }
+
+            return [$table->type_counts()[''], count($table->get_optin_campaign(200))];
+        };
+        [$before] = $counts();
+
+        $variant = $this->campaign();
+        \MailOptin\Core\Repositories\OptinCampaignMeta::add_campaign_meta($variant, 'split_test_parent', $parent);
+        (new OptinCampaignStat($variant))->save('impression');
+        $this->assertSame([$before, $before], $counts());
+
+        Repository::delete_optin_campaign($variant);
+        $this->assertSame('0', $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $wpdb->optin_campaignmeta WHERE optin_campaign_id = %d", $variant)));
+    }
 }
