@@ -51,7 +51,8 @@ class CloneEmailCampaign
         $settings['activate_email_campaign'] = false;
 
         if (EmailCampaignRepository::is_newsletter($new_email_campaign_id)) {
-            $settings['email_campaign_title'] = $new_email_campaign_name;
+            // A broadcast's subject, which is its name until one is written.
+            $settings['email_campaign_title'] = $settings['email_campaign_title'] ?? $clone_meta_data['name'];
         }
 
         return EmailCampaignRepository::save_settings_by_id($new_email_campaign_id, $settings);

@@ -148,4 +148,20 @@ class NewPostSendingTest extends WP_UnitTestCase
 
         $this->assertStringContainsString('<title>New: Save $10 &amp; more</title>', $this->logs()[0]->content_html);
     }
+
+    public function test_a_copied_broadcast_keeps_its_subject()
+    {
+        global $wpdb;
+
+        foreach (['Spring sale 1' => 'Spring sale 1', 'Spring sale 2' => '20% off all tulips'] as $name => $subject) {
+            $broadcast = ER::add_email_campaign($name, ER::NEWSLETTER, 'Lucid');
+            if ($name !== $subject) ER::update_settings_by_id($broadcast, ['email_campaign_title' => $subject]);
+
+            (new \MailOptin\Core\Admin\SettingsPage\CloneEmailCampaign($broadcast))->forge();
+            $copy = $wpdb->get_row("SELECT * FROM {$wpdb->prefix}" . Core::email_campaigns_table_name . ' ORDER BY id DESC LIMIT 1');
+
+            $this->assertSame("$name - Copy", $copy->name);
+            $this->assertSame($subject, Broadcasts::subject($copy->id));
+        }
+    }
 }
