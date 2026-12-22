@@ -169,7 +169,9 @@ class SubscribersRepository extends AbstractRepository
         if ( ! empty($args['search'])) {
             $like     = '%' . self::wpdb()->esc_like($args['search']) . '%';
             $fields   = $tags_ready ? ' OR EXISTS (SELECT 1 FROM ' . CustomFieldsRepository::values_table() . ' fv WHERE fv.subscriber_id = s.id AND fv.value_text LIKE %s)' : '';
-            $where[]  = "(s.email LIKE %s OR s.first_name LIKE %s OR s.last_name LIKE %s$fields)";
+            // The list shows them joined.
+            $where[]  = "(s.email LIKE %s OR s.first_name LIKE %s OR s.last_name LIKE %s OR CONCAT_WS(' ', s.first_name, s.last_name) LIKE %s$fields)";
+            $params[] = $like;
             $params[] = $like;
             $params[] = $like;
             $params[] = $like;

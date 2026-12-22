@@ -56,4 +56,14 @@ class SubscriberFixesTest extends \WP_UnitTestCase
 
         $this->assertSame(Subscription::ADMIN_CONFIRMATION_SENT, Subscription::add_by_admin('cleo@example.org', [$this->a]));
     }
+
+    public function test_a_full_name_can_be_searched()
+    {
+        $id = $this->person('maya@example.org', []);
+        Subscribers::update($id, ['first_name' => 'Maya', 'last_name' => 'Oduya']);
+
+        $this->assertSame(1, Subscribers::query(['search' => 'Maya Oduya'])['total']);
+        $this->assertSame(1, Subscribers::query(['search' => 'maya@'])['total']);
+        $this->assertSame(0, Subscribers::query(['search' => 'Maya Okoro'])['total']);
+    }
 }
