@@ -1896,7 +1896,7 @@ JS;
 .mo-auto{max-width:1200px}
 .mo-auto .mo-back{margin:12px 0 4px}
 .mo-auto .num{text-align:right;font-variant-numeric:tabular-nums}
-.mo-auto-list .mo-col-status{width:80px}.mo-auto-list .mo-col-name{width:22%}.mo-auto-list .mo-col-starts{width:24%}.mo-auto-list .mo-col-actions{width:170px}
+.mo-auto-list .mo-col-status{width:60px}.mo-auto-list .num{width:62px}.mo-auto-list .mo-col-actions{width:170px}
 .mo-auto-envelopes{margin-top:4px}.mo-auto-envelopes .dashicons{color:#2271b1;font-size:16px;width:16px;height:16px;margin-right:2px}.mo-auto-envelopes .dashicons.off{color:#c3c4c7}
 .mo-auto .mo-inline-form{display:inline}
 .mo-auto-empty{background:#fff;border:1px solid #c3c4c7;border-radius:4px;padding:24px 28px;max-width:640px;margin-top:16px}
