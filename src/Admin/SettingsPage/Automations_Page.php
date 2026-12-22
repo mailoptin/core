@@ -198,6 +198,10 @@ class Automations_Page
             $html .= UI::note(esc_html($warning), 'warn');
         }
 
+        if (get_transient(Engine::IP_LIMIT_NOTICE)) {
+            $html .= UI::note(esc_html__('In the last day, more sign-ups or guest carts came from one IP address in an hour than an automation starts for, so it left some out. This is often a bot, or people sharing a connection. If it keeps happening, your site may be behind a proxy that hides visitors\' own addresses: ask your host.', 'mailoptin'), 'warn');
+        }
+
         $error = get_transient('mo_automation_error_' . get_current_user_id());
 
         if ($error) {

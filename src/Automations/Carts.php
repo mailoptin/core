@@ -255,15 +255,7 @@ class Carts
     protected static function ip_allows()
     {
         // The connecting address, as the other rate limits use: forwarded-for headers are the sender's to set.
-        $ip  = Subscription::request_ip();
-        $key = 'mo_cart_ip_' . md5((string)$ip);
-        $n   = (int)get_transient($key);
-
-        if ($n >= self::IP_HOURLY_LIMIT) return false;
-
-        set_transient($key, $n + 1, HOUR_IN_SECONDS);
-
-        return true;
+        return Engine::ip_allows('mo_cart_ip_', Subscription::request_ip(), self::IP_HOURLY_LIMIT);
     }
 
     public function checkout_script()

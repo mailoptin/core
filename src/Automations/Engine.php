@@ -54,6 +54,9 @@ class Engine
 
     /** On an automation email's campaign log: the email campaign it was rendered from. */
     const LOG_META_KEY = 'mo_automation_email_campaign_id';
+
+    /** Set for a day when the limit per IP address kept an automation from starting. */
+    const IP_LIMIT_NOTICE = 'mo_automation_ip_limit_reached';
     const LOG_RENDERED_KEY = 'mo_automation_rendered_at';
 
     /**
@@ -178,6 +181,31 @@ class Engine
         if ( ! empty($started)) self::ensure_tick();
 
         return $started;
+    }
+
+    /**
+     * Count one more start from the visitor's IP address, unless it has had its share for the hour.
+     *
+     * @param string $prefix transient name, without the address
+     *
+     * @return bool whether it may go ahead
+     */
+    public static function ip_allows($prefix, $ip, $limit)
+    {
+        $key  = $prefix . md5((string)$ip);
+        $seen = get_transient($key);
+        // Counted from the first: a steady trickle of visitors doesn't keep the hour from ending.
+        $seen = is_array($seen) && $seen[1] > time() ? $seen : [0, time() + HOUR_IN_SECONDS];
+
+        if ($seen[0] >= $limit) {
+            set_transient(self::IP_LIMIT_NOTICE, 1, DAY_IN_SECONDS);
+
+            return false;
+        }
+
+        set_transient($key, [$seen[0] + 1, $seen[1]], max(1, $seen[1] - time()));
+
+        return true;
     }
 
     /**

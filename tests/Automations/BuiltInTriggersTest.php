@@ -759,4 +759,45 @@ class BuiltInTriggersTest extends EngineTest
         TagsRepository::add_to_subscribers([$new], [Subscribers::get_by_email('after@example.org')['id']]);
         $this->assertContains('after@example.org', array_column($this->runs($id), 'email'));
     }
+
+    public function test_people_who_confirmed_are_not_held_to_the_limit_per_address()
+    {
+        $list     = ListsRepository::create(['name' => 'Confirmed', 'double_optin' => 1]);
+        $campaign = \MailOptin\Core\Repositories\OptinCampaignsRepository::add_optin_campaign(wp_generate_password(10, false), 'Office', 'BareMetal', 'inpost');
+        $id       = $this->automation_for('optin_signup', ['optin_campaign_id' => $campaign], [$this->email_step('Hi')]);
+        $_SERVER['REMOTE_ADDR'] = '203.0.113.77';
+        $limit = function () { return 1; };
+        add_filter('mailoptin_optin_signup_trigger_ip_limit', $limit);
+
+        foreach (['a@example.org', 'b@example.org', 'c@example.org'] as $email) {
+            Subscription::subscribe($email, $list);
+            Subscribers::confirm(Subscribers::get_by_email($email)['id']);
+            $this->signup($campaign, $email);
+        }
+        $this->assertCount(3, $this->runs($id));
+        $this->assertFalse(get_transient(Engine::IP_LIMIT_NOTICE));
+
+        $this->signup($campaign, 'x@example.org');
+        $this->signup($campaign, 'y@example.org');
+        $this->assertCount(4, $this->runs($id));
+        $this->assertNotFalse(get_transient(Engine::IP_LIMIT_NOTICE), 'And the Automations screen says so.');
+
+        remove_filter('mailoptin_optin_signup_trigger_ip_limit', $limit);
+        unset($_SERVER['REMOTE_ADDR']);
+    }
+
+    public function test_the_hour_of_the_limit_ends_an_hour_after_it_began()
+    {
+        $this->assertTrue(Engine::ip_allows('mo_test_ip_', '203.0.113.5', 2));
+        $key = 'mo_test_ip_' . md5('203.0.113.5');
+        list(, $ends) = get_transient($key);
+
+        set_transient($key, [1, $ends - 600]);
+        $this->assertTrue(Engine::ip_allows('mo_test_ip_', '203.0.113.5', 2));
+        $this->assertSame($ends - 600, get_transient($key)[1], 'Another one does not start it over.');
+        $this->assertFalse(Engine::ip_allows('mo_test_ip_', '203.0.113.5', 2));
+
+        set_transient($key, [2, time() - 1]);
+        $this->assertTrue(Engine::ip_allows('mo_test_ip_', '203.0.113.5', 2));
+    }
 }
