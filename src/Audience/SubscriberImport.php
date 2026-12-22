@@ -198,8 +198,10 @@ class SubscriberImport
 
         $lines = [];
         while (count($lines) < 5 && false !== ($line = fgets($handle))) $lines[] = $line;
-        $delimiter = self::detect_delimiter(implode('', $lines));
-        rewind($handle);
+        // Excel puts the delimiter on a line of its own above the column names: sep=;
+        $sep       = preg_match('/^"?sep=([,;|\t])"?\s*$/i', $lines[0] ?? '', $m) ? strlen($lines[0]) : 0;
+        $delimiter = $sep ? $m[1] : self::detect_delimiter(implode('', $lines));
+        fseek($handle, $sep);
 
         $headers = fgetcsv($handle, 0, $delimiter, '"', '');
         $offset  = ftell($handle);
