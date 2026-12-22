@@ -2,6 +2,8 @@
 
 namespace MailOptin\Core\Admin\Customizer;
 
+use MailOptin\Core\PluginSettings\Settings;
+
 class SafeModeMUInstaller
 {
     private $mu_plugin_filename = 'mailoptin-customizer-optimizer.php';
@@ -158,7 +160,8 @@ new MailOptinCustomizerIntegration();';
     }
 
     /**
-     * Get WP_Filesystem instance
+     * WordPress's filesystem, or false when it can't write files directly: it would need FTP details nobody
+     * is asked for here.
      */
     private function get_filesystem()
     {
@@ -169,7 +172,7 @@ new MailOptinCustomizerIntegration();';
             WP_Filesystem();
         }
 
-        return $wp_filesystem;
+        return ! empty($wp_filesystem) && 'direct' === $wp_filesystem->method ? $wp_filesystem : false;
     }
 
     /**
@@ -179,6 +182,8 @@ new MailOptinCustomizerIntegration();';
     {
         $filesystem     = $this->get_filesystem();
         $mu_plugins_dir = WPMU_PLUGIN_DIR;
+
+        if ( ! $filesystem) return false;
 
         if ( ! $filesystem->exists($mu_plugins_dir)) {
             if ( ! $filesystem->mkdir($mu_plugins_dir, FS_CHMOD_DIR)) {
@@ -231,17 +236,9 @@ new MailOptinCustomizerIntegration();';
      */
     private function get_mu_plugin_version()
     {
-        $filesystem     = $this->get_filesystem();
         $mu_plugin_path = WPMU_PLUGIN_DIR . '/' . $this->mu_plugin_filename;
 
-        if ($filesystem->exists($mu_plugin_path)) {
-            $content = $filesystem->get_contents($mu_plugin_path);
-            if (preg_match('/Version:\s*([0-9\.]+)/', $content, $matches)) {
-                return $matches[1];
-            }
-        }
-
-        return false;
+        return file_exists($mu_plugin_path) ? get_file_data($mu_plugin_path, ['version' => 'Version'])['version'] : '';
     }
 
     /**
@@ -249,19 +246,10 @@ new MailOptinCustomizerIntegration();';
      */
     public function check_mu_plugin_status()
     {
-        $filesystem     = $this->get_filesystem();
-        $mu_plugin_path = WPMU_PLUGIN_DIR . '/' . $this->mu_plugin_filename;
+        // It does nothing without safe mode.
+        if ('true' !== Settings::instance()->enable_safe_mode()) return;
 
-        // If plugin doesn't exist, install it
-        if ( ! $filesystem->exists($mu_plugin_path)) {
-            $this->install_mu_plugin();
-
-            return;
-        }
-
-        // Check version and update if necessary
-        $installed_version = $this->get_mu_plugin_version();
-        if ($installed_version && version_compare($installed_version, $this->current_version, '<')) {
+        if (version_compare($this->get_mu_plugin_version(), $this->current_version, '<')) {
             $this->install_mu_plugin();
         }
     }
