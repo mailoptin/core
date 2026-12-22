@@ -124,6 +124,11 @@ class Base
         Automations\Stores\Stores::init();
         Audience\PersonalData::get_instance();
         Audience\ImportConfirmations::get_instance();
+
+        foreach (['mo_leadbank_unsubscribers', 'mo_memberpress_unsubscribers', 'mo_wp_user_unsubscribers'] as $option) {
+            add_filter('option_' . $option, [Repositories\SuppressionRepository::class, 'encoded_list']);
+        }
+
         Audience\PreferenceCentre::get_instance();
         Audience\SubscriberImport::get_instance();
         \MailOptin\MailOptinConnect\Connect::get_instance();

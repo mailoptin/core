@@ -92,6 +92,23 @@ class SuppressionRepository extends AbstractRepository
     }
 
     /**
+     * The unsubscribe lists from before this table hold base64 addresses, and everything that sends to
+     * those people looks for them that way. The MailOptin Unsubscribers add-on (1.3.0) rewrote the lists
+     * with plain addresses, so those are encoded again whenever a list is read.
+     *
+     * @param mixed $list the option's value
+     */
+    public static function encoded_list($list)
+    {
+        if ( ! is_array($list)) return $list;
+
+        return array_map(function ($email) {
+            // Base64 never has an "@".
+            return is_string($email) && false !== strpos($email, '@') ? base64_encode($email) : $email;
+        }, $list);
+    }
+
+    /**
      * Lift an unsubscribe recorded by one of these sources only. A bounce or complaint is never lifted.
      *
      * @param string[] $sources
