@@ -289,9 +289,9 @@ class SegmentsRepository extends AbstractRepository
     }
 
     /**
-     * Email campaigns limited to a segment.
+     * Email campaigns and automations limited to a segment.
      *
-     * @return array campaign id => name
+     * @return array campaign ID, or "automation-" and its ID => name
      */
     public static function used_by($segment_id)
     {
@@ -306,6 +306,10 @@ class SegmentsRepository extends AbstractRepository
             $name = EmailCampaignRepository::get_email_campaign_name($campaign_id);
 
             if (null !== $name) $used[(int)$campaign_id] = $name;
+        }
+
+        foreach (AutomationsRepository::is_ready() ? AutomationsRepository::all() : [] as $automation) {
+            if ((int)($automation['audience']['segment_id'] ?? 0) === (int)$segment_id) $used['automation-' . $automation['id']] = $automation['name'] ?: __('(no name)', 'mailoptin');
         }
 
         return $used;

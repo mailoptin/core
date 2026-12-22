@@ -247,7 +247,7 @@ class Subscribers_Segments
                 check_admin_referer('mo_delete_segment_' . $segment_id);
 
                 if ( ! empty(Segments::used_by($segment_id))) {
-                    Subscribers_Tags_Fields::set_error(__('That segment is used by a campaign. Choose another audience in the campaign first.', 'mailoptin'));
+                    Subscribers_Tags_Fields::set_error(__('That segment is used by a campaign or an automation. Choose another audience there first.', 'mailoptin'));
 
                     return ['error', $url];
                 }
