@@ -347,6 +347,13 @@ class SendingSettings
         $current = self::service();
         $name    = 'mailoptin_settings[' . self::SERVICE_SETTING . ']';
 
+        // A service chosen on Pro stays chosen without it (on Standard, or a lapsed license), so it's
+        // back when Pro is: saving these settings mustn't switch it to WordPress. Emails go through
+        // WordPress meanwhile. Choosing another card replaces it.
+        $chosen = \MailOptin\Core\Sending\SendingStore::chosen();
+        $held   = ! $premium && isset(self::SERVICES[$chosen]) ? $chosen : '';
+        $marked = '' !== $held ? $held : $current;
+
         $cards = [
             'wp_mail'      => [__('WordPress (wp_mail)', 'mailoptin'), __('Your site\'s own mailer, or the SMTP plugin it uses. No bounce handling.', 'mailoptin')],
             'gmail'        => [__('Gmail', 'mailoptin'), __('Send as your Gmail or Google Workspace address, signed in with Google.', 'mailoptin')],
@@ -359,10 +366,19 @@ class SendingSettings
 
         ob_start();
         ?>
+        <?php if ('' !== $held) : ?>
+            <div class="notice notice-warning inline"><p><?php echo esc_html(sprintf(
+                __('%1$s is chosen, but needs %2$s: emails go through WordPress until %2$s is active.', 'mailoptin'),
+                self::SERVICES[$held],
+                \MailOptin\Core\Admin\UI::upgrade_name()
+            )); ?></p></div>
+            <?php // First, so a card chosen below replaces it: the last value of a name is the one saved. ?>
+            <input type="hidden" name="<?php echo esc_attr($name); ?>" value="<?php echo esc_attr($held); ?>">
+        <?php endif; ?>
         <div class="mo-services">
             <?php foreach ($cards as $id => list($label, $description)) : $free = 'wp_mail' === $id || \MailOptin\Core\Sending\SendingStore::is_ours($id); $locked = ! $premium && ! $free; ?>
-                <label class="mo-service<?php echo $current === $id ? ' is-on' : ''; ?><?php echo $locked ? ' is-locked' : ''; ?>">
-                    <input type="radio" name="<?php echo esc_attr($name); ?>" value="<?php echo esc_attr($id); ?>" <?php checked($current, $id); ?> <?php disabled($locked); ?>>
+                <label class="mo-service<?php echo $marked === $id ? ' is-on' : ''; ?><?php echo $locked ? ' is-locked' : ''; ?>">
+                    <input type="radio" name="<?php echo esc_attr($name); ?>" value="<?php echo esc_attr($id); ?>" <?php checked($marked, $id); ?> <?php disabled($locked); ?>>
                     <strong><?php echo esc_html($label); ?></strong>
                     <?php if ( ! $free) : ?><span class="mo-premium-pill"><?php echo esc_html(\MailOptin\Core\Admin\UI::upgrade_badge()); ?></span><?php endif; ?>
                     <span class="description"><?php echo esc_html($description); ?></span>

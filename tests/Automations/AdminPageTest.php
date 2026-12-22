@@ -354,6 +354,26 @@ class AdminPageTest extends EngineTest
         $this->assertStringNotContainsString('Add New', $html);
     }
 
+    public function test_without_pro_live_automations_are_said_to_be_paused()
+    {
+        $this->automation([$this->email_step()]);
+        $this->automation([$this->email_step()]);
+        Repo::create(['name' => 'Draft', 'trigger_id' => 'test_event', 'status' => Repo::STATUS_DRAFT]);
+
+        remove_all_filters('mailoptin_automations_available');
+        add_filter('mailoptin_automations_available', '__return_false');
+
+        $html = $this->render([]);
+
+        $this->assertStringContainsString('2 automations are paused: their emails won&#039;t send until MailOptin Pro is active, and any more than 7 days late by then are skipped.', $html);
+        $this->assertStringContainsString('Get MailOptin Pro', $html);
+
+        // None live: nothing to say.
+        global $wpdb;
+        $wpdb->query('UPDATE ' . Repo::table() . " SET status = 'draft'");
+        $this->assertStringNotContainsString('paused', $this->render([]));
+    }
+
     public function test_emails_added_to_a_live_automation_start_paused()
     {
         $id    = $this->automation([$this->email_step('A'), ['type' => Repo::STEP_WAIT, 'settings' => ['amount' => 1, 'unit' => 'days']], $this->email_step('B')]);
