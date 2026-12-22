@@ -34,12 +34,12 @@ class OptinConversionsRepository extends AbstractRepository
             array(
                 'optin_id'        => absint(moVar($data, 'optin_campaign_id', 0)),
                 'optin_type'      => sanitize_text_field(moVar($data, 'optin_campaign_type', '')),
-                'name'            => sanitize_text_field(moVar($data, 'name', '')),
+                'name'            => self::fit('name', moVar($data, 'name', '')),
                 'email'           => sanitize_text_field(moVar($data, 'email', '')),
                 'custom_fields'   => sanitize_text_field(moVar($data, 'custom_fields', '[]')),
-                'user_agent'      => sanitize_text_field(moVar($data, 'user_agent', '')),
-                'conversion_page' => sanitize_text_field(moVar($data, 'conversion_page', '')),
-                'referrer'        => sanitize_text_field(moVar($data, 'referrer', '')),
+                'user_agent'      => self::fit('user_agent', moVar($data, 'user_agent', '')),
+                'conversion_page' => self::fit('conversion_page', moVar($data, 'conversion_page', '')),
+                'referrer'        => self::fit('referrer', moVar($data, 'referrer', '')),
                 'meta_data'       => sanitize_text_field(moVar($data, 'meta_data', '[]')),
                 'date_added'      => current_time('mysql'),
             ),
@@ -58,6 +58,18 @@ class OptinConversionsRepository extends AbstractRepository
         );
 
         return ! $response ? $response : self::wpdb()->insert_id;
+    }
+
+    /**
+     * The database refuses a whole row when a value is too long for its column or has characters the
+     * column can't hold. Browser names and page addresses often are, so they are cut to what fits.
+     */
+    private static function fit($column, $value)
+    {
+        $value = sanitize_text_field($value);
+        $fits  = self::wpdb()->strip_invalid_text_for_column(self::conversions_table(), $column, $value);
+
+        return is_string($fits) ? $fits : $value;
     }
 
     /**
@@ -84,12 +96,12 @@ class OptinConversionsRepository extends AbstractRepository
         $update_data = array(
             'optin_id'        => absint(moVar($data, 'optin_campaign_id', 0)),
             'optin_type'      => sanitize_text_field(moVar($data, 'optin_campaign_type', '')),
-            'name'            => sanitize_text_field(moVar($data, 'name', '')),
+            'name'            => self::fit('name', moVar($data, 'name', '')),
             'email'           => sanitize_text_field(moVar($data, 'email', '')),
             'custom_fields'   => sanitize_text_field(moVar($data, 'custom_fields', '[]')),
-            'user_agent'      => sanitize_text_field(moVar($data, 'user_agent', '')),
-            'conversion_page' => sanitize_text_field(moVar($data, 'conversion_page', '')),
-            'referrer'        => sanitize_text_field(moVar($data, 'referrer', '')),
+            'user_agent'      => self::fit('user_agent', moVar($data, 'user_agent', '')),
+            'conversion_page' => self::fit('conversion_page', moVar($data, 'conversion_page', '')),
+            'referrer'        => self::fit('referrer', moVar($data, 'referrer', '')),
             'meta_data'       => sanitize_text_field(moVar($data, 'meta_data', '[]'))
         );
 

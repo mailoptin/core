@@ -92,4 +92,37 @@ class FormSignupTest extends WP_UnitTestCase
         $this->assertSame("D'Angelo \"Dee\" O'Neil", OptinConversionsRepository::get_conversions_by_email("o'brien@example.com")[0]['name']);
         $this->assertSame("D'Angelo", Subscribers::get_by_email("o'brien@example.com")['first_name']);
     }
+
+    public function test_values_that_do_not_fit_are_cut_instead_of_losing_the_submission()
+    {
+        $form = $this->form(['lead_bank_only' => true]);
+
+        $response = $this->submit($form, [
+            'email'           => 'ann@example.com',
+            'name'            => str_repeat('é', 200),
+            'user_agent'      => str_repeat('Mozilla ', 40),
+            'conversion_page' => 'https://example.org/?fbclid=' . str_repeat('a', 400),
+            'referrer'        => 'https://example.com/?gclid=' . str_repeat('b', 400),
+        ]);
+
+        $this->assertTrue($response['success']);
+
+        $saved = OptinConversionsRepository::get_conversions_by_email('ann@example.com')[0];
+        $this->assertSame(128, mb_strlen($saved['name']));
+        $this->assertStringStartsWith('https://example.org/?fbclid=a', $saved['conversion_page']);
+
+        OptinConversionsRepository::update($saved['id'], array_merge($saved, ['user_agent' => str_repeat('x', 500)]));
+        $this->assertSame(150, strlen(OptinConversionsRepository::get_conversions_by_email('ann@example.com')[0]['user_agent']));
+    }
+
+    public function test_a_submission_that_could_not_be_saved_is_not_reported_as_received()
+    {
+        $form = $this->form(['lead_bank_only' => true]);
+
+        // longer than the email column
+        $response = $this->submit($form, ['email' => 'ann@' . str_repeat('a.', 100) . 'com']);
+
+        $this->assertFalse($response['success']);
+        $this->assertNotEmpty($response['message']);
+    }
 }

@@ -988,7 +988,13 @@ class AjaxHandler
         // kick-in if only lead bank should be used
         if ($lead_bank_only === true) {
 
-            if ( ! self::is_leadbank_disabled() && $conversionRepoResponse) self::track_conversion($optin_campaign_id, $lead_data);
+            if ( ! self::is_leadbank_disabled()) {
+
+                // nothing else has it, so don't tell the visitor it went through.
+                if ( ! $conversionRepoResponse) return AbstractConnect::ajax_failure();
+
+                self::track_conversion($optin_campaign_id, $lead_data);
+            }
 
             do_action('mailoptin_optin_subscription_succeeded', $optin_campaign_id, $conversion_data, $lead_data);
 
