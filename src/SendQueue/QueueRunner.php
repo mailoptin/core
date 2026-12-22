@@ -109,6 +109,9 @@ class QueueRunner
 
     public function is_sending($campaign_log_id)
     {
+        // Another request may have paused it since this one started.
+        wp_cache_delete($campaign_log_id, 'campaign_log_meta');
+
         return self::STATE_SENDING === AbstractCampaignLogMeta::get_campaignlog_meta($campaign_log_id, self::STATE_META_KEY);
     }
 
@@ -272,7 +275,7 @@ class QueueRunner
 
         while ( ! empty($rows)) {
 
-            if (time() >= $deadline || self::blocked()) {
+            if (time() >= $deadline || self::blocked() || ! $this->is_sending($campaign_log_id)) {
                 // Hand back unstarted rows now rather than waiting for the lease to expire.
                 foreach ($rows as $row) Queue::release($row['id'], $this->worker_id);
                 break;

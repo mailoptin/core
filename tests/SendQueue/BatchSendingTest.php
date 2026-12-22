@@ -100,6 +100,24 @@ class BatchSendingTest extends WP_UnitTestCase
         $this->assertSame(5, Queue::counts($this->campaign_log_id)['sent']);
     }
 
+    public function test_pausing_stops_a_run_in_progress()
+    {
+        global $wpdb;
+
+        $this->sender->result_for = function () use ($wpdb) {
+            // Pause clicked in another request: only the database knows.
+            $wpdb->update($wpdb->prefix . 'mo_campaign_logmeta', ['meta_value' => QueueRunner::STATE_PAUSED], ['campaign_log_id' => $this->campaign_log_id, 'meta_key' => QueueRunner::STATE_META_KEY]);
+
+            return true;
+        };
+
+        $this->start(['a@x.example', 'b@x.example', 'c@x.example', 'd@x.example', 'e@x.example']);
+        QueueRunner::get_instance()->process($this->campaign_log_id);
+
+        $this->assertCount(1, $this->sender->calls, 'The batch that was going out, and no more.');
+        $this->assertSame(3, Queue::counts($this->campaign_log_id)['pending']);
+    }
+
     public function test_keeps_to_the_per_second_limit()
     {
         $this->sender->batch      = 500;
