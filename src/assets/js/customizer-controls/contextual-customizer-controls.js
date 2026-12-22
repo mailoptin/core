@@ -540,6 +540,9 @@
                     .attr('type', 'button')
                     .addClass('button change-theme mo-change-theme-button');
 
+            // The campaign's name ends where the button starts.
+            $('#customize-info .panel-title').css('max-width', 'calc(100% - ' + Math.ceil($(switchThemesButton).outerWidth()) + 'px)');
+
             //... which when clicked loads optin themes
             $(switchThemesButton).on('click', function (e) {
                 e.preventDefault();
