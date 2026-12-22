@@ -2,6 +2,7 @@
 
 namespace MailOptin\Tests\Core\Automations;
 
+use MailOptin\Core\Automations\Carts as CartRecorder;
 use MailOptin\Core\Automations\Engine;
 use MailOptin\Core\Automations\Triggers\WooCartAbandoned;
 use MailOptin\Core\Repositories\AutomationsRepository as Repo;
@@ -202,6 +203,16 @@ class CartsTest extends EngineTest
 
         Carts::update($older, ['order_id' => 99]);
         $this->assertSame($older, Carts::for_order(99, 'buyer@example.org', false)['id'], 'The checked-out cart first.');
+    }
+
+    public function test_a_discount_or_a_new_quantity_does_not_make_it_another_cart()
+    {
+        $bulbs = ['product_id' => 1, 'variation_id' => 0, 'quantity' => 2, 'line_total' => 32.5];
+        $mix   = ['product_id' => 2, 'variation_id' => 7, 'quantity' => 1, 'line_total' => 10];
+
+        $this->assertTrue(CartRecorder::same_products([$bulbs, $mix], [$mix, ['quantity' => 1, 'line_total' => 14.6] + $bulbs]));
+        $this->assertFalse(CartRecorder::same_products([$bulbs], [$bulbs, $mix]));
+        $this->assertFalse(CartRecorder::same_products([$mix], [['variation_id' => 8] + $mix]));
     }
 
     public function test_the_carts_screen_views_and_recovery_numbers()

@@ -27,6 +27,7 @@ class Carts
     const SESSION_EMAIL = 'mo_cart_email';
     const SESSION_HASH = 'mo_cart_hash';
     const SESSION_EMAILS_TRIED = 'mo_cart_emails_tried';
+    const SESSION_RESTORED = 'mo_cart_restored';
 
     const RESTORE_ARG = 'mo_cart_restore';
 
@@ -177,8 +178,10 @@ class Carts
         $key  = self::session_key();
         $cart = Carts_Repo::get_by_session($key);
 
-        // An abandoned cart whose emails are over: this is a new cart, not more of that one.
-        if ($cart && Carts_Repo::STATUS_ACTIVE !== $cart['status'] && ! Carts_Repo::has_active_run($cart['id'])) {
+        // An abandoned cart whose emails are over: with other products this is a new cart, not more of that
+        // one. A discount code or shipping changes only the total, and its restore link brings it back.
+        if ($cart && Carts_Repo::STATUS_ACTIVE !== $cart['status'] && ! Carts_Repo::has_active_run($cart['id'])
+            && (int)$session->get(self::SESSION_RESTORED) !== $cart['id'] && ! self::same_products($cart['items'], $items)) {
             Carts_Repo::release_session($key, false);
         }
 
@@ -193,6 +196,21 @@ class Carts
         ]);
 
         self::schedule_check(time() + self::shortest_delay() * MINUTE_IN_SECONDS + MINUTE_IN_SECONDS);
+    }
+
+    /** Whether two carts hold the same products, in any quantity or order. */
+    public static function same_products($a, $b)
+    {
+        $products = function ($items) {
+            $ids = array_map(function ($item) {
+                return absint($item['product_id'] ?? 0) . '-' . absint($item['variation_id'] ?? 0);
+            }, (array)$items);
+            sort($ids);
+
+            return array_values(array_unique($ids));
+        };
+
+        return $products($a) === $products($b);
     }
 
     public function emptied()
@@ -367,22 +385,24 @@ class Carts
         if ($cart && Carts_Repo::STATUS_RECOVERED !== $cart['status'] && WC()->cart->is_empty()
             && Tokens::check('cart_restore', [$cart['id'], $cart['email']], (string)wp_unslash($_GET['mo_token'] ?? ''))) {
 
+            $session = self::session();
+            $key     = self::session_key();
+
+            // This browser now holds the cart, so its order recovers it; unless it already has one. Before
+            // the products are added, which would record them as a new cart.
+            if ($session && '' !== $key && ($key === $cart['session_key'] || ! Carts_Repo::get_by_session($key))) {
+                Carts_Repo::update($cart['id'], ['session_key' => $key]);
+                if ( ! $session->get(self::SESSION_EMAIL)) $session->set(self::SESSION_EMAIL, $cart['email']);
+                $session->set(self::SESSION_HASH, null);
+                $session->set(self::SESSION_RESTORED, $cart['id']);
+            }
+
             foreach ($cart['items'] as $item) {
                 $product = wc_get_product($item['variation_id'] ?: $item['product_id']);
 
                 if ( ! $product || ! $product->is_purchasable()) continue;
 
                 WC()->cart->add_to_cart($item['product_id'], max(1, (int)$item['quantity']), $item['variation_id'], (array)$item['variation']);
-            }
-
-            $session = self::session();
-            $key     = self::session_key();
-
-            // This browser now holds the cart, so its order recovers it; unless it already has one.
-            if ($session && '' !== $key && $key !== $cart['session_key'] && ! Carts_Repo::get_by_session($key)) {
-                Carts_Repo::update($cart['id'], ['session_key' => $key]);
-                if ( ! $session->get(self::SESSION_EMAIL)) $session->set(self::SESSION_EMAIL, $cart['email']);
-                $session->set(self::SESSION_HASH, null);
             }
         }
 
