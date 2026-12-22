@@ -23,6 +23,17 @@ trait CustomizerTrait
     }
 
     /**
+     * WordPress opens the Customizer to everyone who can change themes, WooCommerce's shop managers too.
+     * Campaigns are for the people who can use MailOptin's own pages.
+     */
+    protected function check_access()
+    {
+        if ( ! current_user_can(\MailOptin\Core\get_capability())) {
+            wp_die(esc_html__('Sorry, you are not allowed to edit this campaign.', 'mailoptin'), '', ['response' => 403]);
+        }
+    }
+
+    /**
      * @param \WP_Customize_Manager $wp_customize
      */
     public function register_custom_section($wp_customize)
