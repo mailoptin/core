@@ -70,4 +70,21 @@ class OptinServerTest extends WP_UnitTestCase
             $this->assertTrue($shows($url, $never), $url);
         }
     }
+
+    public function test_switched_off_campaigns_cost_no_queries()
+    {
+        for ($i = 0; $i < 5; $i++) $this->campaign(['activate_optin' => false]);
+        delete_transient('mo_get_optin_ids_footer_display');
+        wp_cache_flush();
+
+        $queries = 0;
+        add_filter('query', function ($query) use (&$queries) {
+            if (strpos($query, 'optin_campaignmeta')) $queries++;
+
+            return $query;
+        });
+        FrontEndOutput::get_instance()->load_optin();
+
+        $this->assertSame(1, $queries);
+    }
 }
