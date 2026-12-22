@@ -499,6 +499,9 @@ class Subscription
         foreach (Subscribers::get_memberships($subscriber_id) as $membership) {
             if ($list_id && (int)$membership['list_id'] !== (int)$list_id) continue;
 
+            // Left already: a second click keeps the first date.
+            if (Subscribers::STATUS_UNSUBSCRIBED === $membership['status']) continue;
+
             Subscribers::set_membership($subscriber_id, $membership['list_id'], Subscribers::STATUS_UNSUBSCRIBED);
         }
 

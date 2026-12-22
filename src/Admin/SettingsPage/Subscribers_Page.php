@@ -213,6 +213,7 @@ class Subscribers_Page extends AbstractSettingsPage
             'resent'               => [__('Confirmation email sent.', 'mailoptin'), 'success'],
             'not_resent'           => [__('No confirmation email was sent. They may already be confirmed, or have no pending lists.', 'mailoptin'), 'warning'],
             'unsubscribed'         => [__('Unsubscribed.', 'mailoptin'), 'success'],
+            'already_unsubscribed' => [__('Nothing changed: they had already unsubscribed.', 'mailoptin'), 'warning'],
             'resubscribed'         => [__('They can be emailed again. Their lists decide their status.', 'mailoptin'), 'success'],
             'deleted'              => [__('Deleted.', 'mailoptin'), 'success'],
             'bulk_done'            => [__('Bulk action applied.', 'mailoptin'), 'success'],
@@ -989,8 +990,7 @@ class Subscribers_Page extends AbstractSettingsPage
 
             case 'unsubscribe':
                 check_admin_referer('mo_subscriber_unsubscribe_' . $subscriber_id);
-                Subscription::unsubscribe($subscriber_id, 0, 0, true);
-                return $this->redirect('unsubscribed', wp_get_referer() ?: self::page_url());
+                return $this->redirect(self::unsubscribe($subscriber_id) ? 'unsubscribed' : 'already_unsubscribed', wp_get_referer() ?: self::page_url());
                 break;
 
             case 'resubscribe':
@@ -1159,7 +1159,7 @@ class Subscribers_Page extends AbstractSettingsPage
                     $changed += (int)Subscription::send_confirmation($subscriber_id, '', true);
                     break;
                 case 'unsubscribe':
-                    $changed += (int)Subscription::unsubscribe($subscriber_id, 0, 0, true);
+                    $changed += (int)self::unsubscribe($subscriber_id);
                     break;
                 case 'delete':
                     $changed += (int)Subscribers::delete($subscriber_id);
@@ -1168,6 +1168,16 @@ class Subscribers_Page extends AbstractSettingsPage
         }
 
         return $this->redirect($changed ? 'bulk_done' : 'bulk_none', $back);
+    }
+
+    /**
+     * An admin unsubscribing someone from everything. Not who has left already: that stays on record as their own doing.
+     */
+    protected static function unsubscribe($subscriber_id)
+    {
+        $subscriber = Subscribers::get($subscriber_id);
+
+        return $subscriber && Subscribers::STATUS_UNSUBSCRIBED !== $subscriber['status'] && Subscription::unsubscribe($subscriber_id, 0, 0, true);
     }
 
     /**

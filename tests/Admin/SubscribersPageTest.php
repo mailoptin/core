@@ -385,4 +385,36 @@ $request = ['s' => 'Tom & Jerry+co', 'f' => [['field' => $field, 'op' => 'contai
         $this->assertSame(1, $from(['op' => 'contains', 'value' => 'Ben']));
         $this->assertSame(1, $from(['op' => 'empty', 'value' => '']));
     }
+
+    public function test_unsubscribing_leaves_the_record_of_someone_who_already_left()
+    {
+        global $wpdb;
+
+        foreach (['left@example.com', 'stays@example.com'] as $email) {
+            Subscription::add_by_admin($email, [$this->list_id], [], true);
+            $ids[] = (int)Subscribers::get_by_email($email)['id'];
+        }
+
+        Subscription::unsubscribe($ids[0], $this->list_id);
+        $wpdb->update(Subscribers::memberships_table(), ['unsubscribed_at' => '2025-01-05 10:00:00'], ['subscriber_id' => $ids[0]]);
+
+        $record = function () use ($ids) {
+            return [Subscribers::get_membership($ids[0], $this->list_id), Subscribers::get_events($ids[0], 20)];
+        };
+        $before = $record();
+
+        $this->assertSame('bulk_done', $this->request(['action' => 'unsubscribe', 'subscriber_ids' => $ids], [], 'bulk-subscribers'));
+        $this->assertSame('unsubscribed', Subscribers::get($ids[1])['status']);
+        $this->assertSame($before, $record());
+
+        $this->assertSame('bulk_none', $this->request(['action' => 'unsubscribe', 'subscriber_ids' => $ids], [], 'bulk-subscribers'));
+        $this->assertSame('already_unsubscribed', $this->request(['mo_subscriber_action' => 'unsubscribe', 'subscriber' => $ids[0]], [], 'mo_subscriber_unsubscribe_' . $ids[0]));
+        $this->assertSame($before, $record());
+
+        // Clicking the link again also keeps the date, and still suppresses the address.
+        SuppressionRepository::remove('left@example.com');
+        Subscription::unsubscribe($ids[0], $this->list_id, 7);
+        $this->assertSame('2025-01-05 10:00:00', Subscribers::get_membership($ids[0], $this->list_id)['unsubscribed_at']);
+        $this->assertTrue(SuppressionRepository::is_suppressed('left@example.com'));
+    }
 }
