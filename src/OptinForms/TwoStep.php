@@ -114,7 +114,7 @@ class TwoStep
     {
         global $wpdb;
 
-        $table   = $wpdb->optin_campaignmeta;
+        $table   = $wpdb->prefix . 'mo_optin_campaignmeta';
         $updated = $wpdb->query($wpdb->prepare(
             "UPDATE $table SET meta_value = meta_value + 1 WHERE optin_campaign_id = %d AND meta_key = %s",
             $optin_campaign_id,
