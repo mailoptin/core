@@ -96,4 +96,33 @@ class InstallTest extends \WP_UnitTestCase
 
         $this->assert_complete();
     }
+
+    public function test_repairing_the_tables_changes_no_settings()
+    {
+        global $wpdb;
+
+        CreateDBTables::make();
+        update_option('mo_plugin_activated', 'true');
+        update_option('mo_db_ver', DBUpdates::DB_VER);
+        $wpdb->query('DROP TABLE ' . self::PREFIX . Core::email_log_table_name);
+
+        Settings::instance()->update('recaptcha_site_key', 'key');
+        Settings::instance()->update('recaptcha_api_platform', 'enterprise');
+        OCR::updateSettings([7 => ['campaign_title' => 'Chosen pages only']]);
+
+        wp_set_current_user(1);
+        $_GET = $_REQUEST = ['mo-install-missing-db' => 'true', '_wpnonce' => wp_create_nonce('mo_install_missing_db_tables')];
+        add_filter('wp_redirect', function () { throw new \RuntimeException('done'); });
+
+        try {
+            SettingsPage::get_instance()->install_missing_db_tables();
+            $this->fail('No redirect.');
+        } catch (\RuntimeException $e) {
+        }
+        DBUpdates::get_instance()->maybe_update();
+
+        $this->assert_complete();
+        $this->assertSame('enterprise', get_option(MAILOPTIN_SETTINGS_DB_OPTION_NAME)['recaptcha_api_platform']);
+        $this->assertSame(['campaign_title' => 'Chosen pages only'], OCR::get_settings()[7]);
+    }
 }
