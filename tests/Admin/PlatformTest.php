@@ -52,4 +52,14 @@ class PlatformTest extends \WP_UnitTestCase
         update_option('blogname', 'Tom & Jerry');
         $this->assertSame('From: Tom & Jerry <hello@example.com>', $from(''));
     }
+
+    public function test_every_table_goes_with_a_deleted_network_site()
+    {
+        $ours = array_filter((new \ReflectionClass(Core::class))->getConstants(), function ($name) { return '_table_name' === substr($name, -11); }, ARRAY_FILTER_USE_KEY);
+
+        $this->assertSame([], array_values(array_diff(
+            array_map(function ($table) { return $GLOBALS['wpdb']->prefix . $table; }, $ours),
+            \MailOptin\Core\Base::get_instance()->wpmu_drop_tables([])
+        )));
+    }
 }
