@@ -373,6 +373,41 @@ class BroadcastsTest extends WP_UnitTestCase
         $this->assertSame(1, $this->queued());
     }
 
+    public function test_two_scheduled_runs_at_once_send_once_and_report_no_error()
+    {
+        global $wpdb;
+
+        $this->member('a@example.com');
+        Broadcasts::schedule($this->campaign_id, time() + HOUR_IN_SECONDS);
+        EmailCampaignMeta::update_meta_data($this->campaign_id, Broadcasts::SCHEDULE_META, gmdate('Y-m-d H:i:s', time() - 60));
+
+        // The other run is still sending.
+        $claim = ['option_name' => 'mo_broadcast_sending_' . $this->campaign_id];
+        $wpdb->insert($wpdb->options, $claim + ['option_value' => (string)time(), 'autoload' => 'no']);
+        Broadcasts::get_instance()->run_scheduled($this->campaign_id);
+        $this->assertEmpty(EmailCampaignMeta::get_meta_data($this->campaign_id, Broadcasts::ERROR_META));
+        $wpdb->delete($wpdb->options, $claim);
+
+        // The other run finishes after this one read the schedule, which this one keeps in its cache.
+        $sent = false;
+        add_filter('pre_option_blogname', function ($pre) use (&$sent) {
+            if ( ! $sent) {
+                $sent  = true;
+                $cache = wp_cache_get($this->campaign_id, 'email_campaign_meta');
+                $this->assertArrayHasKey(Broadcasts::SCHEDULE_META, $cache);
+                $this->assertTrue(Broadcasts::send($this->campaign_id)['success']);
+                wp_cache_set($this->campaign_id, $cache, 'email_campaign_meta');
+            }
+
+            return $pre;
+        });
+        Broadcasts::get_instance()->run_scheduled($this->campaign_id);
+
+        $this->assertTrue($sent);
+        $this->assertEmpty(EmailCampaignMeta::get_meta_data($this->campaign_id, Broadcasts::ERROR_META));
+        $this->assertSame(1, (int)$wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM ' . $wpdb->prefix . \MailOptin\Core\Core::campaign_log_table_name . ' WHERE email_campaign_id = %d', $this->campaign_id)));
+    }
+
     public function test_saving_without_the_list_field_keeps_the_list()
     {
         $this->post('save', ['subject' => 'Kept list', 'connection_service' => 'MailOptinConnect']);

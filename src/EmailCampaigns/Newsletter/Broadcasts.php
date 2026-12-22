@@ -177,7 +177,8 @@ class Broadcasts
 
         $result = self::send($email_campaign_id);
 
-        if ( ! $result['success']) EmailCampaignMeta::update_meta_data($email_campaign_id, self::ERROR_META, $result['error']);
+        // Two runs can start at the same moment: that the other one is sending it isn't a failure.
+        if ( ! $result['success'] && empty($result['repeated'])) EmailCampaignMeta::update_meta_data($email_campaign_id, self::ERROR_META, $result['error']);
     }
 
     /**
@@ -201,22 +202,24 @@ class Broadcasts
      * Send a broadcast now, once: a double click, a resubmitted form or a scheduled send at the
      * same moment can't send it twice.
      *
-     * @return array success and error, as Newsletter::dispatch() returns them
+     * @return array success and error, as Newsletter::dispatch() returns them; repeated when it's being
+     *               sent, or was sent, by another request
      */
     public static function send($email_campaign_id)
     {
         $email_campaign_id = absint($email_campaign_id);
 
         if ( ! self::claim($email_campaign_id)) {
-            return ['success' => false, 'campaign_log_id' => 0, 'error' => __('This broadcast is already being sent.', 'mailoptin')];
+            return ['success' => false, 'campaign_log_id' => 0, 'repeated' => true, 'error' => __('This broadcast is already being sent.', 'mailoptin')];
         }
 
         try {
-            // Checked again inside the claim: another request may have just sent it.
+            // Checked again inside the claim, from the database: another request may have just sent it.
+            wp_cache_delete($email_campaign_id, 'email_campaign_meta');
             $status = self::status($email_campaign_id)['status'];
 
             if ( ! in_array($status, [self::STATUS_DRAFT, self::STATUS_SCHEDULED, self::STATUS_FAILED], true)) {
-                return ['success' => false, 'campaign_log_id' => 0, 'error' => __('This broadcast was already sent.', 'mailoptin')];
+                return ['success' => false, 'campaign_log_id' => 0, 'repeated' => true, 'error' => __('This broadcast was already sent.', 'mailoptin')];
             }
 
             return Newsletter::get_instance()->dispatch($email_campaign_id);
