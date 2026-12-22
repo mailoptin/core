@@ -139,4 +139,30 @@ class SubscriberFixesTest extends \WP_UnitTestCase
         $result = \MailOptin\Core\Admin\SettingsPage\Subscribers_Suppressions::add_by_hand(implode(',', $long));
         $this->assertSame([3, 0], [$result['added'], $result['left_over']]);
     }
+
+    public function test_an_old_confirmation_link_does_not_welcome_someone_who_unsubscribed()
+    {
+        $id   = $this->person('maya@example.org', [$this->a => 'subscribed', $this->b => 'pending']);
+        $open = function () use ($id) {
+            parse_str(wp_parse_url(\MailOptin\Core\Audience\Tokens::confirm_url(Subscribers::get($id), [$this->b]), PHP_URL_QUERY), $_GET);
+            $_REQUEST                  = $_GET;
+            $_SERVER['REQUEST_METHOD'] = 'POST';
+
+            try {
+                \MailOptin\Core\Audience\PublicEndpoints::get_instance()->confirm();
+            } catch (\WPDieException $e) {
+                return $e->getMessage();
+            } finally {
+                $_GET                      = $_REQUEST = [];
+                $_SERVER['REQUEST_METHOD'] = 'GET';
+            }
+        };
+
+        $this->assertStringContainsString("You're subscribed", html_entity_decode($open(), ENT_QUOTES));
+        $this->assertStringContainsString("You're subscribed", html_entity_decode($open(), ENT_QUOTES), 'Opened twice');
+
+        Subscription::unsubscribe($id, $this->b);
+        $this->assertStringContainsString('Nothing to confirm', $open());
+        $this->assertSame('unsubscribed', Subscribers::get_membership($id, $this->b)['status']);
+    }
 }

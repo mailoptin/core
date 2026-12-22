@@ -467,6 +467,19 @@ class Subscription
     }
 
     /**
+     * Whether they're subscribed to one of these lists (any list when null): an old confirmation link
+     * also works for someone who has unsubscribed since, and then confirms nothing.
+     */
+    public static function is_subscribed($subscriber_id, $list_ids = null)
+    {
+        foreach (Subscribers::get_memberships($subscriber_id) as $membership) {
+            if (Subscribers::STATUS_SUBSCRIBED === $membership['status'] && ( ! is_array($list_ids) || in_array((int)$membership['list_id'], array_map('intval', $list_ids), true))) return true;
+        }
+
+        return false;
+    }
+
+    /**
      * @param int $subscriber_id
      * @param int $list_id 0 for every list
      * @param int $campaign_log_id campaign whose link was clicked; its pending email to them is canceled
