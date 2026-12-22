@@ -50,6 +50,15 @@ class References
         return apply_filters('mailoptin_transfer_coupon_settings', ['po_coupon']);
     }
 
+    /** A prize wheel's slices, decoded. A slice's 'coupon' and 'product' are post IDs. */
+    public static function wheel_slices($settings)
+    {
+        $value = $settings['wheel_slices'] ?? '';
+        $list  = is_string($value) ? json_decode($value, true) : $value;
+
+        return is_array($list) ? array_values(array_filter($list, 'is_array')) : [];
+    }
+
     /** A setting's entries as a list, whether stored as an array, a single value or comma separated text. */
     protected static function entries($value)
     {
@@ -145,11 +154,16 @@ class References
         return $ref;
     }
 
-    /** The matching post on this site, or 0. Products by SKU first, then any post by its path. */
+    /** The matching post on this site, or 0. Coupons by code, products by SKU first, then any post by its path. */
     public static function find_post(array $ref)
     {
         $type = sanitize_key($ref['type'] ?? '');
         if ('' === $type || ! post_type_exists($type)) return 0;
+
+        // WooCommerce looks coupons up by their code, which is the post's title.
+        if ('shop_coupon' === $type) {
+            return function_exists('wc_get_coupon_id_by_code') ? (int)wc_get_coupon_id_by_code((string)($ref['title'] ?? '')) : 0;
+        }
 
         if ( ! empty($ref['sku']) && function_exists('wc_get_product_id_by_sku')) {
             $id = wc_get_product_id_by_sku((string)$ref['sku']);

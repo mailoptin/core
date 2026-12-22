@@ -236,4 +236,32 @@ class OptinTransferTest extends \WP_UnitTestCase
         $result = Importer::run($this->roundtrip([$second]), [$second], false);
         $this->assertSame(['Promo (3)'], array_values($result['imported']));
     }
+
+    public function test_wheel_prizes_are_found_again_or_taken_off()
+    {
+        foreach (['shop_coupon', 'product'] as $type) register_post_type($type, ['public' => true]);
+        $product = self::factory()->post->create(['post_type' => 'product', 'post_name' => 'garden-gloves', 'post_title' => 'Garden gloves']);
+        $coupon  = self::factory()->post->create(['post_type' => 'shop_coupon', 'post_title' => 'SPRING10']);
+
+        $id     = $this->campaign('Wheel', ['wheel_slices' => wp_json_encode([
+            ['id' => 'a', 'label' => '10% off', 'type' => 'coupon', 'chance' => 50, 'coupon' => $coupon],
+            ['id' => 'b', 'label' => 'Gloves', 'type' => 'product', 'chance' => 10, 'coupon' => 0, 'product' => $product],
+            ['id' => 'c', 'label' => 'Nothing', 'type' => 'none', 'chance' => 40],
+        ])]);
+        $export = $this->roundtrip([$id]);
+
+        // On the other site the gloves have another ID, and the coupon's ID belongs to something else.
+        wp_delete_post($product, true);
+        wp_update_post(['ID' => $coupon, 'post_title' => 'STAFF-ONLY']);
+        $new_product = self::factory()->post->create(['post_type' => 'product', 'post_name' => 'garden-gloves', 'post_title' => 'Garden gloves']);
+
+        $this->assertStringContainsString("wheel prizes aren't on this site: “SPRING10”", implode("\n", Importer::review($export)[0]['issues']));
+
+        $new    = array_key_first(Importer::run($export, [$id], false)['imported']);
+        $slices = json_decode(Settings::get_saved(Settings::TYPE_OPTIN, $new)['wheel_slices'], true);
+        $this->assertSame(0, $slices[0]['coupon']);
+        $this->assertSame($new_product, $slices[1]['product']);
+        $this->assertSame('10% off', $slices[0]['label']);
+        $this->assertArrayNotHasKey('coupon', $slices[2]);
+    }
 }

@@ -246,6 +246,25 @@ class Importer
             }
         }
 
+        // A prize wheel's coupons and products. One that isn't here is taken off its slice: another post could have its ID.
+        $slices = References::wheel_slices($settings);
+        if ($slices) {
+            $missing_prizes = [];
+            foreach ($slices as $i => $slice) {
+                foreach (['coupon', 'product'] as $key) {
+                    $old = absint($slice[$key] ?? 0);
+                    if ( ! $old) continue;
+                    $ref              = $export['posts'][$old] ?? null;
+                    $slices[$i][$key] = is_array($ref) ? References::find_post($ref) : 0;
+                    if ( ! $slices[$i][$key]) $missing_prizes[] = sanitize_text_field((string)($ref['title'] ?? '')) ?: '#' . $old;
+                }
+            }
+            if ($missing_prizes) {
+                $issues[] = sprintf(__("These wheel prizes aren't on this site: %s. Their slices can't be won until you pick a coupon or product for them in the Customizer.", 'mailoptin'), self::quote_list($missing_prizes));
+            }
+            $settings['wheel_slices'] = is_string($settings['wheel_slices']) ? wp_json_encode($slices) : $slices;
+        }
+
         // The form's image and other attachments: copied in run(), or left at the template's default.
         foreach (References::attachment_settings() as $key) {
             if (empty(References::ids($settings[$key] ?? null))) continue;

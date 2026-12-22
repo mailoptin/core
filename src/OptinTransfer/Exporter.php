@@ -82,6 +82,13 @@ class Exporter
                 }
             }
 
+            foreach (References::wheel_slices($settings) as $slice) {
+                foreach (['coupon', 'product'] as $key) {
+                    $post_id = absint($slice[$key] ?? 0);
+                    if ($post_id && ! isset($export['posts'][$post_id]) && ($ref = References::describe_post($post_id))) $export['posts'][$post_id] = $ref;
+                }
+            }
+
             foreach (References::term_settings() as $key => $taxonomy) {
                 foreach (References::ids($settings[$key] ?? null) as $term_id) {
                     $k = $taxonomy . ':' . $term_id;
