@@ -91,8 +91,8 @@ class NewPublishPost extends AbstractTriggers
     {
         $post_id = absint(AbstractCampaignLogMeta::get_campaignlog_meta($campaign_id, 'new_publish_post_id'));
 
-        // The automation was turned off, or the post deleted or unpublished, while the email waited.
-        if ( ! ER::is_campaign_active($email_campaign_id) || ($post_id && in_array(get_post_status($post_id), [false, 'trash', 'draft', 'pending', 'auto-draft'], true))) {
+        // The automation was turned off, or the post deleted or taken off the site, while the email waited.
+        if ( ! ER::is_campaign_active($email_campaign_id) || ($post_id && ! self::is_still_out($post_id, $campaign_id))) {
             $this->update_campaign_status($campaign_id, 'canceled');
 
             return;
@@ -100,6 +100,23 @@ class NewPublishPost extends AbstractTriggers
 
         // self::send_campaign()automatically update campaign status when processed or failed.
         $this->send_campaign($email_campaign_id, $campaign_id);
+    }
+
+    /**
+     * Whether a post is published, or has the status it was announced with: mo_new_publish_post_condition_check
+     * can allow others.
+     */
+    protected static function is_still_out($post_id, $campaign_id)
+    {
+        $status    = get_post_status($post_id);
+        $announced = AbstractCampaignLogMeta::get_campaignlog_meta($campaign_id, 'new_publish_post_status');
+
+        if ('publish' === $status) return true;
+
+        // Not kept with emails made before this was added.
+        if (empty($announced)) return ! in_array($status, [false, 'trash', 'draft', 'pending', 'auto-draft', 'private', 'future'], true);
+
+        return $status === $announced;
     }
 
     /**
@@ -258,6 +275,7 @@ class NewPublishPost extends AbstractTriggers
                 );
 
                 AbstractCampaignLogMeta::add_campaignlog_meta($campaign_id, 'new_publish_post_id', $post->ID);
+                AbstractCampaignLogMeta::add_campaignlog_meta($campaign_id, 'new_publish_post_status', get_post_status($post));
 
                 if ($send_immediately_active) {
                     $this->send_campaign($email_campaign_id, $campaign_id);

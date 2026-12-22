@@ -7,6 +7,7 @@ use MailOptin\Core\DBUpdates;
 use MailOptin\Core\EmailCampaigns\Newsletter\Broadcasts;
 use MailOptin\Core\EmailCampaigns\Newsletter\Newsletter;
 use MailOptin\Core\EmailCampaigns\NewPublishPost\NewPublishPost;
+use MailOptin\Core\Repositories\AbstractCampaignLogMeta;
 use MailOptin\Core\Repositories\EmailCampaignRepository as ER;
 use MailOptin\Core\Repositories\ListsRepository;
 use MailOptin\Core\Repositories\SubscribersRepository as Subscribers;
@@ -67,6 +68,16 @@ class NewPostSendingTest extends WP_UnitTestCase
             'deleted'           => function ($post) { wp_delete_post($post, true); },
             'in the trash'      => function ($post) { wp_trash_post($post); },
             'back to a draft'   => function ($post) { wp_update_post(['ID' => $post, 'post_status' => 'draft']); },
+            'made private'      => function ($post) { wp_update_post(['ID' => $post, 'post_status' => 'private']); },
+            'rescheduled'       => function ($post) {
+                $next_week = gmdate('Y-m-d H:i:s', time() + WEEK_IN_SECONDS);
+                wp_update_post(['ID' => $post, 'post_status' => 'future', 'post_date' => $next_week, 'post_date_gmt' => $next_week]);
+                $this->assertSame('future', get_post_status($post));
+            },
+            'private, from before its status was kept' => function ($post, $log) {
+                wp_update_post(['ID' => $post, 'post_status' => 'private']);
+                AbstractCampaignLogMeta::delete_campaignlog_meta($log, 'new_publish_post_status');
+            },
             'automation paused' => function () { $this->set(['activate_email_campaign' => false]); },
         ];
 
@@ -76,12 +87,23 @@ class NewPostSendingTest extends WP_UnitTestCase
             $log  = end($logs);
             $this->assertSame('queued', $log->status);
 
-            $change($post);
+            $change($post, (int)$log->id);
             do_action('mailoptin_send_scheduled_email_campaign', $this->email, (int)$log->id);
 
             $logs = $this->logs();
             $this->assertSame('nothing changed' === $what ? 'sending' : 'canceled', end($logs)->status, $what);
         }
+    }
+
+    public function test_a_delayed_email_for_a_post_announced_with_another_status()
+    {
+        $this->set(['send_immediately' => false, 'schedule_digit' => '1', 'schedule_type' => 'hours']);
+        add_filter('mo_new_publish_post_condition_check', function ($send, $new, $old) { return 'private' === $new && 'private' !== $old; }, 10, 3);
+
+        self::factory()->post->create(['post_status' => 'private']);
+        do_action('mailoptin_send_scheduled_email_campaign', $this->email, (int)$this->logs()[0]->id);
+
+        $this->assertSame('sending', $this->logs()[0]->status);
     }
 
     public function test_an_integration_that_is_gone_is_a_failed_send()
