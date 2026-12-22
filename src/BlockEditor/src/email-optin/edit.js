@@ -39,7 +39,7 @@ function OptinSelectField({attributes, setAttributes}) {
     return <SelectControl
         label={__('Select an optin campaign', 'mailoptin')}
         options={[
-            {label: "––––"},
+            {label: "––––", value: ""},
             ...optin_options
         ]}
         onChange={(id) => setAttributes({id})}
