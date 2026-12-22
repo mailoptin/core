@@ -1108,7 +1108,8 @@ class AjaxHandler
 
         if ($is_any_success) {
 
-            if ( ! self::is_leadbank_disabled() && $conversionRepoResponse) self::track_conversion($optin_campaign_id, $lead_data);
+            // Also when submissions aren't stored.
+            self::track_conversion($optin_campaign_id, $lead_data);
 
             /**
              * Fires once, only when the subscription succeeded with at least one integration

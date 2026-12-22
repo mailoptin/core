@@ -4,6 +4,7 @@ namespace MailOptin\Tests\Core\OptinForms;
 
 use MailOptin\Core\AjaxHandler;
 use MailOptin\Core\Connections\AbstractConnect;
+use MailOptin\Core\OptinForms\ConversionDataBuilder;
 use MailOptin\Core\OptinForms\FrontEndOutput;
 use MailOptin\Core\OptinForms\Wheel\Spins;
 use MailOptin\Core\OptinForms\Wheel\Wheel;
@@ -86,5 +87,30 @@ class OptinServerTest extends WP_UnitTestCase
         FrontEndOutput::get_instance()->load_optin();
 
         $this->assertSame(1, $queries);
+    }
+
+    /**
+     * In its own process: the stand-in for Premium's class.
+     *
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function test_a_signup_counts_when_submissions_are_not_stored()
+    {
+        define('MAILOPTIN_DETACH_LIBSODIUM', true);
+        eval('namespace MailOptin\Libsodium\LeadBank; class LeadBank { public static function is_leadbank_disabled() { return true; } }');
+        eval('namespace MailOptin\CountedConnect; class Connect extends \MailOptin\Core\Connections\AbstractConnect {
+            public static function get_instance() { return new self(); }
+            public function subscribe() { return self::ajax_success(); }
+        }');
+
+        $data                    = new ConversionDataBuilder();
+        $data->optin_campaign_id = $this->campaign(['lead_bank_only' => false, 'integrations' => wp_json_encode([['connection_service' => 'CountedConnect', 'connection_email_list' => '1']])]);
+        $data->email             = 'a@example.com';
+        $data->payload           = ['email' => 'a@example.com', '_mo_timestamp' => time() - 9];
+
+        $this->assertTrue(AjaxHandler::do_optin_conversion($data)['success']);
+        \MailOptin\Core\cache_transform_flush();
+        $this->assertSame(1, (new OptinCampaignStat($data->optin_campaign_id))->get_conversions());
     }
 }
