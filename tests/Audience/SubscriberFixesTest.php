@@ -165,4 +165,13 @@ class SubscriberFixesTest extends \WP_UnitTestCase
         $this->assertStringContainsString('Nothing to confirm', $open());
         $this->assertSame('unsubscribed', Subscribers::get_membership($id, $this->b)['status']);
     }
+
+    public function test_an_erase_request_covers_the_email_log()
+    {
+        \MailOptin\Core\Sending\EmailLog::add(['to' => ['Maya@example.org', 'ben@example.org'], 'subject' => 'Order received', 'status' => 'sent']);
+        \MailOptin\Core\Sending\EmailLog::add(['to' => ['amaya@example.org'], 'subject' => 'Order received', 'status' => 'sent']);
+
+        $this->assertTrue(\MailOptin\Core\Audience\PersonalData::erase('maya@example.org')['items_removed']);
+        $this->assertSame(['amaya@example.org'], array_column(\MailOptin\Core\Sending\EmailLog::rows(), 'recipients'), 'Only that exact address');
+    }
 }
