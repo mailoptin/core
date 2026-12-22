@@ -60,6 +60,8 @@ class FrontEndOutput
 
             $id = Repository::choose_split_test_variant($id);
 
+            if (Repository::is_hidden_by_test_mode($id)) continue;
+
             if ( ! OptinCampaignsRepository::is_test_mode($id)) {
 
                 // if optin global exit/interaction and success cookie result fails, move to next.

@@ -987,6 +987,15 @@ class OptinCampaignsRepository extends AbstractRepository
     }
 
     /**
+     * Whether a campaign is in test mode and this visitor isn't someone who manages MailOptin, so it
+     * mustn't be shown to them.
+     */
+    public static function is_hidden_by_test_mode($optin_campaign_id)
+    {
+        return self::is_test_mode($optin_campaign_id) && ! \MailOptin\Core\current_user_has_privilege();
+    }
+
+    /**
      * Enable test mode for optin campaign.
      *
      * @param int $optin_campaign_id

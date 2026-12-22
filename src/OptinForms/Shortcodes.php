@@ -96,6 +96,8 @@ class Shortcodes
 
         $optin_campaign_id = OCR::choose_split_test_variant($optin_campaign_id);
 
+        if (OCR::is_hidden_by_test_mode($optin_campaign_id)) return '';
+
         $optin_type = OCR::get_optin_campaign_type($optin_campaign_id);
 
         if ( ! in_array($optin_type, ['inpost', 'sidebar'])) {

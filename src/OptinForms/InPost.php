@@ -53,6 +53,8 @@ class InPost
             // other value still goes after the content, as before.
             if (in_array($optin_position, self::external_positions(), true)) continue;
 
+            if (Repository::is_hidden_by_test_mode($id)) continue;
+
             if ( ! OptinCampaignsRepository::is_test_mode($id)) {
 
                 // if optin global exit/interaction and success cookie result fails, move to next.
@@ -157,6 +159,8 @@ class InPost
         $id = absint(Repository::choose_split_test_variant($id));
 
         if ((string)Repository::get_merged_customizer_value($id, 'inpost_form_optin_position') !== (string)$position) return 0;
+
+        if (Repository::is_hidden_by_test_mode($id)) return 0;
 
         if ( ! OptinCampaignsRepository::is_test_mode($id)) {
             if ( ! Repository::global_cookie_check_result()) return 0;
