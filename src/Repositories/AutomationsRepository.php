@@ -875,21 +875,23 @@ class AutomationsRepository extends AbstractRepository
     }
 
     /**
-     * When this address was last sent an automation email; now, while one is waiting in the send queue.
-     * Emails the queue skipped or gave up on don't count.
+     * When this address was last sent an automation email. For one still in the send queue, that is now when
+     * it is an earlier email of the same run, which the next may not overtake; for another automation's,
+     * when it was queued. That one can be held for long (its automation stopped, sending paused), and
+     * mustn't hold up the person's other automations. Emails the queue skipped or gave up on don't count.
      *
      * @return string|null UTC datetime
      */
-    public static function last_email_at($email, $except_run_step_id = 0)
+    public static function last_email_at($email, $run_id = 0)
     {
         $table = self::run_steps_table();
         $queue = SendQueueRepository::table();
 
         return self::wpdb()->get_var(self::wpdb()->prepare(
-            "SELECT MAX(IF(q.status = %s, COALESCE(q.sent_at, rs.created_at), %s)) FROM $table rs INNER JOIN $queue q ON q.id = rs.queue_id
-            WHERE rs.email = %s AND rs.id <> %d AND q.status IN (%s, %s, %s, %s)",
-            SendQueueRepository::STATUS_SENT, self::now(),
-            strtolower(trim($email)), $except_run_step_id,
+            "SELECT MAX(CASE WHEN q.status = %s THEN COALESCE(q.sent_at, rs.created_at) WHEN rs.run_id = %d THEN %s ELSE rs.created_at END) FROM $table rs INNER JOIN $queue q ON q.id = rs.queue_id
+            WHERE rs.email = %s AND q.status IN (%s, %s, %s, %s)",
+            SendQueueRepository::STATUS_SENT, $run_id, self::now(),
+            strtolower(trim($email)),
             SendQueueRepository::STATUS_PENDING, SendQueueRepository::STATUS_CLAIMED, SendQueueRepository::STATUS_SENDING, SendQueueRepository::STATUS_SENT
         ));
     }

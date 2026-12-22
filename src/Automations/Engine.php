@@ -471,7 +471,7 @@ class Engine
                 // Already queued for this run (a step moved, or a second worker): never sent again.
                 // One recorded but not queued (the request died in between) is finished off below.
                 if ( ! $done || ! $done['queue_id']) {
-                    $send_at = $done ? $now : self::send_time($automation, $run['email'], $now);
+                    $send_at = $done ? $now : self::send_time($automation, $run['email'], $now, $run['id']);
 
                     if ($send_at > $now) {
                         Repo::release_run($run['id'], [
@@ -587,12 +587,12 @@ class Engine
      *
      * @return int unix time; $now when it can go straight away
      */
-    public static function send_time($automation, $email, $now)
+    public static function send_time($automation, $email, $now, $run_id = 0)
     {
         $at = $now;
 
         if (apply_filters('mailoptin_automation_daily_cap', true, $automation)) {
-            $last = Repo::last_email_at($email);
+            $last = Repo::last_email_at($email, $run_id);
 
             if ($last) {
                 $next = strtotime($last . ' UTC') + DAY_IN_SECONDS;

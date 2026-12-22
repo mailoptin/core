@@ -872,4 +872,32 @@ class EngineTest extends WP_UnitTestCase
         Repo::save_steps($id, Repo::steps($id));
         $this->assertSame(10, Repo::get_step($one['id'])['position']);
     }
+
+
+    public function test_a_stopped_automation_does_not_hold_up_the_others()
+    {
+        global $wpdb;
+
+        $stopped = $this->automation([$this->email_step('From the stopped one')]);
+        self::$trigger->fire('maya@example.org', 'r1');
+        Engine::get_instance()->run(time() + 5);
+        Repo::update($stopped, ['status' => Repo::STATUS_DRAFT]);
+        $this->assertCount(0, $this->deliver(), 'Held in the queue.');
+
+        $this->automation([$this->email_step('First'), ['type' => Repo::STEP_WAIT, 'settings' => ['amount' => 0, 'unit' => 'days']], $this->email_step('Second')]);
+        $run_id = self::$trigger->fire('maya@example.org', 'r2')[0];
+
+        // Queued less than a day ago, it still counts toward one email a day.
+        $this->make_due($run_id);
+        $this->assertCount(0, $this->deliver());
+
+        // Later it doesn't, however long it is held.
+        $wpdb->query('UPDATE ' . Repo::run_steps_table() . " SET created_at = '" . Repo::now(-30 * DAY_IN_SECONDS) . "'");
+        $this->make_due($run_id);
+        $this->assertSame(['First'], wp_list_pluck($this->deliver(), 'subject'));
+
+        $wpdb->query('UPDATE ' . Queue::table() . " SET sent_at = '" . Repo::now(-DAY_IN_SECONDS - 1) . "' WHERE status = 'sent'");
+        $this->make_due($run_id);
+        $this->assertSame(['Second'], wp_list_pluck($this->deliver(), 'subject'));
+    }
 }
