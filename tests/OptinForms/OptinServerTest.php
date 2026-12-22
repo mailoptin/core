@@ -172,4 +172,25 @@ class OptinServerTest extends WP_UnitTestCase
             ['type' => 'none', 'chance' => 10],
         ]));
     }
+
+    public function test_views_that_arrive_together_are_all_counted()
+    {
+        $stat = new OptinCampaignStat($this->campaign());
+        $stat->save('impression');
+
+        // Another visitor's, between this one's read and write.
+        add_filter('query', $other = function ($query) use (&$other, $stat) {
+            if (0 === strpos(trim($query), 'UPDATE') && strpos($query, 'optin_campaignmeta')) {
+                remove_filter('query', $other);
+                $stat->save('impression');
+            }
+
+            return $query;
+        });
+        $stat->save('impression');
+        remove_filter('query', $other);
+
+        \MailOptin\Core\cache_transform_flush();
+        $this->assertSame(3, $stat->get_impressions());
+    }
 }
