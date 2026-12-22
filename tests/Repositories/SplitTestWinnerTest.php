@@ -76,6 +76,9 @@ class SplitTestWinnerTest extends WP_UnitTestCase
         $uuid = Repository::get_optin_campaign_uuid($this->parent);
 
         OptinCampaignMeta::add_campaign_meta($this->variant, 'an_add_ons_count', '12.50');
+        Repository::update_settings_by_id($this->variant, ['headline_font' => 'Lobster']);
+        foreach (["form_fonts_$this->parent", "form_structure_$this->parent"] as $name) set_transient("mo_get_optin_$name", 'the old design');
+        foreach (['footer', 'inpost'] as $name) set_transient("mo_get_optin_ids_{$name}_display", 'the old list');
 
         $this->assertTrue(Repository::end_split_test($this->parent, $this->variant));
         $this->fresh();
@@ -84,6 +87,9 @@ class SplitTestWinnerTest extends WP_UnitTestCase
         $this->assertNull(Repository::get_optin_campaign_by_id($this->variant));
         $this->assertNull(Repository::get_optin_campaign_by_id($this->loser));
         $this->assertFalse(Repository::is_split_test_optin($this->parent));
+
+        $this->assertStringContainsString('Lobster', wp_json_encode(\MailOptin\Core\Admin\Customizer\OptinForm\OptinFormFactory::make($this->parent)->get_optin_form_fonts()));
+        foreach (["form_fonts_$this->parent", "form_structure_$this->parent", 'ids_footer_display', 'ids_inpost_display'] as $name) $this->assertStringNotContainsString('the old', wp_json_encode(get_transient("mo_get_optin_$name")), $name);
 
         $settings = Repository::get_settings_by_id($this->parent);
         $this->assertSame('Second', $settings['headline']);

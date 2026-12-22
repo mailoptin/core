@@ -243,6 +243,10 @@ class OptinCampaignsRepository extends AbstractRepository
 
         parent::wpdb()->suppress_errors($quiet);
 
+        // What was kept of its old design, such as its fonts, and the list of campaigns to show.
+        self::burst_cache($parent_optin_id);
+        self::burst_optin_ids_cache();
+
         return self::activate_campaign($parent_optin_id);
     }
 
