@@ -48,6 +48,7 @@ class QueueRunner
 
         add_action('mailoptin_async_handler_job', [$this, 'async_job'], 10, 2);
         add_action(self::CRON_HOOK, [$this, 'run_all']);
+        add_action('mo_hourly_recurring_job', [$this, 'watchdog']);
         add_action('init', [$this, 'cron_url_handler']);
 
         if (defined('WP_CLI') && WP_CLI) {
@@ -141,19 +142,31 @@ class QueueRunner
         $handled  = 0;
         $deadline = $this->deadline();
 
-        foreach (Queue::campaigns_with_work() as $campaign_log_id) {
+        // The next run, before this one starts: if this request dies, sending still goes on.
+        $campaigns = $this->watchdog();
+
+        foreach ($campaigns as $campaign_log_id) {
             if (time() >= $deadline) break;
 
-            if ($this->is_sending($campaign_log_id)) {
-                $handled += $this->process($campaign_log_id, $deadline);
-            }
-        }
-
-        if ( ! empty(Queue::campaigns_with_work())) {
-            $this->schedule_tick();
+            $handled += $this->process($campaign_log_id, $deadline);
         }
 
         return $handled;
+    }
+
+    /**
+     * Make sure a run is scheduled while a campaign has emails to send. Also hourly, in case the
+     * scheduled one was lost.
+     *
+     * @return int[] those campaigns
+     */
+    public function watchdog()
+    {
+        $campaigns = array_values(array_filter(Queue::campaigns_with_work(), [$this, 'is_sending']));
+
+        if ($campaigns) $this->schedule_tick();
+
+        return $campaigns;
     }
 
     /**

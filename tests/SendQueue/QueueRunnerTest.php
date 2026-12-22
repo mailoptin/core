@@ -5,6 +5,7 @@ namespace MailOptin\Tests\Core\SendQueue;
 use MailOptin\Core\AsyncHandler\AsyncHandler;
 use MailOptin\Core\AsyncHandler\BGProcess;
 use MailOptin\Core\Core;
+use MailOptin\Core\Repositories\AbstractCampaignLogMeta;
 use MailOptin\Core\Repositories\SendQueueRepository as Queue;
 use MailOptin\Core\Repositories\SuppressionRepository;
 use MailOptin\Core\SendQueue\QueueRunner;
@@ -322,6 +323,33 @@ class QueueRunnerTest extends WP_UnitTestCase
 
         $this->assertSame(2, $this->runner->run_all());
         $this->assertSame('processed', $this->log_status());
+    }
+
+    public function test_a_run_that_dies_leaves_the_next_one_scheduled()
+    {
+        $this->runner->start($this->campaign_log_id, 7, $this->recipients(['a@example.com']));
+        wp_clear_scheduled_hook(QueueRunner::CRON_HOOK); // as WordPress does before it runs the event
+
+        add_filter('mo_send_queue_skip_reason', $die = function () {
+            throw new \Exception('The request ends here.');
+        });
+
+        try {
+            $this->runner->run_all();
+            $this->fail('It should have died.');
+        } catch (\Exception $e) {
+            $this->assertNotFalse(wp_next_scheduled(QueueRunner::CRON_HOOK));
+        }
+
+        // Lost anyway: the hourly job brings it back, but not for a campaign that's paused.
+        wp_clear_scheduled_hook(QueueRunner::CRON_HOOK);
+        $this->runner->pause($this->campaign_log_id);
+        $this->runner->watchdog();
+        $this->assertFalse(wp_next_scheduled(QueueRunner::CRON_HOOK));
+
+        AbstractCampaignLogMeta::update_campaignlog_meta($this->campaign_log_id, QueueRunner::STATE_META_KEY, QueueRunner::STATE_SENDING);
+        $this->runner->watchdog();
+        $this->assertNotFalse(wp_next_scheduled(QueueRunner::CRON_HOOK));
     }
 
     public function test_run_key_is_stable_until_regenerated()
