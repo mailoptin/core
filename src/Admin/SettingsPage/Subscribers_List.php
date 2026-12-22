@@ -197,7 +197,7 @@ class Subscribers_List extends \WP_List_Table
 
     protected function column_cb($item)
     {
-        return sprintf('<input type="checkbox" name="subscriber_ids[]" value="%d" />', absint($item['id']));
+        return sprintf('<input type="checkbox" name="subscriber_ids[]" value="%d" aria-label="%s" />', absint($item['id']), esc_attr(sprintf(__('Select %s', 'mailoptin'), $item['email'])));
     }
 
     protected function column_email($item)

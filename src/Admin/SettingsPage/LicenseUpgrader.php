@@ -108,6 +108,7 @@ class LicenseUpgrader
                         name="mailoptin-license-key"
                         value=""
                         class="regular-text"
+                        aria-label="<?php esc_attr_e('License key', 'mailoptin'); ?>"
                         style="line-height: 1; font-size: 1.15rem; padding: 10px;"
                 />
 
