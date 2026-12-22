@@ -133,4 +133,19 @@ class OptinServerTest extends WP_UnitTestCase
         $this->assertStringNotContainsString('<form', substr(strstr(tests_retrieve_phpmailer_instance()->get_sent(0)->body, 'Content-Type: text/html'), 0));
         $this->assertStringNotContainsString('Bad key', tests_retrieve_phpmailer_instance()->get_sent(1)->body);
     }
+
+    public function test_a_form_without_google_fonts_keeps_that_answer()
+    {
+        $font = ['headline_font' => 'Arial', 'description_font' => 'Arial', 'name_field_font' => 'Arial', 'email_field_font' => 'Arial', 'note_font' => 'Arial', 'submit_button_font' => 'Arial', 'cta_button_font' => 'Arial'];
+        // An older field, saved without a font.
+        $form = \MailOptin\Core\Admin\Customizer\OptinForm\OptinFormFactory::make($this->campaign($font + ['fields' => wp_json_encode([['cid' => 'abc', 'field_type' => 'text']])]));
+
+        $written = 0;
+        add_action('setted_transient', function ($name) use (&$written) {
+            if (0 === strpos($name, 'mo_get_optin_form_fonts_')) $written++;
+        });
+        $form->get_optin_form_fonts();
+        $this->assertSame('', $form->get_optin_form_fonts());
+        $this->assertSame(1, $written);
+    }
 }
