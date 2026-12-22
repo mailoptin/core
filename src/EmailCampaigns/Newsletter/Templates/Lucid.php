@@ -633,7 +633,7 @@ CSS;
                     <tbody>
                     <tr>
                         <td>
-                            <img class="mo-email-builder-element" alt="<?= $this->feature_image_alt($post) ?>" data-id="<?= $id ?>" height="auto" src="<?= $this->feature_image($post, $this->email_campaign_id, ($settings['default_image_url'] ?? '')) ?>" style="border:0;display:block;outline:none;text-decoration:none;height:auto;width:100%;max-width:<?= esc_attr($width) ?>px;" width="<?= esc_attr($width) ?>"/>
+                            <img class="mo-email-builder-element" alt="<?= esc_attr($this->feature_image_alt($post)) ?>" data-id="<?= $id ?>" height="auto" src="<?= $this->feature_image($post, $this->email_campaign_id, ($settings['default_image_url'] ?? '')) ?>" style="border:0;display:block;outline:none;text-decoration:none;height:auto;width:100%;max-width:<?= esc_attr($width) ?>px;" width="<?= esc_attr($width) ?>"/>
                         </td>
                     </tr>
                     </tbody>
