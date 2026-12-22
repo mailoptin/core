@@ -61,7 +61,7 @@ class Settings extends AbstractSettingsPage
     {
         $tabs = apply_filters(
                 'mailoptin_settings_header_menu_tabs', [
-            10 => ['id' => 'general', 'url' => MAILOPTIN_SETTINGS_SETTINGS_GENERAL_PAGE, 'label' => esc_html__('Settings', 'wp-user-avatar')]
+            10 => ['id' => 'general', 'url' => MAILOPTIN_SETTINGS_SETTINGS_GENERAL_PAGE, 'label' => esc_html__('Settings', 'mailoptin')]
         ]);
 
         ksort($tabs);
