@@ -1392,7 +1392,13 @@ var mailoptin_optin = {
                 }
             },
             'json'
-        );
+        ).fail(function (xhr) {
+            // The connection dropped, or the site refused or broke. A refusal says why, e.g. too many attempts.
+            var reason = xhr.responseJSON && xhr.responseJSON.data;
+            self.displayErrorMessage.call(optin_container, typeof reason === 'string' && reason !== '' ? reason : optin_js_config.unexpected_error);
+            self.removeProcessingOverlay.call(optin_container);
+            self.removeSuccessCloseIcon.call(optin_container);
+        });
     },
 
     /**
