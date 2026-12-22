@@ -4,6 +4,7 @@ namespace MailOptin\Core\Connections;
 
 use MailOptin\Core\Core;
 use MailOptin\Core\EmailCampaigns\TemplateTrait;
+use MailOptin\Core\Logging\CampaignLogRepository;
 use MailOptin\Core\Repositories\AbstractCampaignLogMeta;
 use MailOptin\Core\Repositories\EmailCampaignRepository;
 use MailOptin\Core\Repositories\OptinCampaignsRepository;
@@ -193,7 +194,10 @@ abstract class AbstractConnect
         return md5($email_campaign_name . $campaign_log_id);
     }
 
-    public static function save_campaign_error_log($message, $campaign_log_id, $email_campaign_id)
+    /**
+     * @param bool $notify email the site's admin about it too
+     */
+    public static function save_campaign_error_log($message, $campaign_log_id, $email_campaign_id, $notify = true)
     {
         if ( ! isset($message) || ! isset($campaign_log_id) || ! isset($email_campaign_id)) return;
 
@@ -222,9 +226,10 @@ abstract class AbstractConnect
 
         error_log(current_time('mysql') . ': ' . $message . "\r\n\r\n", 3, "{$error_log_folder}{$filename}.log");
 
-        if ( ! apply_filters('mailoptin_disable_sending_email_campaign_error', false, $email_campaign_id)) {
+        if ($notify && ! apply_filters('mailoptin_disable_sending_email_campaign_error', false, $email_campaign_id)) {
 
-            $email_campaign_name = EmailCampaignRepository::get_email_campaign_name($email_campaign_id);
+            // Welcome and import emails have no campaign of their own; their log has a title.
+            $email_campaign_name = EmailCampaignRepository::get_email_campaign_name($email_campaign_id) ?: CampaignLogRepository::instance()->retrieveTitle($campaign_log_id);
 
             $main_message = apply_filters(
                 'mo_email_campaign_error_email_message',

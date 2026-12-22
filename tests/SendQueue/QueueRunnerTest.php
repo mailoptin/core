@@ -271,6 +271,24 @@ class QueueRunnerTest extends WP_UnitTestCase
         $this->assertSame('Mailbox does not exist', $this->row('a@example.com')['error']);
     }
 
+    public function test_the_admin_gets_one_warning_for_a_campaign_not_one_per_recipient()
+    {
+        $this->sender->fail_with = new \WP_Error('bad', 'Mailbox does not exist');
+        $warnings                = [];
+        add_filter('pre_wp_mail', function ($pre, $atts) use (&$warnings) {
+            $warnings[] = $atts['subject'];
+
+            return true;
+        }, 10, 2);
+
+        $this->runner->start($this->campaign_log_id, 0, $this->recipients(['a@example.com', 'b@example.com', 'c@example.com']));
+        $this->runner->process($this->campaign_log_id);
+
+        $this->assertSame(3, Queue::counts($this->campaign_log_id)['failed']);
+        $this->assertCount(1, $warnings);
+        $this->assertStringContainsString('November Planting Notes', $warnings[0]);
+    }
+
     public function test_crashed_worker_rows_are_recovered_without_double_sending()
     {
         global $wpdb;

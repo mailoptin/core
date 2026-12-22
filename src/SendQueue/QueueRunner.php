@@ -23,6 +23,8 @@ class QueueRunner
     const RUN_KEY_OPTION = 'mo_send_queue_run_key';
     const STATE_META_KEY = 'mo_send_queue_state';
 
+    const WARNED_META_KEY = 'mo_send_queue_warned_at';
+
     const STATE_SENDING = 'sending';
     const STATE_PAUSED = 'paused';
 
@@ -366,10 +368,24 @@ class QueueRunner
         AbstractConnect::save_campaign_error_log(
             sprintf('Email address: %s; Note: %s', $row['email'], $message),
             $campaign_log_id,
-            $row['email_campaign_id']
+            $row['email_campaign_id'],
+            $this->should_warn($campaign_log_id)
         );
 
         do_action('mo_send_queue_email_failed', $row, $campaign_log_id, $message);
+    }
+
+    /**
+     * Whether to email the admin about a failed recipient: the first of a campaign, then at most once a
+     * day. The campaign's error log has every one.
+     */
+    protected function should_warn($campaign_log_id)
+    {
+        if ((int)AbstractCampaignLogMeta::get_campaignlog_meta($campaign_log_id, self::WARNED_META_KEY) > time() - DAY_IN_SECONDS) return false;
+
+        AbstractCampaignLogMeta::update_campaignlog_meta($campaign_log_id, self::WARNED_META_KEY, time());
+
+        return true;
     }
 
     /**
