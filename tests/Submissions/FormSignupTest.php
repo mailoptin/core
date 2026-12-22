@@ -125,4 +125,29 @@ class FormSignupTest extends WP_UnitTestCase
         $this->assertFalse($response['success']);
         $this->assertNotEmpty($response['message']);
     }
+
+    public function test_one_email_confirms_every_list_a_form_adds()
+    {
+        $lists = [
+            ListsRepository::create(['name' => 'News', 'double_optin' => 1]),
+            ListsRepository::create(['name' => 'Events', 'double_optin' => 1]),
+        ];
+
+        $this->submit($this->form($this->built_in_lists($lists)), ['email' => 'ann@example.com']);
+
+        $this->assertCount(1, $this->sent_mail());
+        $this->assertStringContainsString('News', $this->sent_mail()[0]['body']);
+        $this->assertStringContainsString('Events', $this->sent_mail()[0]['body']);
+    }
+
+    public function test_joining_another_list_soon_after_gets_its_own_confirmation()
+    {
+        foreach (['News', 'Events'] as $name) {
+            Subscription::subscribe('ann@example.com', $list = ListsRepository::create(['name' => $name, 'double_optin' => 1]));
+        }
+        Subscription::subscribe('ann@example.com', $list);
+
+        $this->assertCount(2, $this->sent_mail(), 'One for each new list, none for the repeated signup.');
+        $this->assertStringContainsString('Events', $this->sent_mail()[1]['body']);
+    }
 }

@@ -598,6 +598,18 @@ class SubscribersRepository extends AbstractRepository
     }
 
     /**
+     * @return array meta of the subscriber's most recent event of this type
+     */
+    public static function last_event_meta($subscriber_id, $type)
+    {
+        $table = self::events_table();
+
+        return (array)json_decode((string)self::wpdb()->get_var(
+            self::wpdb()->prepare("SELECT meta FROM $table WHERE subscriber_id = %d AND type = %s ORDER BY id DESC LIMIT 1", $subscriber_id, $type)
+        ), true);
+    }
+
+    /**
      * @param string $type
      * @param string $since UTC datetime
      * @param int $subscriber_id 0 for every subscriber
