@@ -353,7 +353,7 @@ class Sending
         $service = (string)$pending['service'];
 
         if ( ! empty($_GET['error'])) {
-            SendingStore::update_state(['tests' => [$service => ['ok' => false, 'message' => sprintf(__('Sign-in was cancelled or refused: %s', 'mailoptin'), sanitize_text_field(wp_unslash($_GET['error_description'] ?? $_GET['error'])))]]]);
+            SendingStore::update_state(['tests' => [$service => ['ok' => false, 'message' => sprintf(__('Sign-in was canceled or refused: %s', 'mailoptin'), sanitize_text_field(wp_unslash($_GET['error_description'] ?? $_GET['error'])))]]]);
             $this->go('oauth_failed');
         }
 

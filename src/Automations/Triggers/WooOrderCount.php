@@ -115,7 +115,7 @@ class WooOrderCount extends WooOrderStatus
 
     public function stops_when()
     {
-        return __('The order that reached the number is refunded, cancelled, failed or deleted, earlier orders are cancelled so they no longer have that many, or they unsubscribe.', 'mailoptin');
+        return __('The order that reached the number is refunded, canceled, failed or deleted, earlier orders are canceled so they no longer have that many, or they unsubscribe.', 'mailoptin');
     }
 
     public function listen()
@@ -219,7 +219,7 @@ class WooOrderCount extends WooOrderStatus
 
     /**
      * Before each email: the order that reached the number is still paid, and they still have that
-     * many paid orders (orders cancelled while they wait for the reward take it away).
+     * many paid orders (orders canceled while they wait for the reward take it away).
      */
     public function stop_reason($run)
     {

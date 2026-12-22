@@ -841,7 +841,7 @@ class Automations_Page
         if ($index > 0) $html .= '<button class="mo-auto-icon" name="mo_automation_action" value="up:' . $step_id . '" aria-label="' . esc_attr__('Move up', 'mailoptin') . '"><span class="dashicons dashicons-arrow-up-alt2"></span></button>';
         if ($index < $count - 1) $html .= '<button class="mo-auto-icon" name="mo_automation_action" value="down:' . $step_id . '" aria-label="' . esc_attr__('Move down', 'mailoptin') . '"><span class="dashicons dashicons-arrow-down-alt2"></span></button>';
 
-        return $html . '<button class="mo-auto-icon" name="mo_automation_action" value="remove:' . $step_id . '" aria-label="' . esc_attr__('Remove step', 'mailoptin') . '" data-confirm="' . esc_attr__('Remove this step? Emails it has queued are cancelled.', 'mailoptin') . '"><span class="dashicons dashicons-trash"></span></button>';
+        return $html . '<button class="mo-auto-icon" name="mo_automation_action" value="remove:' . $step_id . '" aria-label="' . esc_attr__('Remove step', 'mailoptin') . '" data-confirm="' . esc_attr__('Remove this step? Emails it has queued are canceled.', 'mailoptin') . '"><span class="dashicons dashicons-trash"></span></button>';
     }
 
     protected static function unit_labels()
@@ -1174,7 +1174,7 @@ class Automations_Page
             'ordered'            => __('Placed an order', 'mailoptin'),
             'order_deleted'      => __('Order deleted', 'mailoptin'),
             'order_refunded'     => __('Order refunded', 'mailoptin'),
-            'order_cancelled'    => __('Order cancelled', 'mailoptin'),
+            'order_cancelled'    => __('Order canceled', 'mailoptin'),
             'order_failed'       => __('Order failed', 'mailoptin'),
             'order_paid'         => __('Order paid', 'mailoptin'),
             'orders_cancelled'   => __('Fewer paid orders than the number', 'mailoptin'),

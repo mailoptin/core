@@ -418,7 +418,7 @@ class AutomationsRepository extends AbstractRepository
 
     /**
      * Save an automation's steps in order. A step with an "id" keeps it, so people part-way through
-     * stay at the same place; steps left out are marked deleted (their waiting emails are cancelled)
+     * stay at the same place; steps left out are marked deleted (their waiting emails are canceled)
      * rather than removed, because runs may still point at them.
      *
      * @param array[] $steps each type, settings and optionally id

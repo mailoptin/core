@@ -82,7 +82,7 @@ class WooOrderStatus extends AbstractTrigger
 
     public function stops_when()
     {
-        return __('The order moves to refunded, cancelled or failed, or is deleted, or they unsubscribe. If it started on failed, pending payment or on hold, also when the order is paid.', 'mailoptin');
+        return __('The order moves to refunded, canceled or failed, or is deleted, or they unsubscribe. If it started on failed, pending payment or on hold, also when the order is paid.', 'mailoptin');
     }
 
     public function listen()
@@ -122,7 +122,7 @@ class WooOrderStatus extends AbstractTrigger
     const UNPAID_STATUSES = ['failed', 'pending', 'on-hold'];
 
     /**
-     * Before each email: the order still exists and hasn't moved to refunded, cancelled or failed.
+     * Before each email: the order still exists and hasn't moved to refunded, canceled or failed.
      * The status that started the run doesn't stop it: a "payment failed" follow-up starts on a
      * failed order, and must still send while the order is failed. Once paid, though, it stops: a
      * run started while the order was unpaid (failed, pending, on hold) has nothing left to ask for.
