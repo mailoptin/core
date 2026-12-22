@@ -132,7 +132,7 @@ class AdminNotices
         if (isset($_GET['failed-campaign']) && $_GET['failed-campaign'] == 'retried') : ?>
             <div id="message" class="updated notice is-dismissible">
                 <p>
-                    <?php _e('Email campaigned resent.', 'mailoptin'); ?>
+                    <?php _e('Resending. The log shows the progress.', 'mailoptin'); ?>
                 </p>
             </div>
         <?php endif;
