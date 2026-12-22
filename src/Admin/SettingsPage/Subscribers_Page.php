@@ -52,7 +52,9 @@ class Subscribers_Page extends AbstractSettingsPage
         add_action('mailoptin_admin_settings_submenu_page_' . Subscribers_Suppressions::TAB, [$this, 'render_suppressions']);
 
         add_action('admin_init', [$this, 'handle_actions']);
-        add_action('admin_notices', [$this, 'confirmation_limit_notice']);
+        add_action('mailoptin_admin_notices', function () {
+            add_action('admin_notices', [$this, 'confirmation_limit_notice']);
+        });
     }
 
     public static function page_url($view = '')

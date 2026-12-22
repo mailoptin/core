@@ -31,7 +31,10 @@ class SendingSettings
         add_action('admin_init', [$this, 'regenerate_run_key']);
         add_action('admin_init', [$this, 'send_branding_test']);
         add_action('admin_enqueue_scripts', [$this, 'enqueue_branding_assets']);
-        add_action('admin_notices', [$this, 'blocked_notice']);
+        // MailOptin's pages keep only the notices added here.
+        add_action('mailoptin_admin_notices', function () {
+            add_action('admin_notices', [$this, 'blocked_notice']);
+        });
     }
 
     /**
