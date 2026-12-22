@@ -27,7 +27,7 @@ class ConnectionsRepository
 
 
             /** remove unconnected connections.  eg if an api key is missing or oauth authorization missing */
-            if (class_exists($connection_class) && method_exists($connection_class, 'is_connected') && $connection_class::is_connected() === false) {
+            if (class_exists($connection_class) && method_exists($connection_class, 'is_connected') && self::is_connected($connection_class) === false) {
                 unset($connections[$className]);
             }
 
@@ -59,6 +59,25 @@ class ConnectionsRepository
         }
 
         return $connections;
+    }
+
+    /**
+     * One page can list the connections many times. Working ones remember that they are, but each
+     * check of one that doesn't answer waits for its service again.
+     *
+     * @param string $connection_class
+     *
+     * @return mixed
+     */
+    protected static function is_connected($connection_class)
+    {
+        static $checked = [];
+
+        $key = $connection_class . md5(serialize([$_POST['mailoptin_connections'] ?? '', get_option(MAILOPTIN_CONNECTIONS_DB_OPTION_NAME)]));
+
+        if ( ! array_key_exists($key, $checked)) $checked[$key] = $connection_class::is_connected();
+
+        return $checked[$key];
     }
 
     /**
