@@ -1310,7 +1310,7 @@ abstract class AbstractOptinForm extends AbstractCustomizer implements OptinForm
                 $text = trim(sanitize_text_field((string)$this->get_customizer_value('launcher_text')));
 
                 $data['launcher'] = [
-                    'text'       => '' !== $text ? $text : __('Get 10% off', 'mailoptin'),
+                    'text'       => '' !== $text ? $text : __('Subscribe', 'mailoptin'),
                     'style'      => 'tab' === $this->get_customizer_value('launcher_style') ? 'tab' : 'button',
                     'position'   => in_array($this->get_customizer_value('launcher_position'), ['bottom_right', 'bottom_left', 'right', 'left'], true) ? $this->get_customizer_value('launcher_position') : 'bottom_right',
                     'background' => sanitize_hex_color((string)$this->get_customizer_value('launcher_background')) ?: '#1f7a4d',
