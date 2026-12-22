@@ -431,7 +431,10 @@ class Sources
         $sql = empty($params) ? $sql : $wpdb->prepare($sql, $params);
 
         // Shown on every view of the broadcast page; a large store needn't be counted each time.
-        $key   = 'mo_audience_count_' . md5($sql);
+        // Not by the SQL: it has the time of now in it, so it was a new one each time.
+        $key   = 'mo_audience_count_' . md5(wp_json_encode([$selection, $narrow, (bool)$list_part, array_map(function ($item) {
+                return self::settings($item['source']);
+            }, $selection)]));
         $count = get_transient($key);
 
         if (false === $count) {

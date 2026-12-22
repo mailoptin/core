@@ -138,6 +138,25 @@ class AudienceSourcesTest extends AudienceSourcesTestCase
         $this->assertCount(3, tests_retrieve_phpmailer_instance()->mock_sent);
     }
 
+    public function test_the_audience_count_is_kept_for_a_minute()
+    {
+        global $wpdb;
+
+        $this->user('maya@example.com');
+        $selection = [['source' => 'users', 'option' => 'author']];
+        $kept      = function () use ($wpdb) {
+            return (int)$wpdb->get_var("SELECT COUNT(*) FROM $wpdb->options WHERE option_name LIKE '\_transient\_mo\_audience\_count%'");
+        };
+
+        $before = $kept();
+        $first  = Sources::count_union($selection, []);
+        $this->assertSame($first, Sources::count_union($selection, []));
+        $this->assertSame($before + 1, $kept());
+
+        Sources::count_union($selection, ['list_id' => $this->list_id]);
+        $this->assertSame($before + 2, $kept(), 'Another audience is counted on its own.');
+    }
+
     public function test_someone_who_left_the_campaigns_list_isnt_reached_as_a_customer()
     {
         $other = ListsRepository::create(['name' => 'Events']);
