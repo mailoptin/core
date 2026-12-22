@@ -73,19 +73,20 @@ class Campaign_Log_List extends \WP_List_Table
      */
     public function resend_email_campaign($campaign_log_id)
     {
-        // A list's welcome email has no email campaign; resending retries its failed recipients.
-        if (AbstractCampaignLogMeta::get_campaignlog_meta($campaign_log_id, 'mo_welcome_list_id')) {
+        $email_campaign_id = $this->get_email_campaign_id_from_campaign_log($campaign_log_id);
+        $campaign_type     = ER::get_email_campaign_type($email_campaign_id);
+
+        // Welcome, import confirmation and automation emails aren't sent to a list again: resending
+        // retries their failed recipients.
+        if ( ! in_array($campaign_type, [ER::NEW_PUBLISH_POST, ER::POSTS_EMAIL_DIGEST, ER::NEWSLETTER], true)) {
             if (SendQueueRepository::retry_failed($campaign_log_id) > 0) {
-                QueueRunner::get_instance()->start($campaign_log_id, 0, []);
+                QueueRunner::get_instance()->start($campaign_log_id, absint($email_campaign_id), []);
             }
 
             \MailOptin\Core\do_admin_redirect(add_query_arg('failed-campaign', 'retried', MAILOPTIN_CAMPAIGN_LOG_SETTINGS_PAGE));
 
             return;
         }
-
-        $email_campaign_id = $this->get_email_campaign_id_from_campaign_log($campaign_log_id);
-        $campaign_type     = ER::get_email_campaign_type($email_campaign_id);
 
         if ($campaign_type == ER::NEW_PUBLISH_POST) {
             NewPublishPost::get_instance()->send_campaign($email_campaign_id, $campaign_log_id);

@@ -386,6 +386,36 @@ class QueueRunnerTest extends WP_UnitTestCase
         $this->assertSame(['new@example.com', 'a@example.com'], $this->sender->sent);
     }
 
+    public function test_resend_retries_the_failed_emails_of_a_log_without_a_campaign_to_send_again()
+    {
+        $this->sender->fail_with = new \WP_Error('bad', 'Refused');
+        $this->runner->start($this->campaign_log_id, 0, $this->recipients(['a@example.com']));
+        $this->runner->process($this->campaign_log_id);
+        $this->assertSame(1, Queue::counts($this->campaign_log_id)['failed']);
+
+        require_once ABSPATH . 'wp-admin/includes/admin.php';
+        add_filter('wp_redirect', function () {
+            throw new \Exception('Redirected');
+        });
+
+        // An import's confirmation emails, for example.
+        $class = new \ReflectionClass(\MailOptin\Core\Admin\SettingsPage\Campaign_Log_List::class);
+        $list  = $class->newInstanceWithoutConstructor();
+        foreach (['wpdb' => $GLOBALS['wpdb'], 'table' => $GLOBALS['wpdb']->prefix . Core::campaign_log_table_name] as $name => $value) {
+            $property = $class->getProperty($name);
+            $property->setAccessible(true);
+            $property->setValue($list, $value);
+        }
+
+        try {
+            $list->resend_email_campaign($this->campaign_log_id);
+        } catch (\Exception $e) {
+            $this->assertSame('Redirected', $e->getMessage());
+        }
+
+        $this->assertSame(1, Queue::counts($this->campaign_log_id)['pending']);
+    }
+
     public function test_run_key_is_stable_until_regenerated()
     {
         $key = QueueRunner::run_key();
