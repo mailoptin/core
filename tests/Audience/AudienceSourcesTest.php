@@ -468,4 +468,20 @@ class AudienceSourcesTest extends AudienceSourcesTestCase
 
         remove_role('o"neill\\crew');
     }
+
+    public function test_the_list_says_who_a_broadcast_goes_to()
+    {
+        $GLOBALS['hook_suffix'] = 'mailoptin';
+        $list = new \MailOptin\Core\Admin\SettingsPage\Newsletter_List($GLOBALS['wpdb']);
+        $to   = function () use ($list) { return wp_strip_all_tags(str_replace('<br>', ' / ', $list->column_audience(['id' => $this->campaign_id]))); };
+
+        $this->choose([['source' => 'users', 'option' => 'editor']]);
+        $this->assertSame('Registered users: Editor', $to());
+
+        Broadcasts::save($this->campaign_id, ['connection_email_list' => (string)$this->list_id]);
+        $this->assertSame('Newsletter, Registered users: Editor / Everyone in the list', $to());
+
+        $this->choose([]);
+        $this->assertSame('Newsletter / Everyone in the list', $to());
+    }
 }
