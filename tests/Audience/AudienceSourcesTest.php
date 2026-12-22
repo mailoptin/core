@@ -247,10 +247,12 @@ class AudienceSourcesTest extends AudienceSourcesTestCase
         $_POST = [];
         $this->assertNull(Consents::get('woo', 'classic@example.com'));
         do_action('woocommerce_order_status_changed', 7, 'pending', 'on-hold', $classic);
+        $this->assertNull(Consents::get('woo', 'classic@example.com'), 'On hold still waits for the bank transfer or cheque.');
+        do_action('woocommerce_order_status_changed', 7, 'on-hold', 'processing', $classic);
         $this->assertSame('News and offers', Consents::get('woo', 'classic@example.com')['consent_text']);
 
         Consents::withdraw('woo', 'classic@example.com');
-        do_action('woocommerce_order_status_changed', 7, 'on-hold', 'completed', $classic);
+        do_action('woocommerce_order_status_changed', 7, 'processing', 'completed', $classic);
         $this->assertSame('withdrawn', Consents::get('woo', 'classic@example.com')['status'], 'Recorded once per order, so a later status change doesn\'t undo a withdrawal.');
 
         $unticked = $order('noclassic@example.com');
