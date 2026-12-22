@@ -1729,14 +1729,18 @@ var mailoptin_optin = {
     },
 
     add_query_args: function (uri, params) {
+        // They go before a #fragment.
+        var hash_at = uri.indexOf('#'), hash = hash_at === -1 ? '' : uri.slice(hash_at);
+        if (hash) uri = uri.slice(0, hash_at);
+
         var separator = uri.indexOf('?') !== -1 ? '&' : '?';
         for (var key in params) {
             if (params.hasOwnProperty(key)) {
-                uri += separator + key + '=' + params[key];
+                uri += separator + encodeURIComponent(key) + '=' + encodeURIComponent(params[key]);
                 separator = '&';
             }
         }
-        return uri;
+        return uri + hash;
     },
 
     /**
