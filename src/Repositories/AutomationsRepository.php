@@ -404,7 +404,8 @@ class AutomationsRepository extends AbstractRepository
         $where = $with_deleted ? '' : ' AND deleted = 0';
 
         return array_map([__CLASS__, 'inflate'], (array)self::wpdb()->get_results(
-            self::wpdb()->prepare("SELECT * FROM $table WHERE automation_id = %d$where ORDER BY position, id", $automation_id),
+            // A removed step comes after the kept one whose place it shares (see save_steps()).
+            self::wpdb()->prepare("SELECT * FROM $table WHERE automation_id = %d$where ORDER BY position, deleted, id", $automation_id),
             'ARRAY_A'
         ));
     }

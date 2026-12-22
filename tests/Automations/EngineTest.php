@@ -849,4 +849,20 @@ class EngineTest extends WP_UnitTestCase
         QueueRunner::get_instance()->run_all();
         $this->assertSame(1, (int)$GLOBALS['wpdb']->get_var('SELECT COUNT(*) FROM ' . Queue::table() . " WHERE email = 'second@example.org' AND status = 'sent'"));
     }
+
+    public function test_a_removed_step_stays_where_it_was_on_later_saves()
+    {
+        $wait = function ($n) { return ['type' => Repo::STEP_WAIT, 'settings' => ['amount' => $n, 'unit' => 'days']]; };
+        $id   = $this->automation([$wait(1), $wait(2), $wait(3)]);
+
+        // Order 3, 1, 2, then 1 (with a lower ID than 3) is removed: it takes 3's place.
+        list($one, $two, $three) = Repo::steps($id);
+        Repo::save_steps($id, [$three, $one, $two]);
+        Repo::save_steps($id, [$three, $two]);
+        $this->assertSame(10, Repo::get_step($one['id'])['position']);
+
+        // Saved again unchanged.
+        Repo::save_steps($id, Repo::steps($id));
+        $this->assertSame(10, Repo::get_step($one['id'])['position']);
+    }
 }
