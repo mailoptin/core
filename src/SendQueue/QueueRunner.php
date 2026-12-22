@@ -36,6 +36,9 @@ class QueueRunner
 
     const BLOCK_SECONDS = 900;
 
+    /** When sending may go on after the service asked us to slow down (a Unix timestamp). */
+    const WAIT_OPTION = 'mo_send_queue_wait_until';
+
     /** @var float start of the current second, for the sending service's per-second limit */
     protected $window_start = 0.0;
 
@@ -132,7 +135,7 @@ class QueueRunner
         // Keep going straight away while there is ready work and room under the hourly limit.
         // Otherwise the cron tick picks it up later (retries waiting, or limit reached).
         // While sending is stopped, the cron tick picks it back up; dispatching would only spin.
-        if ( ! self::blocked() && $this->is_sending($campaign_log_id) && Queue::has_ready($campaign_log_id) && $this->hourly_allowance() > 0) {
+        if ( ! self::blocked() && ! self::waiting() && $this->is_sending($campaign_log_id) && Queue::has_ready($campaign_log_id) && $this->hourly_allowance() > 0) {
             $this->dispatch($campaign_log_id);
         }
     }
@@ -184,7 +187,7 @@ class QueueRunner
      */
     public function process($campaign_log_id, $deadline = null)
     {
-        if ( ! $this->is_sending($campaign_log_id) || self::blocked()) return 0;
+        if ( ! $this->is_sending($campaign_log_id) || self::blocked() || self::waiting()) return 0;
 
         $deadline   = $deadline ?: $this->deadline();
         $chunk_size = max(1, (int)apply_filters('mo_send_queue_chunk_size', 50));
@@ -238,7 +241,7 @@ class QueueRunner
                 $handled += $this->send_rows($type_rows, $campaign_log_id, $deadline);
             }
 
-            if (self::blocked()) break;
+            if (self::blocked() || self::waiting()) break;
         }
 
         $this->maybe_complete($campaign_log_id);
@@ -275,7 +278,7 @@ class QueueRunner
 
         while ( ! empty($rows)) {
 
-            if (time() >= $deadline || self::blocked() || ! $this->is_sending($campaign_log_id)) {
+            if (time() >= $deadline || self::blocked() || self::waiting() || ! $this->is_sending($campaign_log_id)) {
                 // Hand back unstarted rows now rather than waiting for the lease to expire.
                 foreach ($rows as $row) Queue::release($row['id'], $this->worker_id);
                 break;
@@ -352,9 +355,12 @@ class QueueRunner
             return;
         }
 
-        // A rate limit isn't the email's fault either: wait, without using up an attempt.
+        // A rate limit isn't the email's fault either: wait, without using up an attempt. The other
+        // emails wait too, or each would only be refused in turn.
         if (is_array($data) && ! empty($data['throttled'])) {
-            Queue::requeue($row['id'], $message, Queue::now(max(MINUTE_IN_SECONDS, (int)($data['retry_after'] ?? 0))));
+            $wait = max(MINUTE_IN_SECONDS, (int)($data['retry_after'] ?? 0));
+            Queue::requeue($row['id'], $message, Queue::now($wait));
+            update_option(self::WAIT_OPTION, time() + $wait, false);
 
             return;
         }
@@ -409,6 +415,7 @@ class QueueRunner
         $blocked = get_option(self::BLOCKED_OPTION, false);
 
         delete_option(self::BLOCKED_OPTION);
+        delete_option(self::WAIT_OPTION);
 
         if ( ! is_array($blocked) || ! isset($blocked['error'])) return;
 
@@ -418,6 +425,12 @@ class QueueRunner
         foreach (Queue::campaigns_with_work() as $campaign_log_id) {
             if (self::get_instance()->is_sending($campaign_log_id)) self::get_instance()->dispatch($campaign_log_id);
         }
+    }
+
+    /** Whether the sending service asked us to slow down, and it's too early to go on. */
+    public static function waiting()
+    {
+        return (int)get_option(self::WAIT_OPTION) > time();
     }
 
     /**

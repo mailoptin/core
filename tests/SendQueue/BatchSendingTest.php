@@ -193,8 +193,11 @@ class BatchSendingTest extends WP_UnitTestCase
             return new \WP_Error('x', 'Rate limited', ['retryable' => true, 'throttled' => true, 'retry_after' => 120]);
         };
 
-        $this->start(['a@x.example']);
+        $this->start(['a@x.example', 'b@x.example', 'c@x.example']);
         QueueRunner::get_instance()->process($this->campaign_log_id);
+        QueueRunner::get_instance()->process($this->campaign_log_id);
+
+        $this->assertCount(1, $this->sender->calls, 'The rest wait instead of being refused in turn.');
 
         global $wpdb;
         $row = $wpdb->get_row('SELECT status, attempts, next_attempt_at FROM ' . Queue::table() . ' WHERE campaign_log_id = ' . (int)$this->campaign_log_id, ARRAY_A);
