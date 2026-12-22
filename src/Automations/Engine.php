@@ -963,7 +963,8 @@ class Engine
         }
 
         // Queued, then held back (defer()) for longer than OVERDUE_DAYS while automations were unavailable.
-        if (self::is_overdue($context['run_step']['created_at'] ?? '')) {
+        // Only then: one waiting for the hourly limit or for the sending service to work still goes out.
+        if (self::unavailable_reason() === ($row['error'] ?? '') && self::is_overdue($context['run_step']['created_at'] ?? '')) {
             Repo::finish_run($run['id'], Repo::RUN_STOPPED, 'overdue', true);
             Repo::update_run_step($context['run_step']['id'], ['status' => Repo::RUN_STEP_SKIPPED]);
 
@@ -998,18 +999,29 @@ class Engine
 
     /**
      * An automation email queued before automations became unavailable (MailOptin Pro lapsed) waits in
-     * the queue rather than going out, or being dropped: it's sent if they come back.
+     * the queue rather than going out, or being dropped: it's sent if they come back. So does one whose
+     * automation was stopped, until it is live again.
      *
      * @param array|null $defer seconds and reason, from an earlier filter
      */
     public function defer($defer, $row, $campaign_log_id)
     {
-        if (null !== $defer || self::RECIPIENT_TYPE !== ($row['recipient_type'] ?? '') || self::is_available()) return $defer;
+        if (null !== $defer || self::RECIPIENT_TYPE !== ($row['recipient_type'] ?? '')) return $defer;
 
-        return [
-            'seconds' => self::UNAVAILABLE_WAIT,
-            'reason'  => sprintf(__('Waiting: automations need %s.', 'mailoptin'), \MailOptin\Core\Admin\UI::upgrade_name()),
-        ];
+        if ( ! self::is_available()) return ['seconds' => self::UNAVAILABLE_WAIT, 'reason' => self::unavailable_reason()];
+
+        $context = self::row_context($row);
+
+        if ($context && ! in_array($context['automation']['id'], array_column(Repo::live_for_trigger($context['trigger']->id()), 'id'), true)) {
+            return ['seconds' => self::UNAVAILABLE_WAIT, 'reason' => __('Waiting: the automation is stopped.', 'mailoptin')];
+        }
+
+        return $defer;
+    }
+
+    protected static function unavailable_reason()
+    {
+        return sprintf(__('Waiting: automations need %s.', 'mailoptin'), \MailOptin\Core\Admin\UI::upgrade_name());
     }
 
     public function row_subscriber_id($subscriber_id, $row)

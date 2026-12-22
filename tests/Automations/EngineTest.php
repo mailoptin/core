@@ -762,7 +762,13 @@ class EngineTest extends WP_UnitTestCase
         $run_id = self::$trigger->fire('stale@example.org', 'r1', ['number' => '1'])[0];
         Engine::get_instance()->run(time() + 5);
 
+        // MailOptin Pro lapses, and comes back more than a week later.
+        add_filter('mailoptin_automations_available', '__return_false', 20);
+        QueueRunner::get_instance()->run_all();
+        remove_filter('mailoptin_automations_available', '__return_false', 20);
+
         global $wpdb;
+        $wpdb->query('UPDATE ' . Queue::table() . ' SET next_attempt_at = NULL');
         $wpdb->query($wpdb->prepare('UPDATE ' . Repo::run_steps_table() . ' SET created_at = %s WHERE run_id = %d', gmdate('Y-m-d H:i:s', time() - 8 * DAY_IN_SECONDS), $run_id));
 
         reset_phpmailer_instance();
@@ -773,5 +779,36 @@ class EngineTest extends WP_UnitTestCase
         $this->assertSame(Queue::STATUS_SKIPPED, $row['status']);
         $this->assertStringContainsString('more than 7 days', $row['error']);
         $this->assertSame(Repo::RUN_STOPPED, Repo::get_run($run_id)['status']);
+    }
+
+    public function test_a_stopped_automation_holds_emails_already_in_the_queue()
+    {
+        global $wpdb;
+
+        $id = $this->automation([$this->email_step()]);
+        self::$trigger->fire('maya@example.org', 'order-1', ['number' => '1']);
+        Engine::get_instance()->run(time() + 5);
+
+        Repo::update($id, ['status' => Repo::STATUS_DRAFT]);
+        $this->assertCount(0, $this->deliver());
+        $this->assertStringContainsString('stopped', $wpdb->get_var('SELECT error FROM ' . Queue::table() . " WHERE email = 'maya@example.org'"));
+
+        // Live again, even much later: it goes out.
+        Repo::update($id, ['status' => Repo::STATUS_LIVE]);
+        $wpdb->query('UPDATE ' . Repo::run_steps_table() . " SET created_at = '" . Repo::now(-10 * DAY_IN_SECONDS) . "'");
+        $wpdb->query('UPDATE ' . Queue::table() . ' SET next_attempt_at = NULL');
+        $this->assertCount(1, $this->deliver());
+    }
+
+    public function test_an_email_kept_waiting_by_the_hourly_limit_still_goes_out()
+    {
+        global $wpdb;
+
+        $this->automation([$this->email_step()]);
+        self::$trigger->fire('maya@example.org', 'order-1', ['number' => '1']);
+        Engine::get_instance()->run(time() + 5);
+
+        $wpdb->query('UPDATE ' . Repo::run_steps_table() . " SET created_at = '" . Repo::now(-8 * DAY_IN_SECONDS) . "'");
+        $this->assertCount(1, $this->deliver());
     }
 }
