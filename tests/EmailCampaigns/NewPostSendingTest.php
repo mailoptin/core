@@ -108,4 +108,18 @@ class NewPostSendingTest extends WP_UnitTestCase
             $this->assertSame($subject, NewPublishPost::format_campaign_subject('New: {{title}}', (object)['post_title' => $title]));
         }
     }
+
+    /**
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function test_old_posts_being_imported_are_not_announced()
+    {
+        define('WP_IMPORTING', true);
+        foreach (['Old' => '-3 years', 'From a feed' => '-1 hour'] as $title => $when) {
+            self::factory()->post->create(['post_title' => $title, 'post_date' => gmdate('Y-m-d H:i:s', strtotime($when))]);
+        }
+
+        $this->assertSame(['New: From a feed'], wp_list_pluck($this->logs(), 'title'));
+    }
 }

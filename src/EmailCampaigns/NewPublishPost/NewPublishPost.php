@@ -147,6 +147,9 @@ class NewPublishPost extends AbstractTriggers
             $new_status, $old_status, $post, $update
         );
 
+        // Old posts brought in by an importer aren't news. New ones may be, as from a feed.
+        if (defined('WP_IMPORTING') && WP_IMPORTING && strtotime($post->post_date_gmt . ' UTC') < time() - DAY_IN_SECONDS) return;
+
         if ($condition_check) {
 
             if (get_post_meta($post->ID, '_mo_disable_npp', true) == 'yes') return;
