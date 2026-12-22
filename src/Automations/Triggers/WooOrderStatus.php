@@ -88,6 +88,20 @@ class WooOrderStatus extends AbstractTrigger
     public function listen()
     {
         add_action('woocommerce_order_status_changed', [$this, 'status_changed'], 20, 3);
+        add_action('woocommerce_checkout_order_processed', [$this, 'checked_out']);
+    }
+
+    /**
+     * The classic checkout makes an order that is pending from the start, so no change to it is announced.
+     * Looked at once the request is over: most orders have been paid by then.
+     */
+    public function checked_out($order_id)
+    {
+        add_action('shutdown', function () use ($order_id) {
+            $order = $this->order($order_id);
+
+            if ($order && 'pending' === $order->get_status()) $this->status_changed($order_id, '', 'pending');
+        }, 5);
     }
 
     public function status_changed($order_id, $from, $to)

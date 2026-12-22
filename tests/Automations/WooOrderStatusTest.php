@@ -211,4 +211,24 @@ class WooOrderStatusTest extends EngineTest
         $this->assertCount(1, $this->deliver());
         $this->assertSame('', (string)Repo::get_run($runs[0]['id'])['stop_reason']);
     }
+
+    public function test_an_order_left_pending_by_the_classic_checkout_starts_it()
+    {
+        $id = $this->order_automation('pending', [['type' => Repo::STEP_WAIT, 'settings' => ['amount' => 1, 'unit' => 'hours']], $this->email_step('Pay')]);
+
+        AvailableOrderStatusTrigger::$orders = [7 => new FakeShopOrder(7, 'pending'), 8 => new FakeShopOrder(8, 'pending')];
+
+        $wp_shutdown = $GLOBALS['wp_filter']['shutdown'] ?? new \WP_Hook();
+        unset($GLOBALS['wp_filter']['shutdown']);
+
+        $this->orders->checked_out(7);
+        $this->orders->checked_out(8);
+        $this->assertCount(0, $this->runs($id), 'Not before the payment was tried.');
+
+        AvailableOrderStatusTrigger::$orders[8]->status = 'processing';
+        do_action('shutdown');
+        $GLOBALS['wp_filter']['shutdown'] = $wp_shutdown;
+
+        $this->assertSame(['order-7'], array_column($this->runs($id), 'trigger_ref'));
+    }
 }
