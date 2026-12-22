@@ -28,8 +28,8 @@ class BlockSettingsTest extends \WP_UnitTestCase
         $this->assertStringContainsString('data-tab="style"', $html);
         $this->assertStringContainsString('mo-ee-section-h', $html);
         $this->assertStringContainsString('mo-ee-reset-style', $html);
-        // Every setting keeps its input, so filling and saving work as before.
-        foreach (array_keys(Blocks::get_instance()->get('button')->fields()) as $name) {
+        // Every setting that is drawn keeps its input, so filling and saving work as before.
+        foreach (array_diff(array_keys(Blocks::get_instance()->get('button')->fields()), ['block_background_color']) as $name) {
             $this->assertStringContainsString('data-name="' . $name . '"', $html, $name);
         }
     }
@@ -115,5 +115,12 @@ class BlockSettingsTest extends \WP_UnitTestCase
         $html = EmailEditor::field_html('r', ['type' => 'range', 'label' => 'Corners', 'unit' => 'px'], true);
         $this->assertStringContainsString('data-unit="px"', $html);
         $this->assertStringContainsString('Rounded corners', $this->form('button'));
+    }
+
+    public function test_the_editor_offers_no_background_that_is_not_drawn()
+    {
+        foreach (\MailOptin\Core\EmailBlocks\Blocks::get_instance()->all() as $id => $block) {
+            $this->assertStringNotContainsString('block_background_color', \MailOptin\Core\Admin\EmailEditor\EmailEditor::block_form_html($block), $id);
+        }
     }
 }

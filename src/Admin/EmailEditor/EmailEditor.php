@@ -347,7 +347,7 @@ HTML;
             'page_background_color'         => $color(__('Page background', 'mailoptin'), 'body'),
             'content_background_color'      => $color(__('Content background', 'mailoptin'), 'body'),
             'content_text_color'            => $color(__('Text color', 'mailoptin'), 'body'),
-            'content_headline_color'        => $color(__('Headline color', 'mailoptin'), 'body'),
+            'content_headline_color'        => $color(__('Product title color', 'mailoptin'), 'body'),
             'header_removal'                => ['type' => 'checkbox', 'label' => __('Hide the header', 'mailoptin'), 'section' => 'header'],
             'header_logo'                   => ['type' => 'select_image', 'label' => __('Logo', 'mailoptin'), 'section' => 'header'],
             'header_text'                   => ['type' => 'text', 'label' => __('Header text', 'mailoptin'), 'section' => 'header'],
@@ -891,7 +891,7 @@ HTML;
 
     /**
      * How a block's fields are shown in the editor, where that differs from the field itself: which
-     * panel and section, a plainer label or description. Keyed by field name.
+     * panel and section, a plainer label or description; false to leave it out. Keyed by field name.
      */
     protected static function field_presentation()
     {
@@ -902,7 +902,8 @@ HTML;
             'block_padding'  => ['label' => __('Around the block', 'mailoptin')],
             'button_padding' => ['label' => __('Inside the button', 'mailoptin')],
             'button_border_radius' => ['label' => __('Rounded corners', 'mailoptin'), 'unit' => 'px'],
-            'block_background_color' => ['label' => __('Block background', 'mailoptin')],
+            // Saved, but no template draws it.
+            'block_background_color' => false,
         ]);
     }
 
@@ -944,6 +945,8 @@ HTML;
         $panels = ['content' => [], 'style' => []];
 
         foreach ($block->fields() as $name => $field) {
+            if (false === ($shown[$name] ?? [])) continue;
+
             $field = array_replace($field, $shown[$name] ?? []);
             $tab   = (string)($field['tab'] ?? '');
 
