@@ -334,6 +334,7 @@ class SendingTest extends WP_UnitTestCase
 
         $this->assertTrue(wp_mail('a@example.com', 'Order received', 'Thanks'));
         $this->assertSame('shop@example.com', $fake->sent[0]->from->email);
+        $this->assertSame(get_option('blogname'), $fake->sent[0]->from->name);
 
         $fake->result = SendResult::failed('No such user');
         $this->assertFalse(wp_mail('b@example.com', 'Password reset', 'Hi'));
