@@ -556,7 +556,7 @@ class Campaign_Log_List extends \WP_List_Table
          */
         if ('bulk-delete' === $this->current_action()) {
             check_admin_referer('bulk-campaign_logs');
-            $delete_ids = array_map('absint', $_POST['bulk-delete']);
+            $delete_ids = array_map('absint', (array)($_POST['bulk-delete'] ?? []));
             // loop over the array of record IDs and delete them
             foreach ($delete_ids as $id) {
                 self::delete_a_campaign_log($id);
