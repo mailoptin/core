@@ -316,4 +316,18 @@ class SubscriberImportTest extends WP_UnitTestCase
         $this->assertSame(1, $job['total']);
         $this->assertSame('Maya', Subscribers::get_by_email('maya@example.org')['first_name']);
     }
+
+    public function test_the_status_in_the_file_is_respected()
+    {
+        $csv = "Email,Status\nyes@example.org,subscribed\nleft@example.org,unsubscribed\nbounce@example.org,Bounced\nspam@example.org,complained\nwaits@example.org,pending\n";
+        $job = $this->run_import($csv);
+
+        $this->assertSame(1, $job['counts']['added']);
+        $this->assertSame(4, $job['counts'][Import::PROBLEM_SUPPRESSED]);
+        $this->assertNull(Subscribers::get_by_email('left@example.org'));
+
+        $job = $this->run_import($csv, ['permission' => Import::PERMISSION_CONFIRM]);
+        $this->assertSame('pending', Subscribers::get_by_email('waits@example.org')['status']);
+        $this->assertNull(Subscribers::get_by_email('left@example.org'));
+    }
 }

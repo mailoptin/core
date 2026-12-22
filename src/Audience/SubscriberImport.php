@@ -728,6 +728,32 @@ class SubscriberImport
     }
 
     /**
+     * Our own export has a Status column, as many services' do. It's read unless it was matched to a field.
+     *
+     * @return string why the row can't be imported, or ''
+     */
+    protected static function refused_by_status($job, $cells)
+    {
+        foreach ($job['headers'] as $index => $header) {
+            if (isset($job['mapping'][$index]) || ! in_array(self::header_key($header), ['status', 'emailstatus', 'subscriptionstatus', 'subscriberstatus'], true)) continue;
+
+            $status = strtolower(self::clean_cell($cells[$index] ?? ''));
+
+            if (in_array($status, ['unsubscribed', 'bounced', 'complained', 'cleaned'], true)) {
+                /* translators: %s: status in the file, e.g. unsubscribed */
+                return sprintf(__('The file says "%s" for them, so they weren\'t added.', 'mailoptin'), $status);
+            }
+
+            if (in_array($status, ['pending', 'unconfirmed'], true) && self::PERMISSION_SUBSCRIBED === $job['permission']) {
+                /* translators: %s: status in the file, e.g. pending */
+                return sprintf(__('The file says "%s" for them: they never confirmed. Import them with a confirmation email instead.', 'mailoptin'), $status);
+            }
+        }
+
+        return '';
+    }
+
+    /**
      * @param array $job updated in place: counts and problems
      *
      * @return array ['confirm' => subscriber row to send a confirmation to] or []
@@ -738,6 +764,13 @@ class SubscriberImport
 
         if ( ! is_email($email)) {
             self::problem($job, $cells, $email, self::PROBLEM_INVALID, '' === $email ? __('No email address.', 'mailoptin') : __('Not an email address.', 'mailoptin'));
+
+            return [];
+        }
+
+        // Someone who left, or never confirmed, on the site or service the file comes from.
+        if ('' !== ($why = self::refused_by_status($job, $cells))) {
+            self::problem($job, $cells, $email, self::PROBLEM_SUPPRESSED, $why);
 
             return [];
         }
