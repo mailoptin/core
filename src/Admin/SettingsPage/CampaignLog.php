@@ -19,6 +19,10 @@ class CampaignLog extends AbstractSettingsPage
         add_action('mailoptin_register_email_campaign_settings_page', [$this, 'init']);
 
         add_action('mailoptin_admin_settings_submenu_page_campaign-log', [$this, 'settings_admin_page']);
+
+        add_filter('set_screen_option_campaign_log_per_page', function ($status, $option, $value) {
+            return absint($value);
+        }, 10, 3);
     }
 
     public function init($hook)
