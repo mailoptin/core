@@ -557,4 +557,22 @@ class PostTemplatesTest extends \WP_UnitTestCase
         $this->assertSame(60, $words(ER::POSTS_EMAIL_DIGEST, 'Lucid'));
         $this->assertSame(30, $words(ER::POSTS_EMAIL_DIGEST, 'Folio'));
     }
+
+    public function test_an_image_with_a_smaller_width_of_its_own_keeps_it()
+    {
+        $fit = function ($attributes) { return \MailOptin\Core\EmailBlocks\Mjml::fit_images("<img $attributes>", 600); };
+
+        // As wide as the author's limit, and narrower where there's less room. Outlook goes by the attribute.
+        $limited = '<img style="max-width:300px;width:300px;max-width:100%;height:auto;" width="300" src="a-1600x900.jpg">';
+        $this->assertSame($limited, $fit('src="a-1600x900.jpg" style="max-width:300px"'));
+        $this->assertSame(str_replace('max-width:300px;', 'width:100%;max-width:300px;', $limited), $fit('src="a-1600x900.jpg" style="width:100%;max-width:300px"'));
+
+        // Its size isn't known: the limit is all there is to go by.
+        $this->assertSame('<img style="max-width:300px;height:auto;" src="a.jpg">', $fit('src="a.jpg" style="max-width:300px"'));
+
+        // A limit that makes no difference.
+        $this->assertStringContainsString('max-width:300px;max-width:100%;', $fit('src="a.jpg" width="200" style="max-width:300px"'));
+        $this->assertStringContainsString('max-width:300px;max-width:100%;', $fit('src="a.jpg" style="width:150px;max-width:300px"'));
+        $this->assertStringContainsString('width="600"', $fit('src="a-1600x900.jpg" style="max-width:900px"'));
+    }
 }

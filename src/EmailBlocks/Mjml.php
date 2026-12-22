@@ -58,7 +58,7 @@ class Mjml
 
     /**
      * Images an author put in text, no wider than the $room pixels they have: scaled by CSS, and through the
-     * width attribute for Outlook, which ignores max-width.
+     * width attribute for Outlook, which ignores max-width. An author's own smaller max-width is kept.
      */
     public static function fit_images($html, $room)
     {
@@ -74,14 +74,22 @@ class Mjml
                 $width = (int)(wp_get_attachment_metadata((int)$m[1])['width'] ?? 0);
             }
 
-            $wide = $width > $room;
+            // The author's own limit, when it's smaller than the column and than the image would be.
+            $limit = preg_match('/(?:^|;)\s*max-width\s*:\s*(\d+)[\d.]*px/i', $style, $m) && $m[1] < $room ? (int)$m[1] : 0;
+            $set   = preg_match('/(?:^|;)\s*width\s*:\s*(\d+)[\d.]*(px|%)/i', $style, $m) ? $m : [];
+            $shown = $set ? ('px' === $set[2] ? (int)$set[1] : 0) : $width;
+            if ($shown && $shown <= $limit) $limit = 0;
+
+            $max  = $limit ?: (int)$room;
+            $wide = $width > $max || ($limit && $set);
             if ($wide) {
                 $img = preg_replace('/\s(?:width|height)=(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $img);
-                $img = substr_replace($img, ' width="' . (int)$room . '"', 4, 0);
+                $img = substr_replace($img, ' width="' . $max . '"', 4, 0);
             }
 
             // A height set on a small image, such as an emoji, stays.
-            $fit = 'max-width:100%;' . ($wide || ! preg_match('/(?:^|;)\s*height\s*:/i', $style) ? 'height:auto;' : '');
+            // With a limit, the limit is its width where there's room; when its own width isn't known, the limit stays as it is.
+            $fit = ( ! $limit ? 'max-width:100%;' : ($wide ? 'width:' . $limit . 'px;max-width:100%;' : '')) . ($wide || ! preg_match('/(?:^|;)\s*height\s*:/i', $style) ? 'height:auto;' : '');
             $img = preg_replace('/\sstyle=(["\']).*?\1/i', '', $img);
 
             return substr_replace($img, ' style="' . ('' === $style ? '' : str_replace('"', '&quot;', $style) . ';') . $fit . '"', 4, 0);
