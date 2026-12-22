@@ -149,12 +149,13 @@ class CartsRepository extends AbstractRepository
      * ------------------------------------------------------------------------------------------ */
 
     /**
-     * Note that an automation looked at a cart, and the run it started (0 if none).
+     * Note that an automation looked at a cart, when, and the run it started (0 if none).
      */
     public static function mark_seen($cart_id, $automation_id, $run_id)
     {
         self::wpdb()->query(self::wpdb()->prepare(
-            'INSERT IGNORE INTO ' . self::runs_table() . ' (cart_id, automation_id, run_id, created_at) VALUES (%d, %d, %d, %s)',
+            'INSERT INTO ' . self::runs_table() . ' (cart_id, automation_id, run_id, created_at) VALUES (%d, %d, %d, %s)
+            ON DUPLICATE KEY UPDATE created_at = IF(run_id = 0, VALUES(created_at), created_at), run_id = IF(run_id = 0, VALUES(run_id), run_id)',
             $cart_id, $automation_id, $run_id, self::now()
         ));
     }
@@ -184,8 +185,20 @@ class CartsRepository extends AbstractRepository
     }
 
     /**
-     * Carts with an email whose last change was between $oldest and $newest, not yet looked at by the
-     * automation. Paged by (updated_at, id) so it reads only that window of the status_updated index.
+     * When the next open cart was last changed, of those too recent to count as abandoned yet.
+     *
+     * @return string|null UTC
+     */
+    public static function next_change($newest)
+    {
+        return self::wpdb()->get_var(self::wpdb()->prepare(
+            'SELECT MIN(updated_at) FROM ' . self::table() . " WHERE status = %s AND updated_at > %s AND email <> ''", self::STATUS_ACTIVE, $newest
+        ));
+    }
+
+    /**
+     * Carts with an email whose last change was between $oldest and $newest, not looked at by the
+     * automation since (one that started nobody, being under its minimum total, may have grown). Paged by (updated_at, id) so it reads only that window of the status_updated index.
      *
      * @param array|null $after [updated_at, id] of the last cart of the previous page
      *
@@ -199,25 +212,13 @@ class CartsRepository extends AbstractRepository
             'SELECT c.* FROM ' . self::table() . ' c
             WHERE c.status IN (%s, %s) AND c.updated_at <= %s AND (c.updated_at > %s OR (c.updated_at = %s AND c.id > %d))
             AND c.email <> \'\'
-            AND NOT EXISTS (SELECT 1 FROM ' . self::runs_table() . ' cr WHERE cr.cart_id = c.id AND cr.automation_id = %d)
+            AND NOT EXISTS (SELECT 1 FROM ' . self::runs_table() . ' cr WHERE cr.cart_id = c.id AND cr.automation_id = %d AND (cr.run_id > 0 OR cr.created_at >= c.updated_at))
             ORDER BY c.updated_at, c.id LIMIT %d',
             self::STATUS_ACTIVE, self::STATUS_ABANDONED, $newest, $after[0], $after[0], $after[1], $automation_id, $limit
         ), 'ARRAY_A'));
     }
 
     /**
-    /**
-     * When the next open cart was last changed, of those too recent to count as abandoned yet.
-     *
-     * @return string|null UTC
-     */
-    public static function next_change($newest)
-    {
-        return self::wpdb()->get_var(self::wpdb()->prepare(
-            'SELECT MIN(updated_at) FROM ' . self::table() . " WHERE status = %s AND updated_at > %s AND email <> ''", self::STATUS_ACTIVE, $newest
-        ));
-    }
-
      * The cart an order recovers or completes: the one checked out with it, else (for an order placed
      * at checkout) the newest cart of the same address within the recovery window.
      *
