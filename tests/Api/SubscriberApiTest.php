@@ -525,4 +525,17 @@ class SubscriberApiTest extends WP_UnitTestCase
         $this->assertSame(409, $refused->get_error_data()['status']);
         $this->assertWPError(mailoptin_tag_subscriber('nobody@example.org', 'x'));
     }
+
+    public function test_the_path_names_the_subscriber_tag_and_list_whatever_the_query_says()
+    {
+        $id = $this->call('POST', '/subscribers', ['email' => 'path@example.com', 'lists' => ['Newsletter'], 'tags' => ['gold', 'vip'], 'consent' => ['given' => true], 'create_missing' => true])->get_data()['id'];
+
+        $response = $this->call('DELETE', "/subscribers/$id/tags/vip", null, 'write', ['tag' => ['x'], 'subscriber' => '0']);
+        $this->assertSame(200, $response->get_status());
+        $this->assertSame(['gold'], $response->get_data()['tags']);
+
+        $response = $this->call('DELETE', "/subscribers/$id/lists/Newsletter", null, 'write', ['list' => ['x']]);
+        $this->assertSame(200, $response->get_status());
+        $this->assertSame([], $response->get_data()['lists']);
+    }
 }

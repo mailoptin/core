@@ -230,7 +230,7 @@ class SubscribersApi
 
     protected function subscriber(\WP_REST_Request $request)
     {
-        return SubscriberService::find($request->get_param('subscriber')) ?: SubscriberService::not_found();
+        return SubscriberService::find($request->get_url_params()['subscriber'] ?? '') ?: SubscriberService::not_found();
     }
 
     protected function respond($result, $status = 200)
@@ -352,7 +352,7 @@ class SubscribersApi
     {
         $subscriber = $this->subscriber($request);
 
-        return is_wp_error($subscriber) ? $subscriber : $this->respond(SubscriberService::remove_tag($subscriber, rawurldecode($request->get_param('tag'))));
+        return is_wp_error($subscriber) ? $subscriber : $this->respond(SubscriberService::remove_tag($subscriber, rawurldecode($request->get_url_params()['tag'])));
     }
 
     public function add_lists(\WP_REST_Request $request)
@@ -372,7 +372,7 @@ class SubscribersApi
     {
         $subscriber = $this->subscriber($request);
 
-        return is_wp_error($subscriber) ? $subscriber : $this->respond(SubscriberService::remove_list($subscriber, rawurldecode($request->get_param('list'))));
+        return is_wp_error($subscriber) ? $subscriber : $this->respond(SubscriberService::remove_list($subscriber, rawurldecode($request->get_url_params()['list'])));
     }
 
     public function unsubscribe(\WP_REST_Request $request)
