@@ -245,6 +245,22 @@ class BatchSendingTest extends WP_UnitTestCase
         $this->assertContains('Content-Type: text/html; charset=UTF-8', $content['headers']);
     }
 
+    public function test_wordpress_sends_a_confirmation_the_service_could_not_take_now()
+    {
+        $error = new \WP_Error('x', 'Try again later', ['retryable' => true]);
+        add_filter('mo_send_email_now', function () use (&$error) {
+            return $error;
+        });
+
+        reset_phpmailer_instance();
+        $this->assertTrue(\MailOptin\Core\SendQueue\Mailer::send('ann@example.com', 'Confirm', '<p>Hi</p>'));
+        $this->assertCount(1, tests_retrieve_phpmailer_instance()->mock_sent);
+
+        // Refused for good: WordPress doesn't try the same address again.
+        $error = new \WP_Error('x', 'No such user');
+        $this->assertSame($error, \MailOptin\Core\SendQueue\Mailer::send('ann@example.com', 'Confirm', '<p>Hi</p>'));
+    }
+
     public function test_mailer_uses_the_sending_service_when_one_answers()
     {
         reset_phpmailer_instance();
