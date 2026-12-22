@@ -20,7 +20,6 @@ use MailOptin\Core\PluginSettings\Settings;
 use MailOptin\Core\Repositories\ConnectionsRepository;
 use MailOptin\Core\Repositories\EmailCampaignMeta;
 use MailOptin\Core\Repositories\EmailCampaignRepository;
-use MailOptin\Core\Repositories\OptinCampaignMeta;
 use MailOptin\Core\Repositories\OptinCampaignsRepository;
 use MailOptin\Core\Repositories\OptinCampaignStat;
 use MailOptin\Core\Repositories\OptinConversionsRepository;
@@ -394,22 +393,7 @@ class AjaxHandler
         $parent_optin_id = absint($_POST['parent_optin_id']);
         $winner_optin_id = absint($_POST['winner_optin_id']);
 
-        $variant_ids = OptinCampaignsRepository::get_split_test_variant_ids($parent_optin_id);
-
-        // merge parent ID with variant IDs
-        $variant_ids[] = $parent_optin_id;
-
-        foreach ($variant_ids as $variant_id) {
-            $variant_id = absint($variant_id);
-            // skip deleting the winning optin.
-            if ($variant_id !== $winner_optin_id) {
-                OptinCampaignsRepository::delete_optin_campaign($variant_id);
-            }
-        }
-
-        // ensure the winning optin do not have split test meta so it is no longer consider a variant.
-        // useful if winner id was previously a variant.
-        OptinCampaignMeta::delete_campaign_meta($winner_optin_id, 'split_test_parent');
+        if ( ! OptinCampaignsRepository::end_split_test($parent_optin_id, $winner_optin_id)) wp_send_json_error();
 
         wp_send_json_success(['redirect' => MAILOPTIN_OPTIN_CAMPAIGNS_SETTINGS_PAGE]);
     }

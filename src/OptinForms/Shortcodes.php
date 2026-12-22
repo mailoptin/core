@@ -92,7 +92,7 @@ class Shortcodes
         if (isset($_GET['mohide']) && $_GET['mohide'] == 'true') return '';
 
         // $optin_campaign_id could be null if invalid uuid is supplied.
-        if ( ! $optin_campaign_id) return __('Invalid optin campaign ID', 'mailoptin');
+        if ( ! $optin_campaign_id) return \MailOptin\Core\current_user_has_privilege() ? __('Invalid optin campaign ID', 'mailoptin') : '';
 
         $optin_campaign_id = OCR::choose_split_test_variant($optin_campaign_id);
 

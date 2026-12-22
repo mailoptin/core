@@ -4,6 +4,7 @@ namespace MailOptin\Core\Repositories;
 
 
 use MailOptin\Core\Admin\Customizer\OptinForm\AbstractCustomizer;
+use MailOptin\Core\Core;
 use MailOptin\Core\PluginSettings\Settings;
 use MailOptin\HubspotConnect\ConnectSettingsPage;
 use function MailOptin\Core\cache_transform;
@@ -189,6 +190,60 @@ class OptinCampaignsRepository extends AbstractRepository
         }
 
         return absint($optin_campaign_id);
+    }
+
+    /**
+     * End a split test. The chosen version takes the place of the campaign the test was made from, which keeps
+     * its ID, so everywhere that campaign is embedded or linked goes on working. The other versions are deleted;
+     * the submissions of the whole test stay with the campaign.
+     *
+     * @return bool false when the chosen campaign isn't part of the test
+     */
+    public static function end_split_test($parent_optin_id, $winner_optin_id)
+    {
+        $parent_optin_id = absint($parent_optin_id);
+        $winner_optin_id = absint($winner_optin_id);
+        $variant_ids     = self::get_split_test_variant_ids($parent_optin_id);
+
+        if (in_array($winner_optin_id, $variant_ids, true)) {
+            $winner      = self::get_optin_campaign_by_id($winner_optin_id);
+            $parent_uuid = self::get_optin_campaign_uuid($parent_optin_id);
+
+            // Its custom CSS may name the form by its unique ID.
+            $settings = map_deep(self::get_settings_by_id($winner_optin_id), function ($value) use ($winner, $parent_uuid) {
+                return is_string($value) ? str_replace($winner['uuid'], $parent_uuid, $value) : $value;
+            });
+
+            self::save_settings_by_id($parent_optin_id, $settings);
+            parent::wpdb()->update(parent::campaigns_table(), ['optin_class' => $winner['optin_class']], ['id' => $parent_optin_id]);
+
+            // Its counts, add-ons' (orders, revenue) included.
+            foreach (array_keys((array)OptinCampaignMeta::get_campaign_meta($parent_optin_id, '', false)) as $key) {
+                OptinCampaignMeta::delete_campaign_meta($parent_optin_id, $key);
+            }
+            foreach ((array)OptinCampaignMeta::get_campaign_meta($winner_optin_id, '', false) as $key => $values) {
+                if ('split_test_parent' !== $key) OptinCampaignMeta::add_campaign_meta($parent_optin_id, $key, maybe_unserialize($values[0]));
+            }
+        } elseif ($winner_optin_id !== $parent_optin_id) {
+            return false;
+        }
+
+        $prefix = parent::wpdb()->prefix;
+        // Quietly: the last two aren't on every site.
+        $quiet = parent::wpdb()->suppress_errors(true);
+
+        foreach ($variant_ids as $variant_id) {
+            foreach ([Core::conversions_table_name => 'optin_id', Core::subscribers_table_name => 'source_optin_id', 'mo_wheel_spins' => 'optin_id', 'mo_optin_advance_stat' => 'optin_id'] as $table => $column) {
+                // IGNORE: somebody who spun the wheel of two versions keeps the first spin.
+                parent::wpdb()->query("UPDATE IGNORE {$prefix}{$table} SET $column = $parent_optin_id WHERE $column = $variant_id");
+            }
+
+            self::delete_optin_campaign($variant_id);
+        }
+
+        parent::wpdb()->suppress_errors($quiet);
+
+        return self::activate_campaign($parent_optin_id);
     }
 
     /**
