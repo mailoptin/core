@@ -460,7 +460,7 @@ class Subscription
     /**
      * @param int $subscriber_id
      * @param int $list_id 0 for every list
-     * @param int $campaign_log_id campaign whose link was clicked; its pending email to them is cancelled
+     * @param int $campaign_log_id campaign whose link was clicked; its pending email to them is canceled
      *
      * @return bool
      */

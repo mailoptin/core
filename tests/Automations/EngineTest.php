@@ -363,7 +363,7 @@ class EngineTest extends WP_UnitTestCase
         reset_phpmailer_instance();
         QueueRunner::get_instance()->run_all();
 
-        // "Inserted" was queued and is cancelled; "First", queued in the same pass, still goes.
+        // "Inserted" was queued and is canceled; "First", queued in the same pass, still goes.
         $this->assertSame(['First'], wp_list_pluck(tests_retrieve_phpmailer_instance()->mock_sent, 'subject'));
         $this->assertSame(Repo::RUN_ACTIVE, Repo::get_run($other)['status']);
     }

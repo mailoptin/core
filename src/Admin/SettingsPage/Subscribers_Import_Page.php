@@ -154,7 +154,7 @@ class Subscribers_Import_Page
             Import::STATUS_MAPPING   => [__('Waiting for column matches', 'mailoptin'), ''],
             Import::STATUS_RUNNING   => [__('Importing', 'mailoptin'), 'pending'],
             Import::STATUS_DONE      => [__('Done', 'mailoptin'), 'subscribed'],
-            Import::STATUS_CANCELLED => [__('Cancelled', 'mailoptin'), 'unsubscribed'],
+            Import::STATUS_CANCELLED => [__('Canceled', 'mailoptin'), 'unsubscribed'],
         ];
 
         $label = $labels[$job['status']] ?? [$job['status'], ''];

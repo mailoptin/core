@@ -240,7 +240,7 @@ class Broadcast_Page
             'test_sent' => ['success', __('Test email sent. Check your inbox.', 'mailoptin')],
             'test_fail' => ['error', __('The test email could not be sent. Check the address, and that your site can send email.', 'mailoptin')],
             'scheduled' => ['success', __('Scheduled.', 'mailoptin')],
-            'cancelled' => ['success', __('The scheduled send was cancelled. The broadcast is a draft again.', 'mailoptin')],
+            'cancelled' => ['success', __('The scheduled send was canceled. The broadcast is a draft again.', 'mailoptin')],
             'sending'   => ['success', __('Sending. Follow its progress in the campaign log.', 'mailoptin')],
             'blocked'   => ['error', __('It can\'t be sent yet. Fix the items marked in "Before it goes".', 'mailoptin')],
         ];
