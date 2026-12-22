@@ -923,7 +923,7 @@ class AjaxHandler
 
         if ($conversion_data->is_timestamp_check_active === true) {
 
-            $timestamp = $conversion_data->payload['_mo_timestamp'];
+            $timestamp = $conversion_data->payload['_mo_timestamp'] ?? '';
 
             // make sure `_mo_timestamp` is at least 1.5 seconds ago
             // culled from https://twitter.com/w3guy/status/869576726296358915
