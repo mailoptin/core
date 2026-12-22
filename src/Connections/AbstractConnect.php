@@ -611,10 +611,10 @@ $footer_content";
 
         try {
 
-            $url = sprintf(MAILOPTIN_OAUTH_URL . '/%s/?refresh_token=%s', $integration, $refresh_token);
+            $url = sprintf(MAILOPTIN_OAUTH_URL . '/%s/?refresh_token=%s', $integration, rawurlencode($refresh_token));
 
             if ( ! empty($args)) {
-                $url = add_query_arg($args, $url);
+                $url = add_query_arg(array_map('rawurlencode', $args), $url);
             }
 
             $response = wp_remote_get($url);
