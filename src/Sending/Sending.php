@@ -280,9 +280,9 @@ class Sending
         if ('' === $from && $sender && method_exists($sender, 'default_from')) $from = (string)$sender->default_from();
 
         $message = Message::make([
-            'from'    => ['email' => $from ?: get_option('admin_email'), 'name' => get_bloginfo('name')],
+            'from'    => ['email' => $from ?: get_option('admin_email'), 'name' => wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES)],
             'to'      => $to,
-            'subject' => sprintf(__('Test email from %s', 'mailoptin'), get_bloginfo('name')),
+            'subject' => sprintf(__('Test email from %s', 'mailoptin'), wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES)),
             'text'    => sprintf(__("This test email went out through %s.\n\nIf it reached your inbox, MailOptin can send your site's emails.", 'mailoptin'), SendingStore::label($service)),
         ]);
 

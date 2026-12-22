@@ -132,7 +132,7 @@ class WpMailSender implements SenderInterface
         $reply_to  = Settings::instance()->reply_to();
 
         if (is_email($from)) {
-            $headers[] = sprintf('From: %s <%s>', $from_name ?: get_bloginfo('name'), $from);
+            $headers[] = sprintf('From: %s <%s>', $from_name ?: wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES), $from);
         }
 
         if (is_email($reply_to)) {

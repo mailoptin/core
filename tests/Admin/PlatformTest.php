@@ -7,6 +7,7 @@ use MailOptin\Core\Admin\SettingsPage\SendingSettings;
 use MailOptin\Core\Core;
 use MailOptin\Core\PluginSettings\Settings;
 use MailOptin\Core\SendQueue\QueueRunner;
+use MailOptin\Core\SendQueue\WpMailSender;
 
 class PlatformTest extends \WP_UnitTestCase
 {
@@ -34,5 +35,21 @@ class PlatformTest extends \WP_UnitTestCase
         ob_start();
         do_action('admin_notices');
         $this->assertSame(1, substr_count(ob_get_clean(), 'Wrong password'));
+    }
+
+    public function test_the_sender_name_is_plain_text()
+    {
+        $from = function ($name) {
+            Settings::instance()->update('from_name', $name);
+            Settings::instance()->update('from_email', 'hello@example.com');
+
+            return WpMailSender::default_headers()[1];
+        };
+
+        $this->assertSame('From: Smith & Son\'s "best" <hello@example.com>', $from('Smith &amp; Son&#039;s &quot;best&quot;'));
+        $this->assertSame('From: Smith Sons <hello@example.com>', $from('Smith &lt;Sons'));
+
+        update_option('blogname', 'Tom & Jerry');
+        $this->assertSame('From: Tom & Jerry <hello@example.com>', $from(''));
     }
 }
