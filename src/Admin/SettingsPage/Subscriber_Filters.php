@@ -69,11 +69,10 @@ class Subscriber_Filters
             ];
         }
 
-        if (self::has_engagement()) {
-            foreach ((array)($request['e'] ?? []) as $condition) {
-                $condition = Activity::clean_condition($condition);
-                if ($condition) $filters['engagement'][] = $condition;
-            }
+        // Kept without Pro too, like purchases: they then match nobody and their chip says why.
+        foreach ((array)($request['e'] ?? []) as $condition) {
+            $condition = Activity::clean_condition($condition);
+            if ($condition) $filters['engagement'][] = $condition;
         }
 
         return $filters;
@@ -210,8 +209,10 @@ class Subscriber_Filters
             $without = $filters;
             unset($without['engagement'][$i]);
 
+            $problem = self::has_engagement() ? '' : sprintf(__('It filters by opens and clicks, which needs %s.', 'mailoptin'), \MailOptin\Core\Admin\UI::upgrade_name());
+
             $chips[] = self::chip(
-                self::engagement_label($condition),
+                self::engagement_label($condition) . ('' !== $problem ? ' — ' . $problem : ''),
                 '',
                 null === $base_url ? null : add_query_arg(self::to_query($without), $base_url)
             );
@@ -229,7 +230,7 @@ class Subscriber_Filters
             return sprintf(__('Never engaged %1$s: no opens or clicks from at least %2$d emails (estimate)', 'mailoptin'), Activity::engagement_periods()[$condition['days']], Activity::NEVER_ENGAGED_MIN_SENT);
         }
 
-        $campaigns = Activity::sent_campaigns(200);
+        $campaigns = Activity::is_ready() ? Activity::sent_campaigns(200) : [];
         $campaign  = $condition['campaign']
             ? sprintf(__('"%s"', 'mailoptin'), $campaigns[$condition['campaign']] ?? sprintf(__('campaign #%d', 'mailoptin'), $condition['campaign']))
             : __('any campaign', 'mailoptin');

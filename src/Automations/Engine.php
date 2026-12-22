@@ -42,6 +42,16 @@ class Engine
 
     const LEASE_SECONDS = 300;
 
+    /**
+     * A run due more than this many days ago is stopped rather than carried on: automations were off
+     * for that long (MailOptin Pro lapsed, then came back) or WP-Cron didn't run. A cart reminder or a
+     * welcome email that late would confuse more than help.
+     */
+    const OVERDUE_DAYS = 7;
+
+    /** While automations are unavailable, an automation email already queued waits this long, then is looked at again. */
+    const UNAVAILABLE_WAIT = HOUR_IN_SECONDS;
+
     /** On an automation email's campaign log: the email campaign it was rendered from. */
     const LOG_META_KEY = 'mo_automation_email_campaign_id';
     const LOG_RENDERED_KEY = 'mo_automation_rendered_at';
@@ -90,6 +100,7 @@ class Engine
         add_filter('mo_send_queue_email_content', [$this, 'email_content'], 10, 3);
         add_filter('mo_send_queue_email_headers', [$this, 'email_headers'], 10, 3);
         add_filter('mo_send_queue_skip_reason', [$this, 'skip_reason'], 10, 3);
+        add_filter('mo_send_queue_defer', [$this, 'defer'], 10, 3);
         add_filter('mo_send_queue_row_subscriber_id', [$this, 'row_subscriber_id'], 10, 2);
         add_action('mo_send_queue_email_sent', [$this, 'email_sent'], 10, 2);
         add_action('mo_send_queue_email_failed', [$this, 'email_failed'], 10, 3);
@@ -374,6 +385,12 @@ class Engine
             return;
         }
 
+        if (self::is_overdue($run['next_run_at'] ?? '')) {
+            Repo::finish_run($run['id'], Repo::RUN_STOPPED, 'overdue');
+
+            return;
+        }
+
         $reason = self::stop_reason($run, $trigger);
 
         if ('' !== $reason) {
@@ -453,6 +470,21 @@ class Engine
         }
 
         Repo::release_run($run['id'], ['current_step_id' => $current['id'] ?? 0, 'waiting_step_id' => 0, 'next_run_at' => Repo::now(MINUTE_IN_SECONDS)]);
+    }
+
+    /**
+     * Whether a UTC time (a run's next step was due, an email was queued) is more than OVERDUE_DAYS ago.
+     */
+    public static function is_overdue($datetime)
+    {
+        $time = '' === (string)$datetime ? false : strtotime($datetime . ' UTC');
+
+        return $time && $time < time() - self::overdue_days() * DAY_IN_SECONDS;
+    }
+
+    public static function overdue_days()
+    {
+        return max(1, (int)apply_filters('mailoptin_automation_overdue_days', self::OVERDUE_DAYS));
     }
 
     /**
@@ -915,6 +947,9 @@ class Engine
 
         if (self::RECIPIENT_TYPE !== ($row['recipient_type'] ?? '')) return $reason;
 
+        // Held back by defer() instead: nothing is decided about the run while automations are unavailable.
+        if ( ! self::is_available()) return $reason;
+
         $context = self::row_context($row);
 
         if ( ! $context) return __('The automation was deleted.', 'mailoptin');
@@ -925,6 +960,14 @@ class Engine
             Repo::update_run_step($context['run_step']['id'], ['status' => Repo::RUN_STEP_SKIPPED]);
 
             return __('The automation stopped for this person.', 'mailoptin');
+        }
+
+        // Queued, then held back (defer()) for longer than OVERDUE_DAYS while automations were unavailable.
+        if (self::is_overdue($context['run_step']['created_at'] ?? '')) {
+            Repo::finish_run($run['id'], Repo::RUN_STOPPED, 'overdue', true);
+            Repo::update_run_step($context['run_step']['id'], ['status' => Repo::RUN_STEP_SKIPPED]);
+
+            return sprintf(__('Too late to send: it waited more than %d days.', 'mailoptin'), self::overdue_days());
         }
 
         // Its plugin is off (WooCommerce deactivated): its checks can't be answered, so this one email
@@ -951,6 +994,22 @@ class Engine
         }
 
         return $reason;
+    }
+
+    /**
+     * An automation email queued before automations became unavailable (MailOptin Pro lapsed) waits in
+     * the queue rather than going out, or being dropped: it's sent if they come back.
+     *
+     * @param array|null $defer seconds and reason, from an earlier filter
+     */
+    public function defer($defer, $row, $campaign_log_id)
+    {
+        if (null !== $defer || self::RECIPIENT_TYPE !== ($row['recipient_type'] ?? '') || self::is_available()) return $defer;
+
+        return [
+            'seconds' => self::UNAVAILABLE_WAIT,
+            'reason'  => sprintf(__('Waiting: automations need %s.', 'mailoptin'), \MailOptin\Core\Admin\UI::upgrade_name()),
+        ];
     }
 
     public function row_subscriber_id($subscriber_id, $row)

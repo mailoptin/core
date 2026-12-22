@@ -200,6 +200,15 @@ class QueueRunner
                     continue;
                 }
 
+                // Or a wait, in seconds, for an email that can't go now but will later, such as an
+                // automation email while automations are unavailable. Not an attempt.
+                $defer = apply_filters('mo_send_queue_defer', null, $row, $campaign_log_id);
+
+                if (is_array($defer) && (int)($defer['seconds'] ?? 0) > 0) {
+                    Queue::defer($row['id'], $this->worker_id, Queue::now((int)$defer['seconds']), (string)($defer['reason'] ?? ''));
+                    continue;
+                }
+
                 $to_send[] = $row;
             }
 

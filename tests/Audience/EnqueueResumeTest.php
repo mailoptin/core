@@ -201,6 +201,9 @@ class EnqueueResumeTest extends WP_UnitTestCase
     {
         global $wpdb;
 
+        // Opens and clicks filters are Pro and Agency's: without them they match nobody.
+        add_filter('mailoptin_pro_features_available', '__return_true');
+
         // Twelve members more, so windows of five split the list several ways.
         foreach (range(1, 12) as $n) {
             $id = Subscribers::create(['email' => "m$n@example.org", 'status' => Subscribers::STATUS_SUBSCRIBED]);

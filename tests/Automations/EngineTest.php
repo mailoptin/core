@@ -192,7 +192,7 @@ class EngineTest extends WP_UnitTestCase
 
         // A second pass over the same run, as if two ticks overlapped, finds nothing to send.
         global $wpdb;
-        $wpdb->query('UPDATE ' . Repo::runs_table() . " SET status = 'active', current_step_id = 0, next_run_at = '2000-01-01 00:00:00'");
+        $wpdb->query($wpdb->prepare('UPDATE ' . Repo::runs_table() . " SET status = 'active', current_step_id = 0, next_run_at = %s", gmdate('Y-m-d H:i:s', time() - 60)));
         $this->assertCount(0, $this->deliver());
     }
 
@@ -634,7 +634,7 @@ class EngineTest extends WP_UnitTestCase
         Repo::save_steps($id, array_slice(Repo::steps($id), 2));
 
         global $wpdb;
-        $wpdb->update(Repo::runs_table(), ['next_run_at' => '2000-01-01 00:00:00'], ['id' => $run_id]);
+        $wpdb->update(Repo::runs_table(), ['next_run_at' => gmdate('Y-m-d H:i:s', time() - 60)], ['id' => $run_id]);
 
         $sent = $this->deliver();
         $this->assertCount(1, $sent);
@@ -685,7 +685,7 @@ class EngineTest extends WP_UnitTestCase
         TestEventTrigger::$available = true;
         TestEventTrigger::$stop      = '';
         global $wpdb;
-        $wpdb->update(Repo::runs_table(), ['next_run_at' => '2000-01-01 00:00:00'], ['id' => $run_id]);
+        $wpdb->update(Repo::runs_table(), ['next_run_at' => gmdate('Y-m-d H:i:s', time() - 60)], ['id' => $run_id]);
 
         $sent = $this->deliver();
         $this->assertCount(1, $sent);
@@ -699,5 +699,79 @@ class EngineTest extends WP_UnitTestCase
 
         $sent = $this->deliver();
         $this->assertStringContainsString('Note: {{unsubscribe}}', $sent[0]['body']);
+    }
+
+    public function test_a_run_due_more_than_a_week_ago_is_stopped_not_sent()
+    {
+        $this->automation([$this->email_step('Late')]);
+        $run_id = self::$trigger->fire('late@example.org', 'r1', ['number' => '1'])[0];
+
+        // As if automations were off (MailOptin Pro lapsed) for eight days, then came back.
+        global $wpdb;
+        $wpdb->update(Repo::runs_table(), ['next_run_at' => gmdate('Y-m-d H:i:s', time() - 8 * DAY_IN_SECONDS)], ['id' => $run_id]);
+
+        $this->assertCount(0, $this->deliver());
+        $run = Repo::get_run($run_id);
+        $this->assertSame(Repo::RUN_STOPPED, $run['status']);
+        $this->assertSame('overdue', $run['stop_reason']);
+
+        // Six days is late, but not too late.
+        $this->automation([$this->email_step('Still fine')]);
+        $other = self::$trigger->fire('fine@example.org', 'r2', ['number' => '2']);
+        $wpdb->update(Repo::runs_table(), ['next_run_at' => gmdate('Y-m-d H:i:s', time() - 6 * DAY_IN_SECONDS)], ['id' => end($other)]);
+        $this->assertCount(1, $this->deliver());
+    }
+
+    public function test_an_email_queued_before_automations_became_unavailable_waits_then_sends()
+    {
+        $this->automation([$this->email_step('Queued')]);
+        $run_id = self::$trigger->fire('queued@example.org', 'r1', ['number' => '1'])[0];
+        Engine::get_instance()->run(time() + 5);
+
+        // MailOptin Pro lapses before the queue gets to it.
+        remove_all_filters('mailoptin_automations_available');
+        add_filter('mailoptin_automations_available', '__return_false');
+
+        reset_phpmailer_instance();
+        QueueRunner::get_instance()->run_all();
+        $this->assertCount(0, tests_retrieve_phpmailer_instance()->mock_sent);
+
+        global $wpdb;
+        $row = $wpdb->get_row('SELECT * FROM ' . Queue::table() . " WHERE email = 'queued@example.org'", ARRAY_A);
+        $this->assertSame(Queue::STATUS_PENDING, $row['status'], 'Kept, not skipped');
+        $this->assertSame('0', (string)$row['attempts']);
+        $this->assertStringContainsString('MailOptin Pro', $row['error']);
+        $this->assertGreaterThan(time() + 30 * MINUTE_IN_SECONDS, strtotime($row['next_attempt_at'] . ' UTC'));
+        $this->assertNotSame(Repo::RUN_STOPPED, Repo::get_run($run_id)['status'], 'Nothing decided about the run meanwhile');
+
+        // Pro is back: it goes out.
+        remove_all_filters('mailoptin_automations_available');
+        add_filter('mailoptin_automations_available', '__return_true');
+        $wpdb->update(Queue::table(), ['next_attempt_at' => Queue::now()], ['id' => $row['id']]);
+
+        reset_phpmailer_instance();
+        QueueRunner::get_instance()->run_all();
+        $sent = tests_retrieve_phpmailer_instance()->mock_sent;
+        $this->assertCount(1, $sent);
+        $this->assertSame('Queued', $sent[0]['subject']);
+    }
+
+    public function test_an_email_held_back_for_more_than_a_week_is_skipped_when_automations_come_back()
+    {
+        $this->automation([$this->email_step('Stale')]);
+        $run_id = self::$trigger->fire('stale@example.org', 'r1', ['number' => '1'])[0];
+        Engine::get_instance()->run(time() + 5);
+
+        global $wpdb;
+        $wpdb->query($wpdb->prepare('UPDATE ' . Repo::run_steps_table() . ' SET created_at = %s WHERE run_id = %d', gmdate('Y-m-d H:i:s', time() - 8 * DAY_IN_SECONDS), $run_id));
+
+        reset_phpmailer_instance();
+        QueueRunner::get_instance()->run_all();
+        $this->assertCount(0, tests_retrieve_phpmailer_instance()->mock_sent);
+
+        $row = $wpdb->get_row('SELECT * FROM ' . Queue::table() . " WHERE email = 'stale@example.org'", ARRAY_A);
+        $this->assertSame(Queue::STATUS_SKIPPED, $row['status']);
+        $this->assertStringContainsString('more than 7 days', $row['error']);
+        $this->assertSame(Repo::RUN_STOPPED, Repo::get_run($run_id)['status']);
     }
 }

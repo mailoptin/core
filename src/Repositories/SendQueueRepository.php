@@ -222,6 +222,27 @@ class SendQueueRepository extends AbstractRepository
     }
 
     /**
+     * Hand a claimed row back to the pending pool until $retry_at, with why it waits, before any attempt
+     * to send it: for an email that can't go now but mustn't be lost.
+     */
+    public static function defer($id, $worker_id, $retry_at, $reason)
+    {
+        $table = self::table();
+
+        return (bool)self::wpdb()->query(
+            self::wpdb()->prepare(
+                "UPDATE $table SET status = %s, claimed_by = '', claimed_until = NULL, next_attempt_at = %s, error = %s WHERE id = %d AND status = %s AND claimed_by = %s",
+                self::STATUS_PENDING,
+                $retry_at,
+                $reason,
+                $id,
+                self::STATUS_CLAIMED,
+                $worker_id
+            )
+        );
+    }
+
+    /**
      * Put a row being sent back in the pending pool without counting the attempt, for a failure that
      * wasn't this email's fault, such as the sending service refusing the credentials.
      */

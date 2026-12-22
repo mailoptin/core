@@ -163,6 +163,11 @@ class AutomationsRepository extends AbstractRepository
         return (bool)self::wpdb()->get_var(self::wpdb()->prepare('SELECT 1 FROM ' . self::table() . ' WHERE status = %s LIMIT 1', self::STATUS_LIVE));
     }
 
+    public static function count_live()
+    {
+        return (int)self::wpdb()->get_var(self::wpdb()->prepare('SELECT COUNT(*) FROM ' . self::table() . ' WHERE status = %s', self::STATUS_LIVE));
+    }
+
     /** @var array trigger ID => live automations, for this request */
     protected static $live_cache = [];
 

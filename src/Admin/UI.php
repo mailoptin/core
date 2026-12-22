@@ -153,7 +153,8 @@ class UI
             'learn_url'   => '',
             'learn_label' => __('Learn more', 'mailoptin'),
             'preview'     => '',
-            'footnote'    => __('Everything else, including unlimited lists, subscribers, tags and custom fields, stays free.', 'mailoptin'),
+            // A site already paying for Standard isn't told the rest "stays free".
+            'footnote'    => defined('MAILOPTIN_DETACH_LIBSODIUM') ? '' : __('Everything else, including unlimited lists, subscribers, tags and custom fields, stays free.', 'mailoptin'),
             'pro'         => false,
         ]);
 
