@@ -457,7 +457,7 @@ class SendingSettings
 
         QueueRunner::regenerate_run_key();
 
-        do_admin_redirect(remove_query_arg(['mo_regenerate_queue_key', '_wpnonce']));
+        do_admin_redirect(remove_query_arg(['mo_regenerate_queue_key', '_wpnonce']) . '#sending_settings');
     }
 
     /**
