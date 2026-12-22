@@ -575,9 +575,11 @@ var mailoptin_optin = {
 
             var actual_referrer_url = document.referrer.toLowerCase() || false;
 
-            if (!actual_referrer_url) return false;
-
             var display_type = optin_config.referrer_detection_settings;
+
+            // Someone who came straight to the site came from none of the sites to hide from.
+            if (!actual_referrer_url && display_type !== 'hide_from') return false;
+
             var referrers = optin_config.referrer_detection_values;
 
             if (display_type === 'show_to') {
@@ -596,9 +598,9 @@ var mailoptin_optin = {
             if (display_type === 'hide_from') {
                 var is_display = true;
                 $.each(referrers, function (index, referrer) {
-                    referrer = remove_trailing_slash(referrer);
+                    referrer = remove_trailing_slash(referrer).toLowerCase();
                     // if list of referrer entered by admin in MailOptin matches actual referral.
-                    if (actual_referrer_url.indexOf(referrer) !== -1) {
+                    if (actual_referrer_url && actual_referrer_url.indexOf(referrer) !== -1) {
                         is_display = false;
                         // return false to stop loop.
                         return false;
