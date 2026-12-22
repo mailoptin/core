@@ -700,4 +700,35 @@ class BuiltInTriggersTest extends EngineTest
         $this->assertLessThanOrEqual(60, mb_strlen($run['context']['name']));
         $this->assertSame($campaign, $run['context']['signup_campaign_id']);
     }
+
+    public function test_a_date_whose_time_fell_between_two_scans_is_not_missed()
+    {
+        $list  = ListsRepository::create(['name' => 'Birthdays', 'double_optin' => 0]);
+        $field = Fields::create(['label' => 'Birthday', 'type' => Fields::TYPE_DATE]);
+        $field = is_array($field) ? $field['id'] : $field;
+        $day   = new \DateTimeImmutable('yesterday', wp_timezone());
+
+        Subscription::subscribe('yesterday@example.org', $list);
+        Fields::set_values(Subscribers::get_by_email('yesterday@example.org')['id'], [$field => $day->format('1990-m-d')]);
+
+        $id      = $this->automation_for('date_field', ['field_id' => $field, 'days_before' => 0, 'time' => '23:30']);
+        $trigger = Triggers::get_instance()->get('date_field');
+
+        // Just made: only from today on.
+        $trigger->scan(Repo::get($id));
+        $this->assertCount(0, $this->runs($id));
+
+        // Last looked at 23:10 yesterday, before the time: they start now, once.
+        Repo::set_cursor($id, $day->setTime(23, 10)->getTimestamp());
+        $trigger->scan(Repo::get($id));
+        $trigger->scan(Repo::get($id));
+        $this->assertSame(['yesterday@example.org'], array_column($this->runs($id), 'email'));
+        $this->assertSame($day->format('Y'), $this->runs($id)[0]['trigger_ref']);
+
+        // Looked at 23:40 yesterday: that day was done.
+        $other = $this->automation_for('date_field', ['field_id' => $field, 'days_before' => 0, 'time' => '23:30']);
+        Repo::set_cursor($other, $day->setTime(23, 40)->getTimestamp());
+        $trigger->scan(Repo::get($other));
+        $this->assertCount(0, $this->runs($other));
+    }
 }

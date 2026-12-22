@@ -3,6 +3,7 @@
 namespace MailOptin\Core\Automations\Triggers;
 
 use MailOptin\Core\Automations\AbstractTrigger;
+use MailOptin\Core\Repositories\AutomationsRepository as Repo;
 use MailOptin\Core\Repositories\CustomFieldsRepository as Fields;
 use MailOptin\Core\Repositories\SubscribersRepository as Subscribers;
 use MailOptin\Core\Repositories\TagsRepository;
@@ -101,6 +102,12 @@ class DateField extends AbstractTrigger
         // Started by scan(), not by an event.
     }
 
+    /** @return int[] hour, minute */
+    protected static function start_time($settings)
+    {
+        return preg_match('/^(\d{1,2}):(\d{2})$/', (string)($settings['time'] ?? '09:00'), $m) ? [(int)$m[1], (int)$m[2]] : [9, 0];
+    }
+
     /**
      * The local date to look for now, or null before the day's start time.
      */
@@ -108,7 +115,7 @@ class DateField extends AbstractTrigger
     {
         $tz    = wp_timezone();
         $local = (new \DateTimeImmutable('@' . ($now ?: time())))->setTimezone($tz);
-        $time  = preg_match('/^(\d{1,2}):(\d{2})$/', (string)($settings['time'] ?? '09:00'), $m) ? [(int)$m[1], (int)$m[2]] : [9, 0];
+        $time  = self::start_time($settings);
 
         if ((int)$local->format('G') * 60 + (int)$local->format('i') < $time[0] * 60 + $time[1]) return null;
 
@@ -119,10 +126,31 @@ class DateField extends AbstractTrigger
 
     public function scan($automation)
     {
+        $settings = $automation['trigger_settings'];
+        $last     = (int)Repo::get_cursor($automation['id']);
+        $now      = time();
+
+        // A start time that came round after the last scan of its day (23:30, or no visitors that night):
+        // up to two days back, but never before this automation was first looked at.
+        foreach ([2, 1] as $days_ago) {
+            $from = (new \DateTimeImmutable('@' . $now))->setTimezone(wp_timezone())->modify("-$days_ago days")->setTime(...self::start_time($settings))->getTimestamp();
+
+            if ($last && $from > $last) $this->start_for_day($automation, self::target_date($settings, $from));
+        }
+
+        $this->start_for_day($automation, self::target_date($settings, $now));
+
+        Repo::set_cursor($automation['id'], $now);
+    }
+
+    /**
+     * @param \DateTimeImmutable|null $target the date to look for, or null for nobody
+     */
+    protected function start_for_day($automation, $target)
+    {
         global $wpdb;
 
         $field_id = absint($automation['trigger_settings']['field_id'] ?? 0);
-        $target   = self::target_date($automation['trigger_settings']);
 
         if ( ! $field_id || ! $target) return;
 
