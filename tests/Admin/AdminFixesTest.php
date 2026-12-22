@@ -56,4 +56,19 @@ class AdminFixesTest extends WP_UnitTestCase
         $this->assertStringContainsString(' will no longer receive emails from Garden &amp; more.', $page($list, 'POST'));
         $this->assertStringContainsString(' will no longer receive our emails.', $page(0, 'POST'));
     }
+
+    public function test_the_submissions_export_has_a_heading_per_column_and_no_formulas()
+    {
+        $handle = fopen('php://memory', 'w+');
+        \MailOptin\Core\Admin\SettingsPage\ConversionExport::write($handle, [[
+            'id' => '1', 'optin_id' => '0', 'optin_type' => '', 'name' => '=1+1', 'email' => 'maya@example.org', 'custom_fields' => '{"City":"Lagos"}', 'user_agent' => '',
+            'conversion_page' => 'https://example.org/a', 'referrer' => '', 'date_added' => '2026-12-01 10:00:00', 'meta_data' => '{"ip_address":"203.0.113.9"}'
+        ]]);
+        rewind($handle);
+        $row = fgetcsv($handle, 0, ',', '"', '');
+
+        $this->assertCount(9, $row);
+        $this->assertSame(["'=1+1", 'maya@example.org', '{"City":"Lagos"}'], array_slice($row, 1, 3));
+        $this->assertSame('203.0.113.9', $row[8]);
+    }
 }
