@@ -113,4 +113,14 @@ class OptinServerTest extends WP_UnitTestCase
         \MailOptin\Core\cache_transform_flush();
         $this->assertSame(1, (new OptinCampaignStat($data->optin_campaign_id))->get_conversions());
     }
+
+    public function test_an_integration_without_a_service_is_an_error()
+    {
+        $data                    = new ConversionDataBuilder();
+        $data->optin_campaign_id = $this->campaign(['lead_bank_only' => false, 'integrations' => wp_json_encode([['connection_service' => '']])]);
+        $data->email             = 'a@example.com';
+        $data->payload           = ['email' => 'a@example.com', '_mo_timestamp' => time() - 9];
+
+        $this->assertSame(AbstractConnect::ajax_failure(AjaxHandler::no_email_provider_or_list_error()), AjaxHandler::do_optin_conversion($data));
+    }
 }
