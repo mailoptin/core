@@ -148,4 +148,28 @@ class OptinServerTest extends WP_UnitTestCase
         $this->assertSame('', $form->get_optin_form_fonts());
         $this->assertSame(1, $written);
     }
+
+    public function test_a_refused_spin_can_be_tried_again()
+    {
+        Spins::maybe_install();
+        $slice = ['label' => 'Ten', 'type' => 'code', 'code' => 'TEN', 'chance' => 50, 'color' => '#2f6b4f', 'ink' => '#ffffff'];
+        $id    = $this->campaign(['wheel_once' => true, 'wheel_slices' => wp_json_encode([['id' => 'a'] + $slice, ['id' => 'b'] + $slice])], 'WheelSplit');
+
+        add_filter('mailoptin_wheel_spins_per_ip_per_hour', $one = function () { return 1; });
+        $_SERVER['REMOTE_ADDR'] = '203.0.113.7';
+        $this->assertFalse(Wheel::spin($id, 'a@example.com')['already']);
+        $this->assertTrue(Wheel::spin($id, 'b@example.com')['already']);
+
+        remove_filter('mailoptin_wheel_spins_per_ip_per_hour', $one);
+        $this->assertFalse(Wheel::spin($id, 'b@example.com')['already']);
+    }
+
+    public function test_the_odds_leave_out_prizes_that_can_not_be_given()
+    {
+        $this->assertSame('5 in 10 spins win a prize.', Wheel::odds_line([
+            ['type' => 'coupon', 'coupon' => 0, 'chance' => 80],
+            ['type' => 'code', 'code' => 'TEN', 'chance' => 10],
+            ['type' => 'none', 'chance' => 10],
+        ]));
+    }
 }

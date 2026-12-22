@@ -275,7 +275,9 @@ class Wheel
      */
     public static function odds_line($slices)
     {
-        $total = array_sum(array_column($slices, 'chance'));
+        // As the draw does: without prizes that can't be given now.
+        $slices = array_filter($slices, [__CLASS__, 'can_give']);
+        $total  = array_sum(array_column($slices, 'chance'));
         if ($total <= 0) return '';
 
         $win = 0;
@@ -389,7 +391,8 @@ class Wheel
         }
 
         if ( ! self::under_ip_cap($optin_campaign_id)) {
-            Spins::complete_empty($id);
+            // Not a spin: this address can still have its own later.
+            Spins::release($id);
 
             return ['already' => true, 'message' => __('There have been a lot of spins from here. Please try again later.', 'mailoptin')];
         }
