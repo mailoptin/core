@@ -410,7 +410,7 @@ class Settings extends AbstractSettingsPage
 .mo-settings-savebar{position:sticky;bottom:12px;z-index:20;display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #dcdcde;border-radius:10px;padding:10px 14px;box-shadow:0 6px 20px rgba(0,0,0,.08);margin-top:8px}
 .mo-settings-savebar[hidden]{display:none}
 .mo-settings-savebar-end{margin-left:auto}
-@media (max-width:782px){.mo-settings-v2{grid-template-columns:1fr}.mo-settings-v2 .nav-tab-wrapper{position:static;flex-direction:row;flex-wrap:wrap;gap:4px}.mo-settings-v2 .mo-settings-nav-group{display:none}.mo-settings-v2 .form-table th{width:auto;padding-bottom:0}}
+@media (max-width:782px){.mailoptin-settings-wrap.mo-settings-v2{grid-template-columns:minmax(0,1fr)}.mo-settings-v2 .nav-tab-wrapper{position:static;flex-direction:row;flex-wrap:wrap;gap:4px}.mo-settings-v2 .mo-settings-nav-group{display:none}.mo-settings-v2 .form-table th{width:auto;padding-bottom:0}}
 </style>';
     }
 
