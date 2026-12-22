@@ -64,50 +64,65 @@ class VideoToImageLink
 
     protected function convertVimeo($id)
     {
-        $result = wp_remote_get(sprintf('https://vimeo.com/api/oembed.json?url=https://vimeo.com/%d&width=640', $id));
+        $video = $this->video("vimeo $id", sprintf('https://vimeo.com/api/oembed.json?url=https://vimeo.com/%d&width=640', $id), function ($response) {
+            return [moVar($response, 'thumbnail_url_with_play_button', '') ?: moVar($response, 'thumbnail_url', ''), basename(moVar($response, 'thumbnail_url', ''))];
+        });
 
-        $image_url = MAILOPTIN_ASSETS_URL . 'images/video-placeholder.png';
-
-        if ( ! is_wp_error($result)) {
-
-            $response = json_decode(wp_remote_retrieve_body($result), true);
-
-            $thumbnail = isset($response['thumbnail_url_with_play_button']) ? $response['thumbnail_url_with_play_button'] : moVar($response, 'thumbnail_url', '');
-
-            if ( ! empty($thumbnail)) {
-                $image_url = $this->url_upload_to_media($thumbnail, basename($response['thumbnail_url']));
-            }
-        }
-
-        return sprintf('<div style="margin-top:5px;margin-bottom:5px"><a href="https://vimeo.com/%d" target="_blank"><img src="%s"></a></div>', $id, $image_url);
+        return $this->link(sprintf('https://vimeo.com/%d', $id), $video);
     }
 
     protected function convertYoutube($id)
     {
-        //$youtube_play_button_overlay = MAILOPTIN_ASSETS_URL . 'images/youtube-play-button-overlay.png';
-        //if (defined('W3GUY_LOCAL')) $youtube_play_button_overlay = 'https://i.imgur.com/QH1IyIm.png';
+        $video = $this->video("youtube $id", sprintf('https://www.youtube.com/oembed?format=json&url=https://youtube.com/watch?v=%s', $id), function ($response) {
+            if (empty($response['thumbnail_url'])) return ['', ''];
 
-        $youtube_play_button_overlay = 'https://i.imgur.com/QH1IyIm.png';
-        // vimeocdn now only allow overlay play button from their domain.
-        $youtube_play_button_overlay = 'https://f.vimeocdn.com/images_v6/share/play_icon_overlay.png';
+            // vimeocdn now only allow overlay play button from their domain.
+            // you could use https://web-extract.constantcontact.com/v1/thumbnail?url=https://i.ytimg.com/vi/K4ubA4Ucij4/hqdefault.jpg
+            // if vimeo start failing tomorrow
+            $thumbnail = sprintf('https://i.vimeocdn.com/filter/overlay?src0=%s&src1=%s', $response['thumbnail_url'], 'https://f.vimeocdn.com/images_v6/share/play_icon_overlay.png');
 
-        $result = wp_remote_get(sprintf('https://www.youtube.com/oembed?format=json&url=https://youtube.com/watch?v=%s', $id));
+            return [$thumbnail, basename($thumbnail)];
+        });
 
-        $image_url = MAILOPTIN_ASSETS_URL . 'images/video-placeholder.png';
+        return $this->link('https://www.youtube.com/watch?v=' . $id, $video);
+    }
 
-        if ( ! is_wp_error($result)) {
-            $response = json_decode(wp_remote_retrieve_body($result), true);
+    /**
+     * A video's title and a copy of its thumbnail. Kept for a month, as an email is drawn again on every
+     * change in the editor; asked for again after ten minutes when there was no answer.
+     *
+     * @param callable $thumbnail given the service's answer: the thumbnail's address and a name for the copy
+     */
+    protected function video($name, $oembed_url, $thumbnail)
+    {
+        $key   = 'mo_email_video_' . md5($name);
+        $video = get_transient($key);
 
-            if (isset($response['thumbnail_url'])) {
-                // you could use https://web-extract.constantcontact.com/v1/thumbnail?url=https://i.ytimg.com/vi/K4ubA4Ucij4/hqdefault.jpg
-                // if vimeo start failing tomorrow
-                $thumbnail = sprintf('https://i.vimeocdn.com/filter/overlay?src0=%s&src1=%s', $response['thumbnail_url'], $youtube_play_button_overlay);
+        if (is_array($video)) return $video;
 
-                $image_url = $this->url_upload_to_media($thumbnail, basename($thumbnail));
-            }
+        $video    = ['title' => '', 'image' => ''];
+        $response = json_decode(wp_remote_retrieve_body(wp_remote_get($oembed_url)), true);
+
+        if (is_array($response)) {
+            $video['title'] = sanitize_text_field(moVar($response, 'title', ''));
+
+            list($url, $file) = $thumbnail($response);
+            if ( ! empty($url)) $video['image'] = (string)$this->url_upload_to_media($url, $file);
         }
 
-        return sprintf('<div style="margin-top:5px;margin-bottom:5px"><a href="https://www.youtube.com/watch?v=%s" target="_blank"><img src="%s"></a></div>', $id, $image_url);
+        set_transient($key, $video, '' !== $video['image'] ? MONTH_IN_SECONDS : 10 * MINUTE_IN_SECONDS);
+
+        return $video;
+    }
+
+    protected function link($url, $video)
+    {
+        return sprintf(
+            '<div style="margin-top:5px;margin-bottom:5px"><a href="%s" target="_blank"><img src="%s" alt="%s" style="max-width:100%%;height:auto"></a></div>',
+            esc_url($url),
+            esc_url($video['image'] ?: MAILOPTIN_ASSETS_URL . 'images/video-placeholder.png'),
+            esc_attr('' !== $video['title'] ? sprintf(__('Play video: %s', 'mailoptin'), $video['title']) : __('Play video', 'mailoptin'))
+        );
     }
 
     /**
