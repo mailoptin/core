@@ -237,6 +237,14 @@ class CartsRepository extends AbstractRepository
         return array_map([__CLASS__, 'inflate'], array_values(array_column($carts, null, 'id')));
     }
 
+    /** Whether an order already recovered a cart. */
+    public static function has_recovered($order_id)
+    {
+        return (bool)self::wpdb()->get_var(self::wpdb()->prepare(
+            'SELECT 1 FROM ' . self::table() . ' WHERE order_id = %d AND status = %s LIMIT 1', $order_id, self::STATUS_RECOVERED
+        ));
+    }
+
     /* ---------------------------------------------------------------------------------------------
      * The carts screen
      * ------------------------------------------------------------------------------------------ */

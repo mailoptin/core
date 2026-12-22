@@ -234,6 +234,10 @@ class CartsTest extends EngineTest
         $this->assertFalse(Carts::has_active_run($phone));
         $this->assertFalse(Carts::has_active_run($laptop));
         $this->assertTrue(Carts::has_active_run($other));
+
+        // Put on hold, then marked paid again.
+        CartRecorder::ordered(99, 'buyer@example.org', Carts::now(), 40.5);
+        $this->assertSame([Carts::STATUS_ABANDONED, 0.0], [Carts::get($phone)['status'], Carts::get($phone)['recovered_total']], 'Still one cart.');
     }
 
     public function test_a_discount_or_a_new_quantity_does_not_make_it_another_cart()

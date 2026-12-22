@@ -351,7 +351,8 @@ class Carts
      */
     public static function ordered($order_id, $email, $placed_at, $total)
     {
-        $recovered = false;
+        // An order can be marked paid again, after a refund or a hold: it still recovers only one cart.
+        $recovered = Carts_Repo::has_recovered($order_id);
 
         foreach (Carts_Repo::for_order($order_id, $email, $placed_at) as $cart) {
             // Ordered before it was ever abandoned: nothing to recover or to remember.
