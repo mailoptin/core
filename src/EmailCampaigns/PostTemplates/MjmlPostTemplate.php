@@ -626,9 +626,12 @@ CSS;
         return $this->text('<div class="mo-post-meta" style="' . $style . 'text-align:' . $this->alignment() . ';">' . $meta . '</div>', ['size' => 12, 'color' => $this->color('footer_text_color', '#666666'), 'pad_b' => 8]);
     }
 
-    protected function excerpt($content, $size = null)
+    /** @param int|null $room the width it has, when that isn't the whole email's */
+    protected function excerpt($content, $size = null, $room = null)
     {
         if ( ! $this->show('content_remove_post_body')) return '';
+
+        $content = Mjml::fit_images($content, $room ?: $this->content_width());
 
         $size = $size ?: $this->size('content_body_font_size', 16);
 
@@ -923,7 +926,7 @@ CSS;
 
         if ( ! empty($p['product'])) $rows .= $this->price_row($p['product']['price'], $p['product']['regular'], 3 === $columns ? 15 : 18);
 
-        if ($columns < 3) $rows .= $this->excerpt($p['content'], 1 === $columns ? null : 15);
+        if ($columns < 3) $rows .= $this->excerpt($p['content'], 1 === $columns ? null : 15, $room);
 
         if ($this->show('content_remove_ellipsis_button')) $rows .= $this->read_more(esc_url($p['url']), $columns > 1);
 
@@ -944,7 +947,7 @@ CSS;
             . ( ! empty($p['product']['percent']) ? $this->sale_badge((int)$p['product']['percent'], 13) : '')
             . $this->headline($p['title'], esc_url($p['url']), $this->size('content_title_font_size', 20))
             . ( ! empty($p['product']) ? $this->price_row($p['product']['price'], $p['product']['regular'], 18) : '')
-            . $this->excerpt($p['content'], 15)
+            . $this->excerpt($p['content'], 15, $this->column_room('33-67', 1))
             . ($this->show('content_remove_ellipsis_button') ? $this->read_more(esc_url($p['url']), true) : '')
             . $this->spacer(16);
 

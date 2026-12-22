@@ -57,6 +57,38 @@ class Mjml
     }
 
     /**
+     * Images an author put in text, no wider than the $room pixels they have: scaled by CSS, and through the
+     * width attribute for Outlook, which ignores max-width.
+     */
+    public static function fit_images($html, $room)
+    {
+        return preg_replace_callback('/<img\b[^>]*>/i', function ($match) use ($room) {
+            $img   = $match[0];
+            $style = preg_match('/\sstyle=(["\'])(.*?)\1/i', $img, $m) ? trim($m[2], " ;") : '';
+
+            // Its width attribute, or the width its file has: in the name of a smaller size (-1024x683.jpg), or the original's.
+            $width = 0;
+            if (preg_match('/\swidth=["\']?(\d+)(?![\d%])/i', $img, $m) || preg_match('/-(\d+)x\d+\.\w+["\'?]/', $img, $m)) {
+                $width = (int)$m[1];
+            } elseif (preg_match('/\bwp-image-(\d+)/', $img, $m)) {
+                $width = (int)(wp_get_attachment_metadata((int)$m[1])['width'] ?? 0);
+            }
+
+            $wide = $width > $room;
+            if ($wide) {
+                $img = preg_replace('/\s(?:width|height)=(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $img);
+                $img = substr_replace($img, ' width="' . (int)$room . '"', 4, 0);
+            }
+
+            // A height set on a small image, such as an emoji, stays.
+            $fit = 'max-width:100%;' . ($wide || ! preg_match('/(?:^|;)\s*height\s*:/i', $style) ? 'height:auto;' : '');
+            $img = preg_replace('/\sstyle=(["\']).*?\1/i', '', $img);
+
+            return substr_replace($img, ' style="' . ('' === $style ? '' : str_replace('"', '&quot;', $style) . ';') . $fit . '"', 4, 0);
+        }, (string)$html);
+    }
+
+    /**
      * A width as MJML writes it: no trailing zeros.
      */
     public static function number($value)
