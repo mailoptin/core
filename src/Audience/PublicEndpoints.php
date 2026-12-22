@@ -104,8 +104,9 @@ class PublicEndpoints
             $this->invalid_link();
         }
 
-        $list       = $list_id ? ListsRepository::get($list_id) : null;
-        $from_label = $list ? sprintf(__('from %s', 'mailoptin'), $list['name']) : __('from all our emails', 'mailoptin');
+        // Masked: anyone holding the link (a forwarded email) shouldn't learn the address.
+        $person = '<strong>' . esc_html(PreferenceCentre::masked_email($subscriber['email'])) . '</strong>';
+        $list   = $list_id ? ListsRepository::get($list_id) : null;
 
         if ('POST' === strtoupper($_SERVER['REQUEST_METHOD'] ?? '')) {
 
@@ -113,7 +114,9 @@ class PublicEndpoints
 
             $this->page(
                 __("You've been unsubscribed", 'mailoptin'),
-                sprintf(esc_html__('%1$s will no longer receive emails %2$s.', 'mailoptin'), '<strong>' . esc_html(PreferenceCentre::masked_email($subscriber['email'])) . '</strong>', esc_html($from_label))
+                $list
+                    ? sprintf(esc_html__('%1$s will no longer receive emails from %2$s.', 'mailoptin'), $person, esc_html($list['name']))
+                    : sprintf(esc_html__('%s will no longer receive our emails.', 'mailoptin'), $person)
             );
         }
 
@@ -125,8 +128,9 @@ class PublicEndpoints
 
         $this->page(
             __('Unsubscribe', 'mailoptin'),
-            // Masked: anyone holding the link (a forwarded email) shouldn't learn the address.
-            sprintf(esc_html__('Click the button below to unsubscribe %1$s %2$s.', 'mailoptin'), '<strong>' . esc_html(PreferenceCentre::masked_email($subscriber['email'])) . '</strong>', esc_html($from_label)),
+            $list
+                ? sprintf(esc_html__('Click the button below to unsubscribe %1$s from %2$s.', 'mailoptin'), $person, esc_html($list['name']))
+                : sprintf(esc_html__('Click the button below to unsubscribe %s from all our emails.', 'mailoptin'), $person),
             $form
         );
     }
