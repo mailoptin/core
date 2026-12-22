@@ -424,7 +424,8 @@ class Customizer
             'mailoptin-customizer-toast-notifications',
             'moStateRepository',
             array(
-                'data' => (new StateRepository())->getAll(),
+                'data'  => (new StateRepository())->getAll(),
+                'nonce' => wp_create_nonce('mailoptin-dismiss-toastr'),
             )
         );
 

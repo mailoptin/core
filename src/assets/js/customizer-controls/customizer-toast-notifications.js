@@ -29,6 +29,7 @@
         $.post(ajaxurl, {
             action: 'mailoptin_dismiss_toastr_notifications',
             notification: notification,
+            security: moStateRepository.nonce,
             optin_id: mailoptin_optin_campaign_id
         });
     };
