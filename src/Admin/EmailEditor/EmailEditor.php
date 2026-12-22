@@ -404,6 +404,10 @@ HTML;
         foreach (self::design_fields($email_campaign_id) as $key => $field) $state['design'][$key] = $value($key);
         foreach (self::settings_fields() as $key => $field) $state['settings'][$key] = (string)$value($key);
 
+        // Saved as the image's ID; the editor shows its address.
+        $logo = $state['design']['header_logo'] ?? '';
+        if (is_numeric($logo)) $state['design']['header_logo'] = (string)wp_get_attachment_url((int)$logo);
+
         return $state;
     }
 
@@ -459,6 +463,9 @@ HTML;
                 if (array_key_exists($key, $posted)) $values[$key] = Fields::sanitize($field, $posted[$key]);
             }
         }
+
+        // An image from the library is saved as its ID, as the Customizer does and expects.
+        if ( ! empty($values['header_logo']) && $logo = attachment_url_to_postid($values['header_logo'])) $values['header_logo'] = $logo;
 
         return $values;
     }

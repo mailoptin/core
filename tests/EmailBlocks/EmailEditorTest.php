@@ -181,4 +181,27 @@ class EmailEditorTest extends \WP_Ajax_UnitTestCase
         $this->assertStringContainsString('data-search="posts"', $html);
         $this->assertStringContainsString('mo-ee-search-value', $html);
     }
+
+    public function test_a_logo_from_the_library_shows_and_keeps_its_id()
+    {
+        $logo = self::factory()->attachment->create(['file' => '2026/12/logo.png', 'post_mime_type' => 'image/png']);
+        $url  = wp_get_attachment_url($logo);
+        ER::update_settings_by_id($this->email, ['header_logo' => $logo]);
+
+        $this->assertSame($url, EmailEditor::state($this->email)['design']['header_logo']);
+
+        // Saving something else leaves it.
+        $this->call('save', ['state' => wp_json_encode($this->state(['settings' => ['email_campaign_title' => 'Changed']])), 'version' => EmailEditor::version($this->email)]);
+        $this->assertEquals($logo, ER::get_customizer_value($this->email, 'header_logo'));
+
+        $render = function () { return (new \MailOptin\Core\EmailCampaigns\Newsletter\Templatify($this->email))->forge(); };
+        $this->assertStringContainsString($url, $render());
+
+        // Chosen in the editor: saved as the Customizer does. An image from elsewhere: its address, which shows too.
+        foreach ([$url => $logo, 'https://cdn.example.com/other.png' => 'https://cdn.example.com/other.png'] as $chosen => $saved) {
+            $this->call('save', ['state' => wp_json_encode($this->state(['design' => ['header_logo' => $chosen]])), 'version' => EmailEditor::version($this->email)]);
+            $this->assertEquals($saved, ER::get_customizer_value($this->email, 'header_logo'));
+            $this->assertStringContainsString($chosen, $render());
+        }
+    }
 }
