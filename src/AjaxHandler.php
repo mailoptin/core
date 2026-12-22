@@ -747,7 +747,7 @@ class AjaxHandler
     {
         if ( ! isset($_REQUEST['optin_data']) || ! is_array($_REQUEST['optin_data'])) wp_send_json_error();
 
-        $payload = apply_filters('mailoptin_optin_subscription_request_body', sanitize_data($_REQUEST['optin_data']));
+        $payload = apply_filters('mailoptin_optin_subscription_request_body', sanitize_data(wp_unslash($_REQUEST['optin_data'])));
 
         $payload = self::strip_reserved_payload_keys($payload);
 
