@@ -100,6 +100,10 @@ trait MjmlPostTemplate
             add_filter('mo_email_automation_display_woocommerce_price', function ($show, $email_campaign_id = null) use ($id) {
                 return (int)$email_campaign_id === $id ? false : $show;
             }, 10, 2);
+            // Nor among the post details.
+            add_filter('mo_email_automation_post_details', function ($details, $email_campaign_id) use ($id) {
+                return (int)$email_campaign_id === $id ? array_values(array_diff($details, ['woo:price'])) : $details;
+            }, 10, 2);
         }
 
         if ($this->is_newsletter()) add_filter('mailoptin_email_block_defaults', [$this, 'shop_block_defaults'], 10, 3);
@@ -881,7 +885,7 @@ CSS;
 
         return [
             'title' => apply_filters('mo_posts_email_digest_post_title', $this->post_title($post), $post, $id),
-            'content' => apply_filters('mo_posts_email_digest_post_content', $this->post_content($post), $post, $id),
+            'content' => apply_filters('mo_posts_email_digest_post_content', $this->post_content($post, null, $this->setting('content_post_meta')), $post, $id),
             'image' => apply_filters('mo_posts_email_digest_post_feature_image', $this->feature_image($post), $post, $id),
             'alt' => apply_filters('mo_posts_email_digest_post_feature_image_alt', $this->feature_image_alt($post), $post, $id),
             'url' => apply_filters('mo_posts_email_digest_post_url', $this->post_url($post), $post, $id),

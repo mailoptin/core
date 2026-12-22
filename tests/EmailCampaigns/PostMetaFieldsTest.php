@@ -282,4 +282,28 @@ class PostMetaFieldsTest extends WP_UnitTestCase
         $this->assertStringNotContainsString('mo-wc-price', $double->post_content($this->post_id, null, 'author,woo:price'));
         $this->assertStringContainsString('mo-wc-price', $double->post_content($this->post_id, null, []));
     }
+
+    /**
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function test_a_products_price_shows_once()
+    {
+        if ( ! class_exists('WooCommerce')) eval('class WooCommerce {}');
+        if ( ! function_exists('wc_get_product')) eval('function wc_get_product($id) { return new \\MailOptin\\Tests\\Core\\EmailCampaigns\\FakeProduct(); }');
+        add_filter('mailoptin_email_product_data_pre', function () { return ['price' => '£11.50', 'regular' => '', 'percent' => 0]; });
+
+        foreach (['Folio', 'Ledger', 'Letter', 'Spotlight', 'Shelf', 'Market', 'Lucid'] as $template) {
+            foreach ([ER::NEW_PUBLISH_POST => 'NewPublishPost', ER::POSTS_EMAIL_DIGEST => 'PostsEmailDigest'] as $type => $folder) {
+                $id = ER::add_email_campaign($template . uniqid(), $type, $template);
+                ER::update_settings_by_id($id, ['content_post_meta' => 'date,woo:price']);
+
+                $class = "\\MailOptin\\Core\\EmailCampaigns\\$folder\\Templatify";
+                $post  = get_post($this->post_id);
+                $html  = (new $class($id, ER::POSTS_EMAIL_DIGEST === $type ? [$post] : $post))->forge();
+
+                $this->assertSame(1, preg_match_all('/11\.50/', wp_strip_all_tags(preg_replace('#<style.*?</style>#s', '', $html))), "$template, $type");
+            }
+        }
+    }
 }
