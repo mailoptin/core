@@ -126,7 +126,8 @@ class Campaign_Report
         $sent       = $stats['sent'] ?: $counts['sent'];
         $content    = CampaignRenderer::campaign_content($campaign_log_id);
         $list       = $content['list_id'] ? ListsRepository::get($content['list_id']) : null;
-        $sent_at    = (string)$repository->retrieveStatusTime($campaign_log_id);
+        // In UTC. Its first email, or for older campaigns the last change of status, which is kept in the site's time.
+        $sent_at    = SendQueueRepository::first_sent_at($campaign_log_id) ?: get_gmt_from_date((string)$repository->retrieveStatusTime($campaign_log_id));
         $premium    = SegmentsRepository::is_available();
         $groups     = $premium && ! $stats['pruned'] ? Activity::engagement_counts($campaign_log_id) : [];
         $first_send = $sent_at ?: gmdate('Y-m-d H:i:s');
