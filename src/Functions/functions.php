@@ -180,6 +180,8 @@ function sanitize_data($data)
         foreach ($data as $key => $value) {
             if (is_array($data[$key])) {
                 $sanitized_data[$key] = sanitize_data($data[$key]);
+            } elseif (in_array($key, ['conversion_page', 'referrer'], true)) {
+                $sanitized_data[$key] = sanitize_address($data[$key]);
             } else {
                 $sanitized_data[$key] = sanitize_text_field($data[$key]);
             }
@@ -187,6 +189,15 @@ function sanitize_data($data)
     }
 
     return $sanitized_data;
+}
+
+/**
+ * The address of a page. sanitize_text_field() takes %E3 and the like out, which is all there is of an
+ * address in Japanese, Greek or Cyrillic. Google's Android app sends a referrer of its own kind.
+ */
+function sanitize_address($url)
+{
+    return esc_url_raw((string)$url, ['http', 'https', 'android-app']);
 }
 
 /**
