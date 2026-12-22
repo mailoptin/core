@@ -1813,21 +1813,22 @@ var mailoptin_optin = {
                 mailoptin_optin.is_defined_not_empty(schedule_end) &&
                 mailoptin_optin.is_defined_not_empty(schedule_timezone)
             ) {
-                var d = new Date(), timezone_offset, now, start, end, result;
+                var now, start, end, result, timestamp = function (date) {
+                    var time = Date.parse(date + ' GMT');
 
-                if (schedule_timezone === 'visitors_local_time') {
-                    // d.getTimezoneOffset is in minutes. so 60 * 1000 converts it to milliseconds
-                    timezone_offset = d.getTimezoneOffset() * 60 * 1000;
-                } else {
-                    // convert timezone offset in seconds to milliseconds
-                    timezone_offset = schedule_timezone * 1000;
-                }
+                    if (schedule_timezone === 'visitors_local_time') {
+                        // The same date and time on the visitor's own clock, daylight saving time included.
+                        time = new Date(time);
+                        return new Date(time.getUTCFullYear(), time.getUTCMonth(), time.getUTCDate(), time.getUTCHours(), time.getUTCMinutes(), time.getUTCSeconds()).getTime();
+                    }
 
-                // getTime return time in UTC/GMT
-                now = d.getTime();
-                // we substracting time offset to convert the time to UTC/GMT
-                start = Date.parse(schedule_start + ' GMT') - timezone_offset;
-                end = Date.parse(schedule_end + ' GMT') - timezone_offset;
+                    // The timezone is its offset from UTC in seconds.
+                    return time - schedule_timezone * 1000;
+                };
+
+                now = new Date().getTime();
+                start = timestamp(schedule_start);
+                end = timestamp(schedule_end);
 
                 // return true of optin should display or false otherwise
                 result = (now >= start && now <= end);
