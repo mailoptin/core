@@ -359,6 +359,27 @@ class BuiltInTriggersTest extends EngineTest
         $this->assertCount(1, $this->runs($id));
     }
 
+    public function test_signing_up_again_with_a_tag_they_still_have_starts_nothing_new()
+    {
+        $list  = ListsRepository::create(['name' => 'Open', 'double_optin' => 0]);
+        $ebook = TagsRepository::create('ebook');
+        $gear  = TagsRepository::create('gear');
+        $id    = $this->automation_for('tag_added', ['tag_id' => $ebook, 'runs' => 'every'], [$this->email_step('Ebook')]);
+        $other = $this->automation_for('tag_added', ['tag_id' => $gear], [$this->email_step('Gear')]);
+
+        Subscription::subscribe('again@example.org', $list, ['tags' => [$ebook]]);
+        $this->assertCount(1, $this->runs($id));
+
+        // The same form again: they still have the tag, so the series doesn't start a second time.
+        Subscription::subscribe('again@example.org', $list, ['tags' => [$ebook]]);
+        $this->assertCount(1, $this->runs($id));
+
+        // Another form with a tag they don't have yet starts that tag's automation.
+        Subscription::subscribe('again@example.org', $list, ['tags' => [$ebook, $gear]]);
+        $this->assertCount(1, $this->runs($id));
+        $this->assertCount(1, $this->runs($other));
+    }
+
     public function test_a_subscriber_signed_up_to_another_list_gets_its_tags_only_once_they_confirm_it()
     {
         $news   = ListsRepository::create(['name' => 'News', 'double_optin' => 1]);
