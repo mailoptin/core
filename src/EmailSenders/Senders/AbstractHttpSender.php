@@ -39,6 +39,21 @@ abstract class AbstractHttpSender implements SenderInterface
         return is_string($value) ? trim($value) : $value;
     }
 
+    /**
+     * The host plugin's name ('app_name' config, default MailOptin), for what the senders create in the
+     * provider's account: the webhook's name, and SES's configuration set and SNS topic.
+     */
+    protected function app_name()
+    {
+        return $this->config('app_name') ?: 'MailOptin';
+    }
+
+    /** app_name() as up to 16 letters, digits and dashes, for names in AWS. */
+    protected function app_slug()
+    {
+        return substr(trim(preg_replace('/[^a-z0-9]+/', '-', strtolower($this->app_name())), '-'), 0, 16) ?: 'mailoptin';
+    }
+
     public function batch_size()
     {
         return 1;
@@ -132,7 +147,8 @@ abstract class AbstractHttpSender implements SenderInterface
 
         if (false === strpos($error, 'timed out') && false === strpos($error, 'curl error 28')) return false;
 
-        return false === strpos($error, 'connection timed out') && false === strpos($error, 'resolving timed out') && false === strpos($error, 'connect timed out');
+        // curl's wordings for a connection it never made; they vary by version.
+        return ! preg_match('/connect(ion)? time(d )?out|resolving timed out|failed to connect|couldn\'t connect/', $error);
     }
 
     protected function retry_after(Response $response)

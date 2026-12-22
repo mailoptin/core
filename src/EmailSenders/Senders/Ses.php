@@ -270,8 +270,9 @@ class Ses extends AbstractHttpSender implements WebhookSetupInterface
     {
         // Names unique to this site, so another site using the same AWS account keeps its own.
         $site  = self::site_name($url);
-        $set   = $this->config('configuration_set') ?: 'mailoptin-' . $site;
-        $topic = 'mailoptin-' . $site . '-email-events';
+        $app   = $this->app_slug();
+        $set   = $this->config('configuration_set') ?: $app . '-' . $site;
+        $topic = $app . '-' . $site . '-email-events';
 
         $sns = function ($params) {
             $params['Version'] = '2010-03-31';
@@ -293,6 +294,10 @@ class Ses extends AbstractHttpSender implements WebhookSetupInterface
             return $this->connection_failure($subscribed, 'Couldn\'t subscribe this site to the SNS topic.');
         }
 
+        // A new subscription waits for the site to confirm it (SNS calls $url with a SubscriptionConfirmation);
+        // one confirmed before comes back with its ARN, and no confirmation follows.
+        $pending = ! preg_match('#<SubscriptionArn>arn:#', $subscribed->body);
+
         $made = $this->call('POST', '/v2/email/configuration-sets', ['ConfigurationSetName' => $set]);
 
         if (200 !== $made->status && 'AlreadyExistsException' !== self::error_type($made)) {
@@ -306,7 +311,7 @@ class Ses extends AbstractHttpSender implements WebhookSetupInterface
         ];
 
         $path  = '/v2/email/configuration-sets/' . rawurlencode($set) . '/event-destinations';
-        $name  = 'mailoptin-' . $site;
+        $name  = $app . '-' . $site;
         $added = $this->call('POST', $path, ['EventDestinationName' => $name, 'EventDestination' => $destination]);
 
         if ('AlreadyExistsException' === self::error_type($added)) {
@@ -318,8 +323,9 @@ class Ses extends AbstractHttpSender implements WebhookSetupInterface
         }
 
         return new ConnectionResult(true, 'SES will send bounces and spam complaints to this site through SNS.', [
-            'configuration_set' => $set,
-            'topic_arn'         => $topic_arn,
+            'configuration_set'    => $set,
+            'topic_arn'            => $topic_arn,
+            'confirmation_pending' => $pending,
         ]);
     }
 }

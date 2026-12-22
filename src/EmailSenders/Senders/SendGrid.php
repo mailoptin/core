@@ -112,7 +112,7 @@ class SendGrid extends AbstractHttpSender implements WebhookSetupInterface
         $data = [
             'enabled'     => true,
             'url'         => $url,
-            'friendly_name' => 'MailOptin',
+            'friendly_name' => $this->app_name(),
             'bounce'      => true,
             'spam_report' => true,
             'dropped'     => false,

@@ -221,10 +221,13 @@ class SiteMailer
      * The email wp_mail() was asked to send, read the way wp_mail() reads it, including the
      * wp_mail_from, wp_mail_from_name and wp_mail_content_type filters other plugins rely on.
      *
-     * @return Message|null null when it can't be sent this way (a plugin building its own MIME parts)
+     * @return Message|null null when it can't be sent this way (a plugin building its own MIME parts, embedded images)
      */
     public function message(array $atts, ?SenderInterface $sender = null)
     {
+        // Images embedded through wp_mail() (WordPress 6.9+), which senders don't take.
+        if ( ! empty($atts['embeds'])) return null;
+
         $headers = $atts['headers'] ?? [];
         if ( ! is_array($headers)) $headers = explode("\n", str_replace("\r\n", "\n", (string)$headers));
 
@@ -310,7 +313,7 @@ class SiteMailer
         if ( ! is_array($attachments)) $attachments = explode("\n", str_replace("\r\n", "\n", (string)$attachments));
         // Keep 'name.pdf' => '/path' keys (WordPress 6.4+); Message drops anything that isn't a path.
 
-        return Message::make([
+        $message = Message::make([
             'from'        => ['email' => $from, 'name' => $from_name],
             'to'          => self::addresses($atts['to'] ?? []),
             'cc'          => $cc,
@@ -324,6 +327,11 @@ class SiteMailer
             // Not a campaign: Postmark sends it on the transactional stream.
             'stream'      => Message::TRANSACTIONAL,
         ]);
+
+        // Like wp_mail(), skip an invalid address (a mistyped Cc from a form) when others can get the email.
+        if ($message->to) $message->invalid = [];
+
+        return $message;
     }
 
     /**
@@ -368,7 +376,8 @@ class SiteMailer
      */
     public static function source()
     {
-        $own     = dirname(__DIR__);
+        // this package's own folder only: a plugin that bundles it in its src/ still counts as the sender.
+        $own     = __DIR__;
         $plugins = defined('WP_PLUGIN_DIR') ? wp_normalize_path(WP_PLUGIN_DIR) : '';
         $mu      = defined('WPMU_PLUGIN_DIR') ? wp_normalize_path(WPMU_PLUGIN_DIR) : '';
         $themes  = function_exists('get_theme_root') ? wp_normalize_path(get_theme_root()) : '';
