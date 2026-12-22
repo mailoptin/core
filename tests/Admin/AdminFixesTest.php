@@ -84,4 +84,72 @@ class AdminFixesTest extends WP_UnitTestCase
         $this->assertFileExists($path, 'Another column can be matched.');
         unlink($path);
     }
+
+
+    /** @return array[] the rows the import adds from a file, by name */
+    protected function import_submissions($csv)
+    {
+        global $wpdb;
+
+        $table   = $wpdb->prefix . \MailOptin\Core\Core::conversions_table_name;
+        $columns = $wpdb->get_col("SHOW COLUMNS FROM $table");
+        if ( ! in_array('custom_fields', $columns, true)) \MailOptin\Core\DBUpdates::get_instance()->update_routine_9();
+        if ( ! in_array('meta_data', $columns, true)) \MailOptin\Core\DBUpdates::get_instance()->update_routine_15();
+        $wpdb->query("DELETE FROM $table");
+
+        $path = get_temp_dir() . 'mo-import-' . wp_generate_password(6, false) . '.csv';
+        file_put_contents($path, "Campaign,Name,Email,Fields,Agent,Page,Referrer,Date,IP\n" . $csv);
+        update_option('mo_conversion_csv_path', $path);
+
+        $import = \MailOptin\Core\Admin\SettingsPage\ConversionImport::get_instance();
+        $this->assertSame('Fields', $import->read_csv_headers()[3]);
+
+        // It ends by leading to the last step.
+        ob_start();
+        $import->import(['name' => 'Name', 'email' => 'Email', 'custom_fields' => 'Fields', 'user_agent' => 'Agent', 'conversion_page' => 'Page', 'referrer' => 'Referrer', 'date_added' => 'Date']);
+        $this->assertStringContainsString('step=3', ob_get_clean());
+
+        return $wpdb->get_results("SELECT name, email, custom_fields, user_agent, conversion_page, referrer FROM $table ORDER BY id", 'ARRAY_A');
+    }
+
+    /** What people type, as rows of the conversions table. */
+    protected function typed_submissions()
+    {
+        $rows = [];
+
+        foreach (['She said "hi" to me, twice', 'the "best"', '"', 'C:\\garden\\', '10"', 'both \\"', "one\ntwo", 'plain'] as $i => $answer) {
+            $rows[] = [
+                'id' => (string)($i + 1), 'optin_id' => '0', 'optin_type' => '', 'name' => 7 === $i ? '=1+1' : 'Maya "M", ' . $i, 'email' => "maya$i@example.org",
+                'custom_fields' => wp_json_encode(['note' => $answer, 'size' => 'M']), 'user_agent' => 'Mozilla', 'conversion_page' => 'https://example.org/a', 'referrer' => '',
+                'date_added' => '2026-12-01 10:00:00', 'meta_data' => '{"ip_address":"203.0.113.9"}'
+            ];
+        }
+
+        return $rows;
+    }
+
+    public function test_the_submissions_import_reads_our_export_back_as_it_was()
+    {
+        $rows   = $this->typed_submissions();
+        $handle = fopen('php://memory', 'w+');
+        \MailOptin\Core\Admin\SettingsPage\ConversionExport::write($handle, $rows);
+        rewind($handle);
+
+        $want = array_map(function ($row) { return array_intersect_key($row, array_flip(['name', 'email', 'custom_fields', 'user_agent', 'conversion_page', 'referrer'])); }, $rows);
+        $this->assertSame($want, $this->import_submissions(stream_get_contents($handle)));
+    }
+
+    public function test_the_submissions_import_still_reads_the_export_of_earlier_versions()
+    {
+        // Those wrote \" as it is.
+        foreach ([0, 1, 2, 4, 6] as $i) {
+            $row    = $this->typed_submissions()[$i];
+            $handle = fopen('php://memory', 'w+');
+            fputcsv($handle, ['', $row['name'], $row['email'], $row['custom_fields'], $row['user_agent'], $row['conversion_page'], '', $row['date_added'], $row['meta_data']], ',', '"', '\\');
+            rewind($handle);
+
+            $saved = $this->import_submissions(stream_get_contents($handle));
+            $this->assertSame([$row['name'], $row['custom_fields'], 'Mozilla'], [$saved[0]['name'], $saved[0]['custom_fields'], $saved[0]['user_agent']]);
+        }
+    }
 }

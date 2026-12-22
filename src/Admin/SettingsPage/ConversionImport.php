@@ -58,7 +58,7 @@ class ConversionImport
 
             $file_path = get_option($this->conversion_data);
 
-            $reader = Reader::createFromPath($file_path, 'r');
+            $reader = self::reader($file_path);
             $reader->setHeaderOffset(0);
             $records = $reader->getRecords();
 
@@ -110,6 +110,25 @@ class ConversionImport
         return __('There was an error importing leads into the leadbank', 'mailoptin');
     }
 
+    /**
+     * A quote inside a cell is doubled, as our export and spreadsheets write it. Exports of earlier versions
+     * have \" for a quote in an answer: an odd number of quotes after a backslash, with the cell going on.
+     */
+    private static function reader($file_path)
+    {
+        $reader = Reader::createFromPath($file_path, 'r');
+        $handle = fopen($file_path, 'r');
+        $older  = false;
+
+        while ( ! $older && false !== ($line = fgets($handle))) {
+            $older = (bool)preg_match('/\\\\(?:"")*+"(?:(?![",\r\n]|$)|(?=,""[^",\r\n]))/', $line);
+        }
+
+        fclose($handle);
+
+        return $older ? $reader : $reader->setEscape('');
+    }
+
     public function read_csv_headers()
     {
         $file_path = get_option('mo_conversion_csv_path');
@@ -118,7 +137,7 @@ class ConversionImport
             \MailOptin\Core\do_admin_redirect(MAILOPTIN_LEAD_IMPORT_CSV_SETTINGS_PAGE);
         }
 
-        $reader = Reader::createFromPath($file_path, 'r');
+        $reader = self::reader($file_path);
 
         //return the first row, usually the CSV header
         return $reader->fetchOne();
