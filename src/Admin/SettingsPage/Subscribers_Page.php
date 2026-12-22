@@ -1276,12 +1276,12 @@ class Subscribers_Page extends AbstractSettingsPage
 .mo-subscribers-card .wp-list-table{border:0;box-shadow:none}
 .mo-subscribers-card .wp-list-table thead th,.mo-subscribers-card .wp-list-table thead td{border-bottom-color:#dcdcde}
 .mo-subscribers-card .wp-list-table tfoot{display:none}
-.mo-subscribers-card .wp-list-table td{vertical-align:middle;padding-top:10px;padding-bottom:10px;border-bottom:1px solid #f0f0f1}
+.mo-subscribers-card .wp-list-table td,.mo-subscribers-card .wp-list-table tbody th:not(.check-column){vertical-align:middle;padding-top:10px;padding-bottom:10px;border-bottom:1px solid #f0f0f1}
 .mo-subscribers-card .wp-list-table.striped>tbody>:nth-child(odd){background:#fff}
 .mo-subscribers-card .wp-list-table tr:has(.check-column input:checked) td,.mo-subscribers-card .wp-list-table tr:has(.check-column input:checked) th{background:#f0f6fc}
 .mo-subscriber-email{display:block;color:#646970}
 .mo-bulk-bar{border-radius:10px}
-@media (max-width:782px){.wp-list-table.subscribers{table-layout:auto}.wp-list-table.subscribers .column-email{width:auto}.mo-subscriber-search-form{flex:1 1 100%}.mo-subscriber-search-form .mo-ui-search{flex:1;width:auto}.mo-subscribers-wrap>.mo-ui-heading .mo-ui-actions{margin-left:0}}
+@media (max-width:782px){.wp-list-table.subscribers{table-layout:auto}.wp-list-table.subscribers .column-email{width:auto}.mo-subscriber-search-form{flex:1 1 100%;min-width:0}.mo-subscriber-search-form .mo-ui-search{flex:1;width:auto;min-width:0}.mo-subscribers-wrap>.mo-ui-heading .mo-ui-actions{margin-left:0}}
 .mo-muted{color:#646970}
 .mo-card{background:#fff;border:1px solid #c3c4c7;padding:4px 16px 12px;margin-bottom:16px}
 .mo-narrow{max-width:520px}
