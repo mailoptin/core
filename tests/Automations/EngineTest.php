@@ -811,4 +811,27 @@ class EngineTest extends WP_UnitTestCase
         $wpdb->query('UPDATE ' . Repo::run_steps_table() . " SET created_at = '" . Repo::now(-8 * DAY_IN_SECONDS) . "'");
         $this->assertCount(1, $this->deliver());
     }
+
+    public function test_the_next_email_waits_for_one_still_in_the_queue()
+    {
+        global $wpdb;
+
+        $this->automation([$this->email_step('First'), ['type' => Repo::STEP_WAIT, 'settings' => ['amount' => 1, 'unit' => 'days']], $this->email_step('Second')]);
+        $run_id = self::$trigger->fire('maya@example.org', 'r1')[0];
+        Engine::get_instance()->run(time() + 5);
+
+        // Three days on, the first is still held in the queue.
+        $wpdb->query('UPDATE ' . Repo::run_steps_table() . " SET created_at = '" . Repo::now(-3 * DAY_IN_SECONDS) . "'");
+        $this->make_due($run_id);
+        $sent = $this->deliver();
+        $this->assertSame(['First'], wp_list_pluck($sent, 'subject'));
+
+        // Then a day passes from when it was sent, not from when it was queued.
+        $this->make_due($run_id);
+        $this->assertCount(0, $this->deliver());
+
+        $wpdb->query('UPDATE ' . Queue::table() . " SET sent_at = '" . Repo::now(-DAY_IN_SECONDS - 1) . "'");
+        $this->make_due($run_id);
+        $this->assertSame(['Second'], wp_list_pluck($this->deliver(), 'subject'));
+    }
 }
