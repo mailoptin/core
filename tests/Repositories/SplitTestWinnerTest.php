@@ -136,4 +136,104 @@ class SplitTestWinnerTest extends WP_UnitTestCase
         wp_set_current_user(1);
         $this->assertStringContainsString('Invalid', Shortcodes::get_instance()->get_optin(0));
     }
+
+    /** Analytics' daily totals, with one row a day, kind of event and value. */
+    protected function daily($rows = [])
+    {
+        global $wpdb;
+        $table = $wpdb->prefix . 'mo_optin_stat_daily';
+
+        foreach ($rows as [$date, $id, $type, $dimension, $value, $count]) {
+            $wpdb->insert($table, ['date' => $date, 'optin_id' => $id, 'stat_type' => $type, 'dimension' => $dimension, 'value' => $value, 'value_hash' => md5($value), 'count' => $count]);
+        }
+
+        return array_map('array_values', $wpdb->get_results("SELECT date, optin_id, stat_type, dimension, value, count FROM $table ORDER BY optin_id, date, stat_type, dimension, value", ARRAY_A));
+    }
+
+    public static function set_up_before_class()
+    {
+        parent::set_up_before_class();
+
+        // As the Analytics add-on makes it.
+        global $wpdb;
+        $wpdb->query("CREATE TABLE IF NOT EXISTS {$wpdb->prefix}mo_optin_stat_daily (id bigint(20) unsigned NOT NULL AUTO_INCREMENT, date date NOT NULL, optin_id bigint(20) unsigned NOT NULL DEFAULT 0,
+            stat_type varchar(20) NOT NULL, dimension varchar(10) NOT NULL, value varchar(191) NOT NULL DEFAULT '', value_hash char(32) CHARACTER SET ascii NOT NULL, count int(10) unsigned NOT NULL DEFAULT 0,
+            PRIMARY KEY  (id), UNIQUE KEY day_value (date, optin_id, stat_type, dimension, value_hash), KEY date_dimension (date, dimension)) " . $wpdb->get_charset_collate());
+    }
+
+    public static function tear_down_after_class()
+    {
+        global $wpdb;
+        $wpdb->query("DROP TABLE IF EXISTS {$wpdb->prefix}mo_optin_stat_daily");
+
+        parent::tear_down_after_class();
+    }
+
+    protected function days_of_a_test()
+    {
+        $this->daily([
+            ['2026-11-01', $this->parent, 'impression', 'total', '', 30],
+            ['2026-11-01', $this->parent, 'conversion', 'total', '', 3],
+            ['2026-11-01', $this->variant, 'impression', 'total', '', 30],
+            ['2026-11-01', $this->variant, 'conversion', 'total', '', 12],
+            ['2026-11-01', $this->loser, 'impression', 'total', '', 4],
+            ['2026-11-01', $this->variant, 'impression', 'page', '/Blog', 1],
+            ['2026-11-01', $this->loser, 'impression', 'page', '/blog', 2],
+            ['2026-11-02', $this->variant, 'impression', 'total', '', 7],
+            ['2026-11-02', 999999, 'impression', 'total', '', 5],
+        ]);
+
+        return [
+            ['2026-11-01', (string)$this->parent, 'conversion', 'total', '', '15'],
+            ['2026-11-01', (string)$this->parent, 'impression', 'page', '/Blog', '1'],
+            ['2026-11-01', (string)$this->parent, 'impression', 'page', '/blog', '2'],
+            ['2026-11-01', (string)$this->parent, 'impression', 'total', '', '64'],
+            ['2026-11-02', (string)$this->parent, 'impression', 'total', '', '7'],
+            ['2026-11-02', '999999', 'impression', 'total', '', '5'],
+        ];
+    }
+
+    public function test_the_daily_totals_of_every_version_go_to_the_campaign()
+    {
+        $expected = $this->days_of_a_test();
+        update_option('mo_advance_analytics_cache_gen', 4);
+
+        $this->assertTrue(Repository::end_split_test($this->parent, $this->variant));
+
+        $this->assertEqualsCanonicalizing($expected, $this->daily());
+        $this->assertSame(5, (int)get_option('mo_advance_analytics_cache_gen'), 'Reports made before are not shown again');
+        $this->assertFalse(get_option('mo_advance_analytics_rolling_up'), 'Analytics can sum its days again');
+    }
+
+    public function test_the_daily_totals_wait_while_analytics_sums_its_days()
+    {
+        $expected = $this->days_of_a_test();
+        $args     = [$this->parent, [$this->variant, $this->loser]];
+        add_option('mo_advance_analytics_rolling_up', time());
+
+        $this->assertTrue(Repository::end_split_test($this->parent, $this->variant));
+        $this->assertCount(9, $this->daily(), 'Nothing moved yet');
+        $this->assertNotFalse(wp_next_scheduled('mo_merge_daily_stats', $args));
+
+        // The job died: its lock is old.
+        update_option('mo_advance_analytics_rolling_up', time() - HOUR_IN_SECONDS);
+        do_action_ref_array('mo_merge_daily_stats', $args);
+        $this->assertEqualsCanonicalizing($expected, $this->daily());
+
+        // Again changes nothing.
+        do_action_ref_array('mo_merge_daily_stats', $args);
+        $this->assertEqualsCanonicalizing($expected, $this->daily());
+    }
+
+    public function test_without_analytics_there_are_no_daily_totals_to_move()
+    {
+        global $wpdb;
+        $prefix = $wpdb->prefix;
+        $wpdb->prefix = 'other_';
+        Repository::merge_daily_stats($this->parent, [$this->variant]);
+        $wpdb->prefix = $prefix;
+
+        $this->assertSame('', $wpdb->last_error);
+        $this->assertFalse(get_option('mo_advance_analytics_cache_gen'));
+    }
 }

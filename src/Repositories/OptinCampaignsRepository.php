@@ -243,11 +243,57 @@ class OptinCampaignsRepository extends AbstractRepository
 
         parent::wpdb()->suppress_errors($quiet);
 
+        self::merge_daily_stats($parent_optin_id, $variant_ids);
+
         // What was kept of its old design, such as its fonts, and the list of campaigns to show.
         self::burst_cache($parent_optin_id);
         self::burst_optin_ids_cache();
 
         return self::activate_campaign($parent_optin_id);
+    }
+
+    /**
+     * Add the daily totals of a split test's versions to the campaign's. Analytics, a separate add-on, keeps them
+     * for finished days, and reads those days from nowhere else.
+     *
+     * It must not be summing days meanwhile: it could write a version's totals after they were moved. While it is,
+     * this is done a few minutes later.
+     */
+    public static function merge_daily_stats($campaign_id, $version_ids)
+    {
+        $table  = parent::wpdb()->prefix . 'mo_optin_stat_daily';
+        $exists = parent::wpdb()->get_var(parent::wpdb()->prepare('SHOW TABLES LIKE %s', parent::wpdb()->esc_like($table)));
+
+        if ( ! $version_ids || $exists !== $table) return;
+
+        // Analytics' own lock. Like there, one of over ten minutes was left behind.
+        $lock  = 'mo_advance_analytics_rolling_up';
+        $since = (int)get_option($lock);
+        if ($since && $since < time() - 10 * MINUTE_IN_SECONDS) delete_option($lock);
+
+        if ( ! add_option($lock, time(), '', 'no')) {
+            wp_schedule_single_event(time() + 5 * MINUTE_IN_SECONDS, 'mo_merge_daily_stats', [$campaign_id, $version_ids]);
+
+            return;
+        }
+
+        $campaign_id = absint($campaign_id);
+        $versions    = implode(',', array_map('absint', $version_ids));
+
+        $added = parent::wpdb()->query(
+            "INSERT INTO $table (date, optin_id, stat_type, dimension, value, value_hash, count)
+             SELECT * FROM (
+                SELECT date, $campaign_id AS optin_id, stat_type, dimension, MIN(value) AS value, value_hash, SUM(count) AS total
+                FROM $table WHERE optin_id IN ($versions) GROUP BY date, stat_type, dimension, value_hash
+             ) AS versions
+             ON DUPLICATE KEY UPDATE count = $table.count + VALUES(count)"
+        );
+        if (false !== $added) parent::wpdb()->query("DELETE FROM $table WHERE optin_id IN ($versions)");
+
+        delete_option($lock);
+
+        // Its reports are cached for a few minutes.
+        update_option('mo_advance_analytics_cache_gen', (int)get_option('mo_advance_analytics_cache_gen', 0) + 1, false);
     }
 
     /**

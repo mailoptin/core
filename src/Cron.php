@@ -6,6 +6,7 @@ use MailOptin\Core\Repositories\ConversionSyncRepository;
 use MailOptin\Core\Repositories\SubscribersRepository;
 use Carbon\Carbon;
 use MailOptin\Core\Repositories\EmailCampaignRepository;
+use MailOptin\Core\Repositories\OptinCampaignsRepository;
 use MailOptin\Libsodium\LibsodiumSettingsPage;
 use PAnD as PAnD;
 use stdClass;
@@ -18,6 +19,7 @@ class Cron
 
         add_action('mo_daily_recurring_job', [$this, 'cleanup_old_leadbank_data']);
         add_action('mo_daily_recurring_job', [$this, 'cleanup_unconfirmed_subscribers']);
+        add_action('mo_merge_daily_stats', [OptinCampaignsRepository::class, 'merge_daily_stats'], 10, 2);
 
         add_action('mailoptin_admin_notices', function () {
             add_action('admin_notices', [$this, 'catch_late_email_digest_event_notice']);
