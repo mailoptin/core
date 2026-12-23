@@ -39,6 +39,8 @@ class CloneEmailCampaign
             $clone_meta_data['template_class']
         );
 
+        \MailOptin\Core\Repositories\ClassicColors::copied('email', $this->email_campaign_id, $new_email_campaign_id);
+
         EmailCampaignMeta::add_meta_data(
             $new_email_campaign_id,
             'created_at',

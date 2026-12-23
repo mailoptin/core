@@ -511,6 +511,8 @@ HTML;
 
         $defaults['send_test_email_input'] = apply_filters('mailoptin_send_test_email_input_default', mo_test_admin_email(), $this->customizer_defaults, $this->email_campaign_type, $this->email_campaign_class);
 
+        $defaults = \MailOptin\Core\Repositories\ClassicColors::email_defaults($defaults, $this->email_campaign_id, $this->email_campaign_class);
+
         return apply_filters('mailoptin_template_customizer_defaults', $defaults, $this->customizer_defaults, $this->email_campaign_type, $this->email_campaign_class);
     }
 

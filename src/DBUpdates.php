@@ -13,7 +13,7 @@ class DBUpdates
 {
     public static $instance;
 
-    const DB_VER = 30;
+    const DB_VER = 31;
 
     public function init_options()
     {
@@ -539,6 +539,12 @@ class DBUpdates
     public function update_routine_30()
     {
         $this->repair_tables();
+    }
+
+    /** Templates have new default colors: campaigns there are now keep the ones they had. */
+    public function update_routine_31()
+    {
+        \MailOptin\Core\Repositories\ClassicColors::keep_for_existing();
     }
 
     /**

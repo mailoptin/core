@@ -43,6 +43,8 @@ class SplitTestOptinCampaign
 
         if ($optin_campaign_id === false) return false;
 
+        \MailOptin\Core\Repositories\ClassicColors::copied('optin', $this->parent_optin_id, $optin_campaign_id);
+
         OptinCampaignMeta::add_campaign_meta($optin_campaign_id, 'split_test_parent', $this->parent_optin_id);
 
         $settings                    = OptinCampaignsRepository::get_settings_by_id($this->parent_optin_id);
