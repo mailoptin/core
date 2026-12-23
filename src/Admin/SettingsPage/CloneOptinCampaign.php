@@ -35,6 +35,8 @@ class CloneOptinCampaign
             $clonee['optin_type']
         );
 
+        \MailOptin\Core\Repositories\ClassicColors::copied('optin', $this->optin_campaign_id, $optin_campaign_id);
+
         $settings = OptinCampaignsRepository::get_settings_by_id($this->optin_campaign_id);
 
         //replace all the strings uuid with the new uuid in the custom css

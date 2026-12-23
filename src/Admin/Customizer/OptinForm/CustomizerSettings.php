@@ -209,6 +209,8 @@ class CustomizerSettings extends AbstractCustomizer
             $this
         );
 
+        $design_settings_args = \MailOptin\Core\Repositories\ClassicColors::optin_customizer_settings($design_settings_args, $this->optin_campaign_id);
+
         foreach ($design_settings_args as $id => $args) {
             $args['autoload'] = false;
             \MailOptin\Core\Admin\Customizer\CampaignCustomizeSetting::add($this->wp_customize, $this->option_prefix . '[' . $id . ']', $args);

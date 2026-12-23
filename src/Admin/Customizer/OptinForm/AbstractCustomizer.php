@@ -170,6 +170,8 @@ class AbstractCustomizer
         $defaults['twostep_no']       = apply_filters('mo_optin_form_twostep_no', __('No thanks', 'mailoptin'));
         $defaults['twostep_progress'] = apply_filters('mo_optin_form_twostep_progress', true);
 
+        $defaults = \MailOptin\Core\Repositories\ClassicColors::optin_defaults($defaults, $this->optin_campaign_id, $this->optin_campaign_class, $this->optin_campaign_type);
+
         return apply_filters('mo_optin_form_customizer_defaults', $defaults, $this->optin_campaign_type, $this->optin_campaign_class);
     }
 }
