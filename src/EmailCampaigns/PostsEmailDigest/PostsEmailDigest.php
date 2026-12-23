@@ -449,7 +449,8 @@ class PostsEmailDigest extends AbstractTriggers
      */
     public function run_job()
     {
-        if ( ! defined('MAILOPTIN_DETACH_LIBSODIUM')) return;
+        // Paused, not lost: with Pro again, the next digest has the posts since the last one sent.
+        if ( ! defined('MAILOPTIN_DETACH_LIBSODIUM') || ! \MailOptin\Core\Admin\SettingsPage\Digest_Send_Page::is_enabled()) return;
 
         $postDigests = ER::get_by_email_campaign_type(ER::POSTS_EMAIL_DIGEST);
 

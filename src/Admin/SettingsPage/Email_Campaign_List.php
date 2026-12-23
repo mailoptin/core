@@ -309,9 +309,21 @@ class Email_Campaign_List extends \WP_List_Table
      */
     public function column_next_send($item)
     {
-        if (ER::POSTS_EMAIL_DIGEST !== ($item['campaign_type'] ?? '') || ! Digest_Send_Page::is_enabled()) return '&mdash;';
+        if (ER::POSTS_EMAIL_DIGEST !== ($item['campaign_type'] ?? '')) return '&mdash;';
 
         $email_campaign_id = absint($item['id']);
+
+        // Without the plan for it, digests don't go out: say so, where the date was.
+        if ( ! Digest_Send_Page::is_enabled()) {
+            $name = \MailOptin\Core\Admin\UI::upgrade_name();
+
+            return \MailOptin\Core\Admin\UI::badge(ER::is_campaign_active($email_campaign_id) ? __('Paused', 'mailoptin') : __('Not activated', 'mailoptin'), 'warn') . '<br>' .
+                   sprintf(
+                       esc_html__('Posts digests need %s.', 'mailoptin'),
+                       '<a target="_blank" href="' . esc_url('https://mailoptin.io/pricing/?utm_source=wp_dashboard&utm_medium=upgrade&utm_campaign=digest_paused') . '">' . esc_html($name) . '</a>'
+                   );
+        }
+
         $digest            = \MailOptin\Core\EmailCampaigns\PostsEmailDigest\PostsEmailDigest::get_instance();
         $waiting           = Digest_Send_Page::waiting_count($email_campaign_id);
         $waiting_html      = \MailOptin\Core\Admin\UI::badge(sprintf(_n('%s post waiting', '%s posts waiting', $waiting, 'mailoptin'), number_format_i18n($waiting)), $waiting ? 'info' : '');
