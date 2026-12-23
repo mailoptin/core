@@ -607,7 +607,7 @@ class Subscribers_Page extends AbstractSettingsPage
                     <p><label for="mo-last-name"><?php esc_html_e('Last name', 'mailoptin'); ?></label><br><input class="regular-text" type="text" id="mo-last-name" name="last_name" value="<?php echo esc_attr($subscriber['last_name']); ?>"></p>
                     <?php if (Subscribers_Tags_Fields::is_ready()) echo Subscribers_Tags_Fields::profile_fields_html($subscriber_id); ?>
                     <h3><?php esc_html_e('Lists', 'mailoptin'); ?></h3>
-                    <p class="description"><?php esc_html_e('Unticking a list takes them off it; they can be added again. Ticking a list adds them; if they haven\'t confirmed their email yet they stay pending.', 'mailoptin'); ?></p>
+                    <p class="description"><?php esc_html_e('Unchecking a list takes them off it; they can be added again. Checking a list adds them; if they haven\'t confirmed their email yet they stay pending.', 'mailoptin'); ?></p>
                     <?php echo $this->list_checkboxes($memberships); ?>
                     <?php submit_button(__('Save changes', 'mailoptin')); ?>
                 </form>

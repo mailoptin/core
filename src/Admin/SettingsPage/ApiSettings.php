@@ -226,7 +226,7 @@ class ApiSettings
             ['POST', '/subscribers/{…}/lists'], ['DELETE', '/subscribers/{…}/lists/{list}'], ['POST', '/subscribers/{…}/unsubscribe'],
             ['GET', '/lists'], ['GET', '/tags'], ['GET', '/fields'],
         ];
-        $example = 'curl -X POST ' . untrailingslashit($base) . "/subscribers \\\n  -H \"Authorization: Bearer YOUR_KEY\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"email\":\"maya@example.org\",\n       \"first_name\":\"Maya\",\n       \"lists\":[\"Newsletter\"],\n       \"tags\":[\"customer\"],\n       \"consent\":{\"given\":true,\n         \"text\":\"Ticked Email me offers at checkout\"}}'";
+        $example = 'curl -X POST ' . untrailingslashit($base) . "/subscribers \\\n  -H \"Authorization: Bearer YOUR_KEY\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"email\":\"maya@example.org\",\n       \"first_name\":\"Maya\",\n       \"lists\":[\"Newsletter\"],\n       \"tags\":[\"customer\"],\n       \"consent\":{\"given\":true,\n         \"text\":\"Checked Email me offers at checkout\"}}'";
         ?>
         <div class="mo-api-grid">
             <div class="mo-ui-card mo-ui-card-pad">

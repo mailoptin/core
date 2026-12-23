@@ -61,7 +61,7 @@ A request that fails changes nothing: everything is checked first, and lists and
   "lists": [{ "id": 1, "name": "Newsletter", "status": "subscribed" }],
   "tags": ["customer", "bulbs"],
   "fields": { "company": "Okafor Gardens", "orders": "3" },
-  "consent": { "at": "2026-11-07T08:00:00Z", "method": "api", "text": "Ticked 'Email me offers' at checkout" },
+  "consent": { "at": "2026-11-07T08:00:00Z", "method": "api", "text": "Checked 'Email me offers' at checkout" },
   "confirmed_at": null,
   "created_at": "2026-11-07T08:00:00Z",
   "updated_at": "2026-11-07T08:00:00Z"
@@ -106,7 +106,7 @@ Adds a subscriber, or updates the one with this email.
   "lists": ["Newsletter"],
   "tags": ["customer"],
   "fields": { "company": "Okafor Gardens" },
-  "consent": { "given": true, "text": "Ticked 'Email me offers' at checkout" },
+  "consent": { "given": true, "text": "Checked 'Email me offers' at checkout" },
   "create_missing": false
 }
 ```
@@ -164,7 +164,7 @@ What exists, so a tool can offer choices:
 # Add a customer at checkout
 curl -X POST https://example.com/wp-json/mailoptin/v1/subscribers \
   -H "Authorization: Bearer $MO_KEY" -H "Content-Type: application/json" \
-  -d '{"email":"maya@example.org","lists":["Customers"],"tags":["bulbs"],"consent":{"given":true,"text":"Ticked Email me offers at checkout"}}'
+  -d '{"email":"maya@example.org","lists":["Customers"],"tags":["bulbs"],"consent":{"given":true,"text":"Checked Email me offers at checkout"}}'
 
 # Everyone who joined or changed since the last check (how Zapier and Make poll)
 curl "https://example.com/wp-json/mailoptin/v1/subscribers?updated_since=2026-11-07T08:00:00Z&per_page=100" \
@@ -180,7 +180,7 @@ $subscriber = mailoptin_add_subscriber([
     'email'   => 'maya@example.org',
     'lists'   => ['Customers'],
     'tags'    => ['bulbs'],
-    'consent' => ['given' => true, 'text' => 'Ticked "Email me offers" at checkout'],
+    'consent' => ['given' => true, 'text' => 'Checked "Email me offers" at checkout'],
 ]);
 
 if (is_wp_error($subscriber)) {
