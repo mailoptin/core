@@ -4,7 +4,6 @@ namespace MailOptin\Core;
 
 use MailOptin\Core\Repositories\ConversionSyncRepository;
 use MailOptin\Core\Repositories\SubscribersRepository;
-use Carbon\Carbon;
 use MailOptin\Core\Repositories\EmailCampaignRepository;
 use MailOptin\Libsodium\LibsodiumSettingsPage;
 use PAnD as PAnD;
@@ -28,7 +27,7 @@ class Cron
     {
         if ( ! wp_next_scheduled('mo_hourly_recurring_job')) {
             // we are adding 10 mins to give room for timestamp/hourly checking to be correct.
-            $tz = Carbon::now('UTC')->endOfHour()->addMinute(10)->timestamp;
+            $tz = (int)ceil(time() / HOUR_IN_SECONDS) * HOUR_IN_SECONDS + 10 * MINUTE_IN_SECONDS;
 
             wp_schedule_event($tz, 'hourly', 'mo_hourly_recurring_job');
         }

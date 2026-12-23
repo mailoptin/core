@@ -3,7 +3,7 @@
 namespace MailOptin\Core\EmailCampaigns\PostsEmailDigest;
 
 use MailOptin\Core\SendQueue\QueueRunner;
-use Carbon\CarbonImmutable;
+use DateTimeImmutable;
 use MailOptin\Core\Connections\ConnectionFactory;
 use MailOptin\Core\EmailCampaigns\AbstractTriggers;
 use MailOptin\Core\EmailCampaigns\Misc;
@@ -26,17 +26,43 @@ class PostsEmailDigest extends AbstractTriggers
         return EmailCampaignMeta::get_meta_data($email_campaign_id, 'last_processed_at');
     }
 
-    public function timezone()
-    {
-        return wp_timezone_string();
-    }
+    /** @var DateTimeImmutable|null the time tests run at */
+    protected static $clock;
 
     /**
      * Now in site time, "Y-m-d H:i:s". Same as current_time('mysql'), from the clock the schedule uses.
      */
     public function now_mysql()
     {
-        return CarbonImmutable::now($this->timezone())->format('Y-m-d H:i:s');
+        return $this->now()->format('Y-m-d H:i:s');
+    }
+
+    /**
+     * Now, in the site's time zone.
+     *
+     * @return DateTimeImmutable
+     */
+    protected function now()
+    {
+        return (self::$clock ?: new DateTimeImmutable())->setTimezone(wp_timezone());
+    }
+
+    /**
+     * @param string|null $time site time "Y-m-d H:i:s"
+     *
+     * @return DateTimeImmutable|null
+     */
+    protected function parse($time)
+    {
+        return DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', (string)$time, wp_timezone()) ?: null;
+    }
+
+    /**
+     * Two hours of real time later, also in a night when the clocks change.
+     */
+    protected function two_hours_after(DateTimeImmutable $time)
+    {
+        return $time->setTimestamp($time->getTimestamp() + 2 * HOUR_IN_SECONDS);
     }
 
     /** Schedule choice for a digest that only goes out when someone sends it. */
@@ -153,40 +179,41 @@ class PostsEmailDigest extends AbstractTriggers
      * hasn't gone out yet (the hourly job still catches those). Ignores whether there will be posts to send.
      *
      * @param int $email_campaign_id
-     * @param CarbonImmutable|null $now
+     * @param DateTimeImmutable|null $now
      *
-     * @return CarbonImmutable|null null for a digest that's only sent by hand
+     * @return DateTimeImmutable|null null for a digest that's only sent by hand
      */
     public function next_scheduled_at($email_campaign_id, $now = null)
     {
         $schedule = $this->schedule($email_campaign_id);
-        $now      = $now ?: CarbonImmutable::now($this->timezone());
+        $now      = $now ?: $this->now();
 
         // should_send() still sends a slot while it's under two hours late.
-        $from = $now->subHours(2)->addSecond();
+        $from = $now->setTimestamp($now->getTimestamp() - 2 * HOUR_IN_SECONDS + 1);
+        $slot = $from->setTime($schedule['hour'], 0);
 
+        // The hour is set again after each move: on the day the clocks change it can be another one.
         switch ($schedule['interval']) {
             case 'every_day':
-                $slot = $from->startOfDay()->hour($schedule['hour']);
-                if ($slot->lessThan($from)) $slot = $slot->addDay();
+                if ($slot < $from) $slot = $slot->modify('+1 day')->setTime($schedule['hour'], 0);
                 break;
             case 'every_week':
-                $slot = $from->startOfDay()->hour($schedule['hour']);
-                for ($i = 0; $i < 8 && ($slot->dayOfWeek !== $schedule['day'] || $slot->lessThan($from)); $i++) {
-                    $slot = $slot->addDay();
+                for ($i = 0; $i < 8 && ((int)$slot->format('w') !== $schedule['day'] || $slot < $from); $i++) {
+                    $slot = $slot->modify('+1 day')->setTime($schedule['hour'], 0);
                 }
                 break;
             case 'every_month':
-                $slot = $from->startOfMonth()->day($schedule['month_date'])->hour($schedule['hour']);
-                if ($slot->lessThan($from)) $slot = $slot->addMonthNoOverflow();
+                // Days stop at the 28th, so every month has it.
+                $slot = $slot->setDate((int)$from->format('Y'), (int)$from->format('n'), $schedule['month_date'])->setTime($schedule['hour'], 0);
+                if ($slot < $from) $slot = $slot->modify('+1 month')->setTime($schedule['hour'], 0);
                 break;
             default:
                 return null;
         }
 
         // A slot already sent this period doesn't count: move on to the next one.
-        if ($slot->lessThanOrEqualTo($now) && ! $this->should_send($email_campaign_id, $slot, $schedule['interval'])) {
-            return $this->next_scheduled_at($email_campaign_id, $slot->addHours(2));
+        if ($slot <= $now && ! $this->should_send($email_campaign_id, $slot, $schedule['interval'])) {
+            return $this->next_scheduled_at($email_campaign_id, $this->two_hours_after($slot));
         }
 
         return $slot;
@@ -196,14 +223,14 @@ class PostsEmailDigest extends AbstractTriggers
      * The next scheduled send that will really go out: {@see next_scheduled_at()} past any slot a send by hand
      * already took the place of.
      *
-     * @return CarbonImmutable|null
+     * @return DateTimeImmutable|null
      */
     public function next_unskipped_at($email_campaign_id, $now = null)
     {
         $next = $this->next_scheduled_at($email_campaign_id, $now);
 
         for ($i = 0; $next && $i < 5 && $this->is_skipped($email_campaign_id, $next); $i++) {
-            $next = $this->next_scheduled_at($email_campaign_id, $next->addHours(2));
+            $next = $this->next_scheduled_at($email_campaign_id, $this->two_hours_after($next));
         }
 
         return $next;
@@ -212,22 +239,22 @@ class PostsEmailDigest extends AbstractTriggers
     /**
      * Whether the scheduled send at $slot was skipped by a send by hand.
      */
-    public function is_skipped($email_campaign_id, CarbonImmutable $slot)
+    public function is_skipped($email_campaign_id, DateTimeImmutable $slot)
     {
         $until = EmailCampaignMeta::get_meta_data($email_campaign_id, self::SKIP_UNTIL_META);
 
         if (empty($until)) return false;
 
-        $until = CarbonImmutable::createFromFormat('Y-m-d H:i:s', $until, $this->timezone());
+        $until = $this->parse($until);
 
         if ( ! $until) return false;
 
         // Long past: tidy it away.
-        if ($until->addHours(2)->lessThan(CarbonImmutable::now($this->timezone()))) {
+        if ($this->two_hours_after($until) < $this->now()) {
             EmailCampaignMeta::delete_meta_data($email_campaign_id, self::SKIP_UNTIL_META);
         }
 
-        return $slot->lessThanOrEqualTo($until);
+        return $slot <= $until;
     }
 
     public function post_collect_query($email_campaign_id)
@@ -363,66 +390,54 @@ class PostsEmailDigest extends AbstractTriggers
     /**
      * Check if two dates fall within the same custom week.
      *
-     * @param CarbonImmutable $date
-     * @param CarbonImmutable $now
+     * @param DateTimeImmutable $date
+     * @param DateTimeImmutable $now
      *
      * @return bool
      */
-    public function is_same_week(CarbonImmutable $date, CarbonImmutable $now)
+    public function is_same_week(DateTimeImmutable $date, DateTimeImmutable $now)
     {
         $start_of_week = absint(get_option('start_of_week', 1));
 
-        $end_of_week = $start_of_week == 0 ? 6 : $start_of_week - 1;
+        $week_start = $now->setTime(0, 0)->modify('-' . (((int)$now->format('w') - $start_of_week + 7) % 7) . ' days');
 
-        $week_start = $now->startOfWeek($start_of_week);
-        $week_end   = $now->endOfWeek($end_of_week);
-
-        return $date->between($week_start, $week_end);
+        return $date >= $week_start && $date < $week_start->modify('+7 days');
     }
 
     /**
      * @param $email_campaign_id
-     * @param CarbonImmutable $schedule_hour
+     * @param DateTimeImmutable $schedule_hour
      * @param $digest_type
      *
      * @return bool
      */
     public function should_send($email_campaign_id, $schedule_hour, $digest_type)
     {
-        $timezone   = $this->timezone();
-        $carbon_now = CarbonImmutable::now($timezone);
+        $last_sent = $this->parse($this->last_scheduled_at($email_campaign_id));
 
-        $last_processed_at = $this->last_scheduled_at($email_campaign_id);
-
-        if ( ! empty($last_processed_at)) {
-
-            $last_processed_at_carbon_instance = CarbonImmutable::createFromFormat(
-                'Y-m-d H:i:s',
-                $last_processed_at,
-                $timezone
-            );
+        if ($last_sent) {
 
             if ($digest_type == 'every_day') {
-                if ($last_processed_at_carbon_instance->isSameDay($schedule_hour)) {
+                if ($last_sent->format('Y-m-d') === $schedule_hour->format('Y-m-d')) {
                     return false;
                 }
             }
 
             if ($digest_type == 'every_week') {
-                if ($this->is_same_week($last_processed_at_carbon_instance, $schedule_hour)) {
+                if ($this->is_same_week($last_sent, $schedule_hour)) {
                     return false;
                 }
             }
 
             if ($digest_type == 'every_month') {
-                if ($last_processed_at_carbon_instance->isSameMonth($schedule_hour)) {
+                if ($last_sent->format('Y-m') === $schedule_hour->format('Y-m')) {
                     return false;
                 }
             }
         }
 
         // add an hour grace so missed schedule can still run: under two hours either side of the slot.
-        if (abs($carbon_now->getTimestamp() - $schedule_hour->getTimestamp()) < 2 * HOUR_IN_SECONDS) {
+        if (abs($this->now()->getTimestamp() - $schedule_hour->getTimestamp()) < 2 * HOUR_IN_SECONDS) {
             return true;
         }
 
@@ -449,7 +464,7 @@ class PostsEmailDigest extends AbstractTriggers
             $slot = $this->next_scheduled_at($email_campaign_id);
 
             // Also a slot late last night that no visit ran the job for until after midnight.
-            if ( ! $slot || $slot->greaterThan(CarbonImmutable::now($this->timezone()))) continue;
+            if ( ! $slot || $slot > $this->now()) continue;
 
             // A send by hand took this slot's place.
             if ($this->is_skipped($email_campaign_id, $slot)) continue;
@@ -460,7 +475,7 @@ class PostsEmailDigest extends AbstractTriggers
 
     /**
      * @param int $email_campaign_id
-     * @param CarbonImmutable|null $slot the scheduled time it's sent for
+     * @param DateTimeImmutable|null $slot the scheduled time it's sent for
      */
     public function create_and_send_campaign($email_campaign_id, $slot = null)
     {
