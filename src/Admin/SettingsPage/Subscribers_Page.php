@@ -1072,11 +1072,13 @@ class Subscribers_Page extends AbstractSettingsPage
         // Not someone who bounced, complained or unsubscribed from everything, as "Add subscriber" refuses them.
         if ( ! self::can_add_to_lists($subscriber)) $wanted = array_intersect($wanted, $current);
 
-        foreach (array_diff($wanted, $current) as $list_id) {
-            if (ListsRepository::get($list_id)) Subscribers::set_membership($subscriber_id, $list_id, $status);
-        }
+        $added = array_filter(array_diff($wanted, $current), [ListsRepository::class, 'get']);
+
+        foreach ($added as $list_id) Subscribers::set_membership($subscriber_id, $list_id, $status);
 
         Subscribers::sync_status($subscriber_id);
+
+        if (Subscribers::STATUS_SUBSCRIBED === $status) Subscription::added_to_lists($subscriber_id, $added);
 
         // Unticking a list removes them from it; it isn't the subscriber unsubscribing.
         foreach (array_diff($current, $wanted) as $list_id) {
@@ -1151,6 +1153,7 @@ class Subscribers_Page extends AbstractSettingsPage
                     if (Subscribers::get_membership($subscriber_id, $list_id)) break;
                     $changed += (int)Subscribers::set_membership($subscriber_id, $list_id, $status);
                     Subscribers::sync_status($subscriber_id);
+                    if (Subscribers::STATUS_SUBSCRIBED === $status) Subscription::added_to_lists($subscriber_id, [$list_id]);
                     break;
                 case 'remove_from_list':
                     $changed += (int)Subscription::remove_by_admin($subscriber_id, $list_id);

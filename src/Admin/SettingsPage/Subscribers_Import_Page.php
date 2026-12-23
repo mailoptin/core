@@ -292,6 +292,13 @@ class Subscribers_Import_Page
                                 );
                                 ?></span>
                         </fieldset>
+                        <?php if (\MailOptin\Core\Automations\Engine::is_available()) : ?>
+                            <fieldset>
+                                <legend><?php esc_html_e('Automations', 'mailoptin'); ?></legend>
+                                <label class="mo-check"><input type="checkbox" name="automations" value="1" <?php checked( ! empty($job['automations'])); ?>> <?php esc_html_e('Start "Someone joins a list" automations for people added as subscribed', 'mailoptin'); ?></label>
+                                <span class="description"><?php esc_html_e('Leave this unchecked if those emails would surprise them, such as a welcome series for people who joined long ago. People who get a confirmation email start them when they confirm.', 'mailoptin'); ?></span>
+                            </fieldset>
+                        <?php endif; ?>
                         <fieldset>
                             <legend><?php esc_html_e('People already on your lists', 'mailoptin'); ?></legend>
                             <label class="mo-check"><input type="radio" name="existing" value="<?php echo esc_attr(Import::EXISTING_FILL); ?>" <?php checked($job['existing'], Import::EXISTING_FILL); ?>> <?php esc_html_e('Only fill in details that are empty', 'mailoptin'); ?></label>
@@ -491,6 +498,7 @@ class Subscribers_Import_Page
                     'tag_all'    => wp_unslash($_POST['tag_all'] ?? ''),
                     'permission' => sanitize_key($_POST['permission'] ?? ''),
                     'existing'   => sanitize_key($_POST['existing'] ?? ''),
+                    'automations' => ! empty($_POST['automations']),
                 ]);
 
                 if (is_wp_error($result)) Subscribers_Tags_Fields::set_error($result->get_error_message());

@@ -331,6 +331,7 @@ class SubscriberService
         if ( ! empty($changing)) {
             $result = Subscription::add_by_admin($email, $changing, $names, $has_consent, [
                 'source'         => 'api',
+                'joined_later'   => true,
                 'consent_method' => Consent::METHOD_API,
                 'consent_text'   => $has_consent && '' !== $consent_text ? $consent_text : null,
                 'meta'           => array_filter(['api_key' => self::$key_id, 'consent_text' => $consent_text]),
@@ -348,6 +349,9 @@ class SubscriberService
         Subscribers::update($subscriber['id'], empty($changing) ? $names : []);
 
         self::apply_tags_and_fields($subscriber['id'], $tag_ids, $fields);
+
+        // Now that their tags and fields are saved: automations can be for some people only.
+        if ($has_consent) Subscription::added_to_lists($subscriber['id'], $changing);
 
         return [
             'subscriber'        => self::format(Subscribers::get($subscriber['id'])),
