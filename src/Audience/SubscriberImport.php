@@ -240,6 +240,7 @@ class SubscriberImport
             'lists'         => [],
             'tag_all'       => '',
             'permission'    => '',
+            'automations'   => false,
             'existing'      => self::EXISTING_FILL,
             'status'        => self::STATUS_MAPPING,
             'offset'        => $offset,
@@ -433,6 +434,8 @@ class SubscriberImport
         $tag_all           = $choices['tag_all'] ?? '';
         $job['tag_all']    = Tags::sanitize_name(is_scalar($tag_all) ? (string)$tag_all : '');
         $job['permission'] = in_array($choices['permission'] ?? '', [self::PERMISSION_SUBSCRIBED, self::PERMISSION_CONFIRM], true) ? $choices['permission'] : '';
+        // People who confirm start them then.
+        $job['automations'] = self::PERMISSION_SUBSCRIBED === $job['permission'] && ! empty($choices['automations']);
         $job['existing']   = self::EXISTING_REPLACE === ($choices['existing'] ?? '') ? self::EXISTING_REPLACE : self::EXISTING_FILL;
 
         $error = null;
@@ -830,6 +833,7 @@ class SubscriberImport
             // This very row, imported just before a request died: count it, don't report it.
             if ((int)($earlier['row'] ?? 0) === (int)$job['row']) {
                 $job['counts'][ ! empty($earlier['new']) ? 'added' : 'updated']++;
+                self::start_automations($job, (int)$subscriber['id'], (array)($earlier['list_ids'] ?? []));
 
                 return self::needs_confirmation($job, (int)$subscriber['id']);
             }
@@ -935,6 +939,9 @@ class SubscriberImport
             'tags'     => empty($tag_ids) ? [] : array_values(array_intersect_key(Tags::names(), array_flip($tag_ids))),
         ]));
 
+        // Their tags and fields are saved by now: automations can be for some people only.
+        self::start_automations($job, $subscriber_id, $joined);
+
         $job['counts'][$is_new ? 'added' : 'updated']++;
 
         return empty($joined) ? [] : self::needs_confirmation($job, $subscriber_id);
@@ -955,6 +962,14 @@ class SubscriberImport
                 return;
             }
         }
+    }
+
+    /**
+     * For the lists this row put them on, if the import was asked to.
+     */
+    protected static function start_automations($job, $subscriber_id, $list_ids)
+    {
+        if ( ! empty($job['automations'])) Subscription::added_to_lists($subscriber_id, $list_ids);
     }
 
     /**

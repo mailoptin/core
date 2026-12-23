@@ -28,7 +28,7 @@ class ListJoined extends AbstractTrigger
 
     public function description()
     {
-        return __('From a form, an import or an admin. On a double opt-in list, when they confirm.', 'mailoptin');
+        return __('From a form, or when an admin or the API adds them. From an import, only if you choose so there. On a double opt-in list, when they confirm.', 'mailoptin');
     }
 
     public function tip()
@@ -91,6 +91,7 @@ class ListJoined extends AbstractTrigger
     {
         add_action('mo_subscriber_subscribed', [$this, 'joined'], 20, 2);
         add_action('mo_subscriber_confirmed', [$this, 'confirmed'], 20, 2);
+        add_action('mo_subscriber_added_to_list', [$this, 'joined'], 20, 2);
     }
 
     public function joined($subscriber_id, $list_id)

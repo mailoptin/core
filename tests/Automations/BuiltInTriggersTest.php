@@ -65,6 +65,54 @@ class BuiltInTriggersTest extends EngineTest
         $this->assertSame('left_list', Repo::get_run($run['id'])['stop_reason']);
     }
 
+    public function test_people_an_admin_or_the_api_adds_start_it_without_the_lists_welcome_email()
+    {
+        $list = ListsRepository::create(['name' => 'Newsletter', 'double_optin' => 0]);
+        $home = ListsRepository::create(['name' => 'Home', 'double_optin' => 0]);
+        ListsRepository::update($list, ['welcome_email' => 1]);
+        $id = $this->automation_for('list_joined', ['list_id' => $list]);
+
+        Subscription::add_by_admin('added@example.org', [$list], [], true);
+        $this->assertCount(1, $this->runs($id));
+
+        // Asked to confirm first.
+        Subscription::add_by_admin('asked@example.org', [$list], [], false);
+        $this->assertCount(1, $this->runs($id));
+        Subscription::confirm(Subscribers::get_by_email('asked@example.org')['id']);
+        $this->assertCount(2, $this->runs($id));
+
+        \MailOptin\Core\Api\SubscriberService::upsert(['email' => 'api@example.org', 'lists' => ['Newsletter'], 'consent' => ['given' => true]]);
+        $this->assertCount(3, $this->runs($id));
+
+        // On another list, then added to this one.
+        Subscription::add_by_admin('moved@example.org', [$home], [], true);
+        $this->assertCount(3, $this->runs($id));
+        Subscription::add_by_admin('moved@example.org', [$home, $list], [], true);
+        Subscription::add_by_admin('moved@example.org', [$home, $list], [], true);
+        $this->assertCount(4, $this->runs($id));
+
+        // Only the one who confirmed is welcomed.
+        global $wpdb;
+        $this->assertSame(['asked@example.org'], $wpdb->get_col("SELECT q.email FROM " . $wpdb->prefix . \MailOptin\Core\Core::send_queue_table_name . " q INNER JOIN " . $wpdb->prefix . \MailOptin\Core\Core::campaign_log_table_name . " l ON l.id = q.campaign_log_id WHERE l.title LIKE '%Welcome%'"));
+    }
+
+    public function test_an_import_starts_it_only_when_asked()
+    {
+        $list = ListsRepository::create(['name' => 'Newsletter', 'double_optin' => 0]);
+        $id   = $this->automation_for('list_joined', ['list_id' => $list]);
+
+        foreach ([[false, 'subscribed', 0], [true, 'confirm', 0], [true, 'subscribed', 2]] as $i => list($automations, $permission, $runs)) {
+            $file = \MailOptin\Core\Audience\SubscriberImport::secret_path();
+            file_put_contents($file, "Email\na$i@example.org\nb$i@example.org\n");
+            $job = \MailOptin\Core\Audience\SubscriberImport::create_from_file($file, 'people.csv');
+
+            $this->assertTrue(\MailOptin\Core\Audience\SubscriberImport::start($job['id'], ['mapping' => ['email'], 'lists' => [$list], 'permission' => $permission, 'automations' => $automations]));
+            \MailOptin\Core\Audience\SubscriberImport::run_batch($job['id']);
+
+            $this->assertCount($runs, $this->runs($id));
+        }
+    }
+
     public function test_double_opt_in_starts_when_they_confirm()
     {
         $list = ListsRepository::create(['name' => 'Confirmed', 'double_optin' => 1]);

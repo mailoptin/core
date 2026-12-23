@@ -249,7 +249,8 @@ class Subscription
      * @return string|\WP_Error one of the ADMIN_* constants
      */
     /**
-     * @param array $context optional: source, consent_method, consent_text, meta (for the signup event).
+     * @param array $context optional: source, consent_method, consent_text, meta (for the signup event),
+     *                       joined_later (the caller calls added_to_lists() itself).
      *                       The Subscriber API uses it to record that it came from an API key.
      */
     public static function add_by_admin($email, $list_ids, $names = [], $has_consent = false, $context = [])
@@ -291,6 +292,8 @@ class Subscription
 
         $status = $has_consent ? Subscribers::STATUS_SUBSCRIBED : Subscribers::STATUS_PENDING;
 
+        $joined = [];
+
         foreach ($list_ids as $list_id) {
             if ( ! ListsRepository::get($list_id)) continue;
 
@@ -298,14 +301,30 @@ class Subscription
             if ($membership && Subscribers::STATUS_SUBSCRIBED === $membership['status']) continue;
 
             Subscribers::set_membership($subscriber_id, $list_id, $status);
+            $joined[] = (int)$list_id;
         }
 
         Subscribers::sync_status($subscriber_id);
         Subscribers::log_event($subscriber_id, Subscribers::EVENT_SIGNUP, array_merge(['added_by_admin' => get_current_user_id(), 'list_ids' => array_values($list_ids)], (array)($context['meta'] ?? [])));
 
-        if ($has_consent) return self::ADMIN_ADDED;
+        if ($has_consent) {
+            if (empty($context['joined_later'])) self::added_to_lists($subscriber_id, $joined);
+
+            return self::ADMIN_ADDED;
+        }
 
         return self::send_confirmation($subscriber_id, '', true) ? self::ADMIN_CONFIRMATION_SENT : self::ADMIN_CONFIRMATION_NOT_SENT;
+    }
+
+    /**
+     * Someone was put on lists as subscribed, rather than signing up. Starts the lists' automations, but
+     * doesn't send their welcome email: that's for people who sign up or confirm (mo_subscriber_subscribed).
+     *
+     * @param int[] $list_ids lists they weren't subscribed to before
+     */
+    public static function added_to_lists($subscriber_id, $list_ids)
+    {
+        foreach ($list_ids as $list_id) do_action('mo_subscriber_added_to_list', (int)$subscriber_id, (int)$list_id);
     }
 
     /**
