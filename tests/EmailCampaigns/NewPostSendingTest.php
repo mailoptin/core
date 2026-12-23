@@ -106,6 +106,23 @@ class NewPostSendingTest extends WP_UnitTestCase
         $this->assertSame('sending', $this->logs()[0]->status);
     }
 
+    /** On purpose: many site owners try their emails out this way. */
+    public function test_a_post_published_again_is_sent_again()
+    {
+        $post = self::factory()->post->create(['post_title' => 'Planting tulips', 'post_status' => 'publish']);
+        $this->assertCount(1, $this->logs());
+
+        // Saved again, it isn't news.
+        wp_update_post(['ID' => $post, 'post_content' => 'Deeper.']);
+        $this->assertCount(1, $this->logs());
+
+        foreach (['draft', 'private', 'trash'] as $i => $status) {
+            wp_update_post(['ID' => $post, 'post_status' => $status]);
+            wp_update_post(['ID' => $post, 'post_status' => 'publish']);
+            $this->assertCount($i + 2, $this->logs(), $status);
+        }
+    }
+
     public function test_an_integration_that_is_gone_is_a_failed_send()
     {
         $this->set(['connection_service' => 'GoneConnect']);
