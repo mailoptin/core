@@ -33,7 +33,7 @@ class PreviewCampaignLog
             if ( ! \MailOptin\Core\current_user_has_privilege()) wp_die('', '', ['response' => 403]);
 
             $filename = sanitize_key($_GET['id']);
-            echo nl2br(file_get_contents(MAILOPTIN_CAMPAIGN_ERROR_LOG . "$filename.log"));
+            echo nl2br(esc_html(file_get_contents(MAILOPTIN_CAMPAIGN_ERROR_LOG . "$filename.log")));
             wp_die();
         }
     }

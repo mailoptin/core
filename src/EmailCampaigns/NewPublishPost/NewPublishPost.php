@@ -134,7 +134,8 @@ class NewPublishPost extends AbstractTriggers
     {
         $condition_check = apply_filters(
             'mo_new_publish_post_condition_check',
-            $new_status == 'publish' && $old_status != 'publish',
+            // a password-protected post isn't for everyone on a list
+            $new_status == 'publish' && $old_status != 'publish' && '' === (string)$post->post_password,
             $new_status, $old_status, $post, $update
         );
 
