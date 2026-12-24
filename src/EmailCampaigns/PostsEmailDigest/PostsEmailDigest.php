@@ -265,7 +265,8 @@ class PostsEmailDigest extends AbstractTriggers
             'posts_per_page' => $item_count,
             'post_status'    => apply_filters('mailoptin_post_digest_post_status', 'publish', $email_campaign_id),
             'order'          => 'DESC',
-            'orderby'        => 'post_date'
+            'orderby'        => 'post_date',
+            'has_password'   => false
         ];
 
         $post_authors = ER::get_merged_customizer_value($email_campaign_id, 'post_authors');

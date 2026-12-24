@@ -1261,7 +1261,7 @@ class AjaxHandler
 
         if (current_user_has_privilege()) {
             $file           = sanitize_text_field($_REQUEST['file']);
-            $error_log_file = MAILOPTIN_OPTIN_ERROR_LOG . $file . '.log';
+            $error_log_file = AbstractConnect::optin_error_log_path($file);
 
             // Return an empty string if the file does not exist
             if ( ! file_exists($error_log_file)) {
@@ -1281,7 +1281,7 @@ class AjaxHandler
 
             $onclick = "onclick=\"return confirm('$confirm')\"";
             echo "<a href='$url' style='background: #cc0000;color: #fff;text-decoration: none;padding: 5px;font-size: 14px;' $onclick>$message</a><pre>";
-            readfile($error_log_file);
+            echo esc_html(file_get_contents($error_log_file));
             echo '</pre>';
         }
 
