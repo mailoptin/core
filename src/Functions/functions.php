@@ -754,6 +754,28 @@ function _remove_class_action($tag, $class_name = '', $method_name = '', $priori
     return _remove_class_filter($tag, $class_name, $method_name, $priority);
 }
 
+/**
+ * Create a folder if it isn't there, and tell the web server not to serve what is in it. Some servers
+ * (nginx) ignore these files, so give the files you put there names nobody can guess as well.
+ *
+ * @param string $folder
+ */
+function protect_folder($folder)
+{
+    wp_mkdir_p($folder);
+
+    $guards = [
+        'index.php' => "<?php\n// Silence is golden.\n",
+        '.htaccess' => "Require all denied\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n"
+    ];
+
+    foreach ($guards as $file => $content) {
+        if ( ! file_exists(trailingslashit($folder) . $file)) {
+            @file_put_contents(trailingslashit($folder) . $file, $content);
+        }
+    }
+}
+
 function do_admin_redirect($url)
 {
     if ( ! headers_sent()) {

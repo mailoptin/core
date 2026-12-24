@@ -4,6 +4,7 @@ namespace MailOptin\Core;
 
 use MailOptin\Core\Repositories\ConversionSyncRepository;
 use MailOptin\Core\Repositories\SubscribersRepository;
+use MailOptin\Core\Connections\AbstractConnect;
 use MailOptin\Core\Repositories\EmailCampaignRepository;
 use MailOptin\Libsodium\LibsodiumSettingsPage;
 use PAnD as PAnD;
@@ -17,6 +18,8 @@ class Cron
 
         add_action('mo_daily_recurring_job', [$this, 'cleanup_old_leadbank_data']);
         add_action('mo_daily_recurring_job', [$this, 'cleanup_unconfirmed_subscribers']);
+
+        add_action('mo_hourly_recurring_job', [AbstractConnect::class, 'secure_optin_error_logs']);
 
         add_action('mailoptin_admin_notices', function () {
             add_action('admin_notices', [$this, 'catch_late_email_digest_event_notice']);
