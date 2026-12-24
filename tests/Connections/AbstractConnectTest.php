@@ -31,8 +31,8 @@ class AbstractConnectTest extends WP_UnitTestCase
             delete_transient($this->notification_key);
         }
 
-        if (file_exists(MAILOPTIN_OPTIN_ERROR_LOG . 'mailchimp.log')) {
-            $this->unlink(MAILOPTIN_OPTIN_ERROR_LOG . 'mailchimp.log');
+        if (file_exists(AbstractConnect::optin_error_log_path('mailchimp'))) {
+            $this->unlink(AbstractConnect::optin_error_log_path('mailchimp'));
         }
 
         parent::tear_down();
@@ -44,10 +44,33 @@ class AbstractConnectTest extends WP_UnitTestCase
         AbstractConnect::save_optin_error_log('hello', 'mailchimp');
         AbstractConnect::save_optin_error_log('hi', 'mailchimp');
 
-        $content = file_get_contents(MAILOPTIN_OPTIN_ERROR_LOG.'mailchimp.log');
+        $content = file_get_contents(AbstractConnect::optin_error_log_path('mailchimp'));
 
         // Each line is prefixed with the time it was logged.
         $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}: hello\r\n\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}: hi\r\n$/', $content);
+    }
+
+    public function testLogsSavedUnderPlainNamesAreMovedOutOfReach()
+    {
+        AbstractConnect::save_optin_error_log('hello', 'mailchimp');
+
+        $path = AbstractConnect::optin_error_log_path('mailchimp');
+        $old  = MAILOPTIN_OPTIN_ERROR_LOG . 'mailchimp.log';
+
+        $this->assertFileExists(MAILOPTIN_OPTIN_ERROR_LOG . '.htaccess');
+        $this->assertFileDoesNotExist($old);
+
+        rename($path, $old);
+        unlink(MAILOPTIN_OPTIN_ERROR_LOG . '.htaccess');
+
+        // twice: a log already renamed stays where it is
+        AbstractConnect::secure_optin_error_logs();
+        AbstractConnect::secure_optin_error_logs();
+
+        $this->assertFileDoesNotExist($old);
+        $this->assertFileExists(MAILOPTIN_OPTIN_ERROR_LOG . '.htaccess');
+        $this->assertTrue(AbstractConnect::has_optin_error_log('mailchimp'));
+        $this->assertStringContainsString('hello', AbstractConnect::get_optin_error_log('mailchimp'));
     }
 
     public function testSendOptinErrorEmailThrottlesRepeatedNotifications()
