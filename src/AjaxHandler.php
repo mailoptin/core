@@ -93,15 +93,24 @@ class AjaxHandler
     }
 
     /**
-     * Get MailOptin Ajax Endpoint.
-     *
-     * @param string $request Optional
+     * Get MailOptin Ajax Endpoint: the current page without its query, which can hold actions such as
+     * "add-to-cart" that would run again with every request.
      *
      * @return string
      */
     public static function get_endpoint()
     {
-        return esc_url_raw(add_query_arg('mailoptin-ajax', '%%endpoint%%'));
+        // what multilingual plugins tell the language from: ?lang=, or the page itself with plain permalinks.
+        $args = array_intersect_key($_GET, array_flip(['lang', 'p', 'page_id']));
+
+        $args = array_map('rawurlencode', array_filter(wp_unslash($args), 'is_string'));
+
+        $args['mailoptin-ajax'] = '%%endpoint%%';
+
+        $url = esc_url_raw(add_query_arg($args, preg_replace('/\?.*/s', '', $_SERVER['REQUEST_URI'])));
+
+        // always a path on this site: "//name/" would be read as another one.
+        return preg_replace('#^/+#', '/', $url);
     }
 
     public function do_mailoptin_ajax()

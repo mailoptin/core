@@ -12,5 +12,7 @@ interface PersistenceInterface
 
     public function updateColumn($id, $column, $value);
 
+    public function claimQueued($id);
+
     public function retrieveColumn($id, $column);
 }

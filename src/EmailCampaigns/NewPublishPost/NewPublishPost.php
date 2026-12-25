@@ -89,6 +89,9 @@ class NewPublishPost extends AbstractTriggers
      */
     public function send_scheduled_email_campaign($email_campaign_id, $campaign_id)
     {
+        // WordPress can run one cron event several times, e.g. when two cron processes start together.
+        if ( ! $this->CampaignLogRepository->claimQueued($campaign_id)) return;
+
         // self::send_campaign()automatically update campaign status when processed or failed.
         $this->send_campaign($email_campaign_id, $campaign_id);
     }
