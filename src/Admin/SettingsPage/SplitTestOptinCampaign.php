@@ -11,6 +11,10 @@ class SplitTestOptinCampaign
 {
     protected $parent_optin_id;
 
+    protected $name;
+
+    protected $note;
+
     /**
      * @param int $parent_optin_id
      * @param string $name

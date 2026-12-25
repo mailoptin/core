@@ -1,5 +1,5 @@
 (function ($) {
-    $(document).ready(function () {
+    $(function () {
         $(".mo-open-link-fancybox").on('click', function (e) {
             e.preventDefault();
             $.fancybox.open({

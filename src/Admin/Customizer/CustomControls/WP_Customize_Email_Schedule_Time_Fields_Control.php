@@ -97,7 +97,7 @@ class WP_Customize_Email_Schedule_Time_Fields_Control extends WP_Customize_Contr
             <script type="text/javascript">
                 jQuery(function ($) {
                     $(document).on('input change', '#customize-control-<?php echo esc_js(str_replace(['[', ']'], ['-', ''], $this->id)); ?> input[type=text]', function () {
-                        $(this).closest('div').find('.mo-npp-delay-warning').toggle('' === $.trim(this.value));
+                        $(this).closest('div').find('.mo-npp-delay-warning').toggle('' === this.value.trim());
                     });
                 });
             </script>
