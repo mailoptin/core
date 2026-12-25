@@ -110,7 +110,7 @@ function ensure_valid_html($content, $ellipsis)
 
     $wrapped_content = '<div>' . $content . '</div>';
 
-    $dom->loadHTML(mb_convert_encoding($wrapped_content, 'HTML-ENTITIES', 'UTF-8'), LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
+    $dom->loadHTML(mb_encode_numericentity($wrapped_content, [0x80, 0x10FFFF, 0, 0x1FFFFF], 'UTF-8'), LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
 
     \libxml_clear_errors();
 
