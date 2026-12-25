@@ -96,6 +96,27 @@ class CampaignLogPersistence implements PersistenceInterface
     }
 
     /**
+     * Move a queued campaign to "processing", for one caller only: the status check and the change are
+     * a single query, so the database lets just one of several simultaneous calls through.
+     *
+     * @param int $id
+     *
+     * @return bool true for the caller that should send the campaign
+     */
+    public function claimQueued($id)
+    {
+        $claimed = $this->wpdb->query(
+            $this->wpdb->prepare(
+                "UPDATE $this->table SET status = 'processing', status_time = %s WHERE id = %d AND status = 'queued'",
+                current_time('mysql'),
+                $id
+            )
+        );
+
+        return 1 === $claimed;
+    }
+
+    /**
      * Retrieve a column in database table.
      *
      * @param int $id
