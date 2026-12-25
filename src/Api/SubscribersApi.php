@@ -129,7 +129,8 @@ class SubscribersApi
     protected function rate_limited($key_id)
     {
         $limit  = (int)apply_filters('mo_api_rate_limit', self::RATE_LIMIT, $key_id);
-        $window = (int)floor(time() / MINUTE_IN_SECONDS);
+        $now    = time();
+        $window = (int)floor($now / MINUTE_IN_SECONDS);
         $cache  = 'mo_api_rate_' . $key_id . '_' . $window;
 
         if (wp_using_ext_object_cache()) {
@@ -146,7 +147,7 @@ class SubscribersApi
         if ($limit > 0 && $count > $limit) {
             return new \WP_Error('mo_api_rate_limited', sprintf(__('Too many requests: at most %d a minute per key.', 'mailoptin'), $limit), [
                 'status'      => 429,
-                'retry_after' => ($window + 1) * MINUTE_IN_SECONDS - time(),
+                'retry_after' => ($window + 1) * MINUTE_IN_SECONDS - $now,
             ]);
         }
 
