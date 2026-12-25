@@ -1,4 +1,4 @@
-jQuery(document).ready(function () {
+jQuery(function () {
 
     // Delegated: the customizer renders controls when their section opens, after this runs.
     jQuery(document).on('change', '.customize-control-mailoptin-checkbox-multiple input[type="checkbox"]', function () {

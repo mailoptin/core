@@ -369,7 +369,7 @@
             });
         });
         $scope.find('.mo-ee-image').each(function () {
-            var url = $.trim(String($(this).find('.mo-ee-input').val() || '')), ok = /^(https?:)?\/\//i.test(url) || /^\/[^\/]/.test(url);
+            var url = String($(this).find('.mo-ee-input').val() || '').trim(), ok = /^(https?:)?\/\//i.test(url) || /^\/[^\/]/.test(url);
             $(this).toggleClass('is-empty', !ok);
             // Typed URLs load once typing stops, not a request per key.
             var $img = $(this).find('.mo-ee-image-preview img'), src = ok ? url : '';
@@ -443,7 +443,7 @@
 
     // The saved ids, with their titles (asked of the server for ones not seen yet).
     function searchFill($select, v) {
-        var ids = $.isArray(v) ? v.map(String) : [];
+        var ids = Array.isArray(v) ? v.map(String) : [];
         $select.empty();
         ids.forEach(function (id) { searchAdd($select, id); });
         searchChips($select);
@@ -1067,7 +1067,7 @@
         $('.mo-ee-tile').attr('draggable', 'true').on('dragstart', function (e) {
             var dt = e.originalEvent && e.originalEvent.dataTransfer;
             dragging = $(this).data('preset') ? {preset: String($(this).data('preset'))} : {type: String($(this).data('type'))};
-            dragging.label = $.trim($(this).find('.mo-ee-tile-label').text());
+            dragging.label = $(this).find('.mo-ee-tile-label').text().trim();
             // A type of our own: Firefox needs some data to start a drag, and fields don't take it as text.
             if (dt) { dt.effectAllowed = 'copy'; dt.setData('application/x-mailoptin-block', dragging.preset || dragging.type); }
             $('body').addClass('mo-ee-is-dragging');
@@ -1193,13 +1193,13 @@
         // cleared, is dropped.
         var searchTimer = null, searchSeq = 0;
         $('#mo-ee').on('input', '.mo-ee-search-input', function () {
-            var $input = $(this), $box = $input.closest('.mo-ee-search'), $results = $box.find('.mo-ee-search-results'), term = $.trim($input.val());
+            var $input = $(this), $box = $input.closest('.mo-ee-search'), $results = $box.find('.mo-ee-search-results'), term = $input.val().trim();
             var seq = ++searchSeq;
             clearTimeout(searchTimer);
             if (term.length < 2) { $results.empty(); return; }
             searchTimer = setTimeout(function () {
                 searchRequest($.extend(searchKind($box), {term: term})).done(function (res) {
-                    if (seq !== searchSeq || $.trim($input.val()) !== term) return;
+                    if (seq !== searchSeq || $input.val().trim() !== term) return;
                     $results.empty();
                     if (!res || !res.success) return;
                     if (!res.data.length) $('<li class="mo-ee-search-none"></li>').text(i18n.noResults || '').appendTo($results);

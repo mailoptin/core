@@ -45,7 +45,7 @@ class CloneEmailCampaign
             current_time('mysql')
         );
 
-        $settings = EmailCampaignRepository::get_settings_by_id($this->email_campaign_id);
+        $settings = EmailCampaignRepository::get_settings_by_id($this->email_campaign_id) ?: [];
 
         // deactivate cloned campaign by default
         $settings['activate_email_campaign'] = false;

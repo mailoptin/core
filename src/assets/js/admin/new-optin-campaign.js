@@ -1,5 +1,5 @@
 (function ($) {
-    $(document).ready(function () {
+    $(function () {
         $(document.body).on('click', '.mailoptin-optin-theme.mo-allow-activate', function (e) {
             e.preventDefault();
             var optin_campaign_title_obj = $('#mailoptin-add-optin-campaign-title');
@@ -11,7 +11,7 @@
             if (!optin_campaign_title_obj.val()) {
                 optin_campaign_title_obj.addClass('mailoptin-input-error');
                 alert(mailoptin_globals.js_required_title);
-                optin_campaign_title_obj.focus();
+                optin_campaign_title_obj.trigger('focus');
             } else {
                 optin_campaign_title_obj.removeClass('mailoptin-input-error');
                 $(".mailoptin-error").remove();
