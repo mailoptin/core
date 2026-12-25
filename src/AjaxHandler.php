@@ -94,15 +94,24 @@ class AjaxHandler
     }
 
     /**
-     * Get MailOptin Ajax Endpoint.
-     *
-     * @param string $request Optional
+     * Get MailOptin Ajax Endpoint: the current page without its query, which can hold actions such as
+     * "add-to-cart" that would run again with every request.
      *
      * @return string
      */
     public static function get_endpoint()
     {
-        return esc_url_raw(add_query_arg('mailoptin-ajax', '%%endpoint%%'));
+        // what multilingual plugins tell the language from: ?lang=, or the page itself with plain permalinks.
+        $args = array_intersect_key($_GET, array_flip(['lang', 'p', 'page_id']));
+
+        $args = array_map('rawurlencode', array_filter(wp_unslash($args), 'is_string'));
+
+        $args['mailoptin-ajax'] = '%%endpoint%%';
+
+        $url = esc_url_raw(add_query_arg($args, preg_replace('/\?.*/s', '', $_SERVER['REQUEST_URI'])));
+
+        // always a path on this site: "//name/" would be read as another one.
+        return preg_replace('#^/+#', '/', $url);
     }
 
     public function do_mailoptin_ajax()
@@ -1261,7 +1270,7 @@ class AjaxHandler
 
         if (current_user_has_privilege()) {
             $file           = sanitize_text_field($_REQUEST['file']);
-            $error_log_file = MAILOPTIN_OPTIN_ERROR_LOG . $file . '.log';
+            $error_log_file = AbstractConnect::optin_error_log_path($file);
 
             // Return an empty string if the file does not exist
             if ( ! file_exists($error_log_file)) {
@@ -1281,7 +1290,7 @@ class AjaxHandler
 
             $onclick = "onclick=\"return confirm('$confirm')\"";
             echo "<a href='$url' style='background: #cc0000;color: #fff;text-decoration: none;padding: 5px;font-size: 14px;' $onclick>$message</a><pre>";
-            readfile($error_log_file);
+            echo esc_html(file_get_contents($error_log_file));
             echo '</pre>';
         }
 

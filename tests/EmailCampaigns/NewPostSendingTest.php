@@ -95,6 +95,23 @@ class NewPostSendingTest extends WP_UnitTestCase
         }
     }
 
+    public function test_a_delayed_email_goes_out_once_when_its_event_runs_twice()
+    {
+        global $wpdb;
+
+        $this->set(['send_immediately' => false, 'schedule_digit' => '1', 'schedule_type' => 'hours']);
+        $post = self::factory()->post->create();
+        $log  = (int)$this->logs()[0]->id;
+
+        do_action('mailoptin_send_scheduled_email_campaign', $this->email, $log);
+        // Where another run took the email first, and is still sending it.
+        $wpdb->update($wpdb->prefix . Core::campaign_log_table_name, ['status' => 'processing'], ['id' => $log]);
+        wp_trash_post($post);
+        do_action('mailoptin_send_scheduled_email_campaign', $this->email, $log);
+
+        $this->assertSame('processing', $this->logs()[0]->status, 'neither sent nor canceled by the second run');
+    }
+
     public function test_a_delayed_email_for_a_post_announced_with_another_status()
     {
         $this->set(['send_immediately' => false, 'schedule_digit' => '1', 'schedule_type' => 'hours']);
