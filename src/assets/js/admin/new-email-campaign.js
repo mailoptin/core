@@ -1,6 +1,6 @@
 (function ($) {
     // handles display of relevant email templates for select campaign type
-    $(document).ready(function () {
+    $(function () {
         $('select#mo-email-newsletter-title').on('change', function (e) {
             var optionSelected = $("option:selected", this).val();
             // hide any displayed settings
@@ -21,7 +21,7 @@
             if (!campaign_title_obj.val()) {
                 campaign_title_obj.addClass('mailoptin-input-error');
                 alert(mailoptin_globals.js_required_title);
-                campaign_title_obj.focus();
+                campaign_title_obj.trigger('focus');
             } else {
                 campaign_title_obj.removeClass('mailoptin-input-error');
                 $(".mailoptin-error").remove();

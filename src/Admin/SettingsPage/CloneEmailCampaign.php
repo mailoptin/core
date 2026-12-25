@@ -48,7 +48,7 @@ class CloneEmailCampaign
         $all_templates_settings = EmailCampaignRepository::get_settings();
 
         // append new template settings to existing settings.
-        $all_templates_settings[$new_email_campaign_id] = EmailCampaignRepository::get_settings_by_id($this->email_campaign_id);
+        $all_templates_settings[$new_email_campaign_id] = EmailCampaignRepository::get_settings_by_id($this->email_campaign_id) ?: [];
 
         // deactivate cloned campaign by default
         $all_templates_settings[$new_email_campaign_id]['activate_email_campaign'] = false;

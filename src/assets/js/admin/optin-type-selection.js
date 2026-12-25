@@ -1,5 +1,5 @@
 (function ($) {
-    $(document).ready(function () {
+    $(function () {
         $('.mo-select-optin-type').on('click', function (e) {
             e.preventDefault();
             // remove all active tab class.
