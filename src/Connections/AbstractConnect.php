@@ -337,6 +337,9 @@ abstract class AbstractConnect
      */
     public static function save_optin_error_log($message, $filename = 'error', $optin_campaign_id = null, $optin_campaign_type = null)
     {
+        // some integrations pass the API's reply as is, or nothing when the reply has no message.
+        if ( ! is_string($message)) $message = is_null($message) ? '' : (string)wp_json_encode($message);
+
         // skip api keys not found errors.
         if (preg_match('/not found\.$/', $message)) return false;
 

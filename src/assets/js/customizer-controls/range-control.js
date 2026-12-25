@@ -1,5 +1,5 @@
 (function ($) {
-    $(document).ready(function ($) {
+    $(function ($) {
         $('input[data-input-type]').on('input change', function () {
             var val = $(this).val();
             $(this).prev('.cs-range-value').html(val);

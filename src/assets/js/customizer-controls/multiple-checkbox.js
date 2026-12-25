@@ -1,4 +1,4 @@
-jQuery(document).ready(function () {
+jQuery(function () {
 
     jQuery('.customize-control-mailoptin-checkbox-multiple input[type="checkbox"]').on('change', function () {
 
