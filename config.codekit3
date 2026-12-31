@@ -3,7 +3,10 @@
   "buildSteps" : [
     {
       "itemsToProcess" : [
-        "\/src\/assets\/js\/src\/mailoptin.js"
+        "\/src\/assets\/js\/src\/mailoptin.js",
+        "\/src\/assets\/js\/src\/mailoptin-countdown.js",
+        "\/src\/assets\/js\/src\/mailoptin-twostep.js",
+        "\/src\/assets\/js\/src\/mailoptin-wheel.js"
       ],
       "name" : "New \"Process Certain Files\" Step",
       "stepType" : 0,
@@ -1351,6 +1354,39 @@
       "oAP" : "\/src\/assets\/js\/index.php",
       "oF" : 1
     },
+    "\/src\/assets\/js\/mailoptin-countdown.min.js" : {
+      "bF" : 0,
+      "ft" : 64,
+      "ma" : 0,
+      "mi" : 1,
+      "oA" : 1,
+      "oAP" : "\/src\/assets\/js\/mailoptin-countdown.min-min.js",
+      "oF" : 1,
+      "sC" : 3,
+      "tS" : 0
+    },
+    "\/src\/assets\/js\/mailoptin-twostep.min.js" : {
+      "bF" : 0,
+      "ft" : 64,
+      "ma" : 0,
+      "mi" : 1,
+      "oA" : 1,
+      "oAP" : "\/src\/assets\/js\/mailoptin-twostep.min-min.js",
+      "oF" : 1,
+      "sC" : 3,
+      "tS" : 0
+    },
+    "\/src\/assets\/js\/mailoptin-wheel.min.js" : {
+      "bF" : 0,
+      "ft" : 64,
+      "ma" : 0,
+      "mi" : 1,
+      "oA" : 1,
+      "oAP" : "\/src\/assets\/js\/mailoptin-wheel.min-min.js",
+      "oF" : 1,
+      "sC" : 3,
+      "tS" : 0
+    },
     "\/src\/assets\/js\/mailoptin.min.js" : {
       "bF" : 0,
       "ft" : 64,
@@ -1401,6 +1437,39 @@
       "oAP" : "\/src\/assets\/js\/src\/js.cookie.min.js",
       "oF" : 0,
       "sC" : 3,
+      "tS" : 0
+    },
+    "\/src\/assets\/js\/src\/mailoptin-countdown.js" : {
+      "bF" : 4,
+      "ft" : 64,
+      "ma" : 0,
+      "mi" : 2,
+      "oA" : 0,
+      "oAP" : "\/src\/assets\/js\/mailoptin-countdown.min.js",
+      "oF" : 3,
+      "sC" : 0,
+      "tS" : 0
+    },
+    "\/src\/assets\/js\/src\/mailoptin-twostep.js" : {
+      "bF" : 4,
+      "ft" : 64,
+      "ma" : 0,
+      "mi" : 2,
+      "oA" : 0,
+      "oAP" : "\/src\/assets\/js\/mailoptin-twostep.min.js",
+      "oF" : 3,
+      "sC" : 0,
+      "tS" : 0
+    },
+    "\/src\/assets\/js\/src\/mailoptin-wheel.js" : {
+      "bF" : 4,
+      "ft" : 64,
+      "ma" : 0,
+      "mi" : 2,
+      "oA" : 0,
+      "oAP" : "\/src\/assets\/js\/mailoptin-wheel.min.js",
+      "oF" : 3,
+      "sC" : 0,
       "tS" : 0
     },
     "\/src\/assets\/js\/src\/mailoptin.js" : {

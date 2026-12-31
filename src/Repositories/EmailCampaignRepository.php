@@ -97,6 +97,8 @@ class EmailCampaignRepository extends AbstractRepository
             )
         );
 
+        if ($response) self::forget_row(parent::wpdb()->insert_id);
+
         return ! $response ? $response : parent::wpdb()->insert_id;
     }
 
@@ -109,11 +111,46 @@ class EmailCampaignRepository extends AbstractRepository
      */
     public static function get_email_campaign_name($email_campaign_id)
     {
-        $table = parent::email_campaigns_table();
+        return self::row($email_campaign_id)['name'];
+    }
 
-        return parent::wpdb()->get_var(
-            parent::wpdb()->prepare("SELECT name FROM $table WHERE id = %d", $email_campaign_id)
-        );
+    const ROW_CACHE_GROUP = 'mo_email_campaign_rows';
+
+    /**
+     * A campaign's name, template and type, read once per request. Rendering the broadcast page asks
+     * for them hundreds of times. Cached for the request only (a non-persistent group), and forgotten
+     * when the row changes here.
+     *
+     * @return array name, template_class, campaign_type; nulls when there is no such campaign
+     */
+    protected static function row($email_campaign_id)
+    {
+        $email_campaign_id = absint($email_campaign_id);
+
+        wp_cache_add_non_persistent_groups([self::ROW_CACHE_GROUP]);
+
+        $row = wp_cache_get($email_campaign_id, self::ROW_CACHE_GROUP);
+
+        if ( ! is_array($row)) {
+            $table = parent::email_campaigns_table();
+            $row   = (array)parent::wpdb()->get_row(
+                parent::wpdb()->prepare("SELECT name, template_class, campaign_type FROM $table WHERE id = %d", $email_campaign_id),
+                'ARRAY_A'
+            );
+            $row   = array_merge(['name' => null, 'template_class' => null, 'campaign_type' => null], $row);
+
+            wp_cache_set($email_campaign_id, $row, self::ROW_CACHE_GROUP);
+        }
+
+        return $row;
+    }
+
+    /**
+     * Forget a campaign's cached name, template and type after changing its row.
+     */
+    public static function forget_row($email_campaign_id)
+    {
+        wp_cache_delete(absint($email_campaign_id), self::ROW_CACHE_GROUP);
     }
 
     /**
@@ -125,11 +162,7 @@ class EmailCampaignRepository extends AbstractRepository
      */
     public static function get_template_class($email_campaign_id)
     {
-        $table = parent::email_campaigns_table();
-
-        return parent::wpdb()->get_var(
-            parent::wpdb()->prepare("SELECT template_class FROM $table WHERE id = %d", $email_campaign_id)
-        );
+        return self::row($email_campaign_id)['template_class'];
     }
 
     /**
@@ -157,11 +190,7 @@ class EmailCampaignRepository extends AbstractRepository
      */
     public static function get_email_campaign_type($email_campaign_id)
     {
-        $table = parent::email_campaigns_table();
-
-        return parent::wpdb()->get_var(
-            parent::wpdb()->prepare("SELECT campaign_type FROM $table WHERE id = %d", $email_campaign_id)
-        );
+        return self::row($email_campaign_id)['campaign_type'];
     }
 
     /**
@@ -245,8 +274,8 @@ class EmailCampaignRepository extends AbstractRepository
         $abstract_customizer = new AbstractCustomizer($email_campaign_id);
         $customizer_defaults = isset($abstract_customizer->customizer_defaults[$settings_name]) && $abstract_customizer->customizer_defaults[$settings_name] !== null ? $abstract_customizer->customizer_defaults[$settings_name] : '';
         $default             = is_boolean($default) || ! empty($default) ? $default : $customizer_defaults;
-        $settings            = self::get_settings();
-        $value               = $settings[$email_campaign_id][$settings_name] ?? null;
+        $settings            = self::get_settings_by_id($email_campaign_id);
+        $value               = $settings[$settings_name] ?? null;
 
         return ! is_null($value) ? $value : $default;
     }
@@ -262,9 +291,9 @@ class EmailCampaignRepository extends AbstractRepository
      */
     public static function get_customizer_value_without_default($email_campaign_id, $settings_name)
     {
-        $settings = self::get_settings();
+        $settings = self::get_settings_by_id($email_campaign_id);
 
-        return isset($settings[$email_campaign_id][$settings_name]) ? $settings[$email_campaign_id][$settings_name] : '';
+        return isset($settings[$settings_name]) ? $settings[$settings_name] : '';
     }
 
     /**
@@ -292,7 +321,7 @@ class EmailCampaignRepository extends AbstractRepository
      */
     public static function get_settings()
     {
-        return get_option(MO_EMAIL_CAMPAIGNS_WP_OPTION_NAME, []);
+        return CampaignSettingsRepository::all(CampaignSettingsRepository::TYPE_EMAIL);
     }
 
     /**
@@ -304,9 +333,7 @@ class EmailCampaignRepository extends AbstractRepository
      */
     public static function get_settings_by_id($email_campaign_id)
     {
-        $settings = self::get_settings();
-
-        return isset($settings[$email_campaign_id]) ? $settings[$email_campaign_id] : '';
+        return CampaignSettingsRepository::get(CampaignSettingsRepository::TYPE_EMAIL, $email_campaign_id);
     }
 
     /**
@@ -319,6 +346,23 @@ class EmailCampaignRepository extends AbstractRepository
     public static function is_newsletter($email_campaign_id)
     {
         return self::get_email_campaign_type($email_campaign_id) == self::NEWSLETTER;
+    }
+
+    /**
+     * An email of an automation. Sent by the automation, not from the customizer.
+     */
+    public static function is_automation_email($email_campaign_id)
+    {
+        return self::get_email_campaign_type($email_campaign_id) == \MailOptin\Core\Repositories\AutomationsRepository::EMAIL_CAMPAIGN_TYPE;
+    }
+
+    /**
+     * Built from blocks in the customizer, like a broadcast, rather than from posts: broadcasts and
+     * automation emails. Use is_newsletter() for what is about sending a broadcast.
+     */
+    public static function is_built_email($email_campaign_id)
+    {
+        return self::is_newsletter($email_campaign_id) || self::is_automation_email($email_campaign_id);
     }
 
     /**
@@ -352,6 +396,8 @@ class EmailCampaignRepository extends AbstractRepository
     {
         $table = parent::email_campaigns_table();
 
+        self::forget_row($email_campaign_id);
+
         return parent::wpdb()->update(
             $table,
             array(
@@ -376,6 +422,8 @@ class EmailCampaignRepository extends AbstractRepository
     {
         $table = parent::email_campaigns_table();
 
+        self::forget_row($email_campaign_id);
+
         return parent::wpdb()->delete(
             $table,
             array('id' => $email_campaign_id),
@@ -390,9 +438,26 @@ class EmailCampaignRepository extends AbstractRepository
      *
      * @return bool
      */
+    /**
+     * Save every campaign in a full settings array that changed. Prefer save_settings_by_id() and
+     * update_settings_by_id(), which touch one campaign.
+     */
     public static function updateSettings($campaignSettings)
     {
-        return update_option(MO_EMAIL_CAMPAIGNS_WP_OPTION_NAME, $campaignSettings, false);
+        return CampaignSettingsRepository::save_many(CampaignSettingsRepository::TYPE_EMAIL, $campaignSettings);
+    }
+
+    public static function save_settings_by_id($email_campaign_id, $settings)
+    {
+        return CampaignSettingsRepository::save(CampaignSettingsRepository::TYPE_EMAIL, $email_campaign_id, $settings);
+    }
+
+    /**
+     * @param array $changes setting => value
+     */
+    public static function update_settings_by_id($email_campaign_id, $changes)
+    {
+        return CampaignSettingsRepository::update(CampaignSettingsRepository::TYPE_EMAIL, $email_campaign_id, $changes);
     }
 
     /**
@@ -405,10 +470,7 @@ class EmailCampaignRepository extends AbstractRepository
     public static function activate_email_campaign($email_campaign_id)
     {
         // update the "activate_email_campaign" setting to true
-        $all_settings                                                = self::get_settings();
-        $all_settings[$email_campaign_id]['activate_email_campaign'] = true;
-
-        return self::updateSettings($all_settings);
+        return self::update_settings_by_id($email_campaign_id, ['activate_email_campaign' => true]);
     }
 
     /**
@@ -421,9 +483,7 @@ class EmailCampaignRepository extends AbstractRepository
     public static function deactivate_email_campaign($email_campaign_id)
     {
         // update the "activate_email_campaign" setting to true
-        $all_settings                                                = self::get_settings();
-        $all_settings[$email_campaign_id]['activate_email_campaign'] = false;
-        self::updateSettings($all_settings);
+        self::update_settings_by_id($email_campaign_id, ['activate_email_campaign' => false]);
     }
 
     /**
@@ -435,9 +495,6 @@ class EmailCampaignRepository extends AbstractRepository
      */
     public static function delete_settings_by_id($email_campaign_id)
     {
-        $all_email_campaign_settings = self::get_settings();
-        unset($all_email_campaign_settings[$email_campaign_id]);
-
-        return self::updateSettings($all_email_campaign_settings);
+        return CampaignSettingsRepository::delete(CampaignSettingsRepository::TYPE_EMAIL, $email_campaign_id);
     }
 }
