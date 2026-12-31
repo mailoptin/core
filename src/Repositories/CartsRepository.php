@@ -206,27 +206,43 @@ class CartsRepository extends AbstractRepository
     }
 
     /**
-     * The cart an order recovers or completes: the one checked out with it, else (for an order placed
-     * at checkout) the newest cart of the same address within the recovery window.
+     * The carts an order recovers or completes: the one checked out with it, then (for an order placed
+     * at checkout) the other carts of the same address from before it, the newest first. They may have
+     * filled one on another device, or as a guest before logging in.
      *
-     * @return array|null
+     * @param string $placed_at when the order was placed at checkout (UTC); '' for any other order
+     *
+     * @return array[]
      */
-    public static function for_order($order_id, $email, $from_checkout)
+    public static function for_order($order_id, $email, $placed_at)
     {
         $table = self::table();
-        $cart  = self::wpdb()->get_row(self::wpdb()->prepare(
+        $carts = (array)self::wpdb()->get_results(self::wpdb()->prepare(
             "SELECT * FROM $table WHERE order_id = %d AND status IN (%s, %s) ORDER BY id DESC LIMIT 1",
             $order_id, self::STATUS_ACTIVE, self::STATUS_ABANDONED
         ), 'ARRAY_A');
 
-        if ( ! $cart && $from_checkout && '' !== trim((string)$email)) {
-            $cart = self::wpdb()->get_row(self::wpdb()->prepare(
-                "SELECT * FROM $table WHERE email = %s AND status IN (%s, %s) AND updated_at >= %s ORDER BY id DESC LIMIT 1",
-                strtolower(trim((string)$email)), self::STATUS_ACTIVE, self::STATUS_ABANDONED, self::now(-self::RECOVERY_DAYS * DAY_IN_SECONDS)
-            ), 'ARRAY_A');
+        if ('' !== $placed_at) {
+            // The cart's address too: a logged-in shopper can order with another billing address.
+            foreach (array_unique([strtolower(trim((string)$email)), $carts ? $carts[0]['email'] : '']) as $address) {
+                if ('' === $address) continue;
+
+                $carts = array_merge($carts, (array)self::wpdb()->get_results(self::wpdb()->prepare(
+                    "SELECT * FROM $table WHERE email = %s AND status IN (%s, %s) AND created_at <= %s AND updated_at >= %s ORDER BY id DESC LIMIT 100",
+                    $address, self::STATUS_ACTIVE, self::STATUS_ABANDONED, $placed_at, self::now(-self::RECOVERY_DAYS * DAY_IN_SECONDS)
+                ), 'ARRAY_A'));
+            }
         }
 
-        return self::inflate($cart);
+        return array_map([__CLASS__, 'inflate'], array_values(array_column($carts, null, 'id')));
+    }
+
+    /** Whether an order already recovered a cart. */
+    public static function has_recovered($order_id)
+    {
+        return (bool)self::wpdb()->get_var(self::wpdb()->prepare(
+            'SELECT 1 FROM ' . self::table() . ' WHERE order_id = %d AND status = %s LIMIT 1', $order_id, self::STATUS_RECOVERED
+        ));
     }
 
     /* ---------------------------------------------------------------------------------------------

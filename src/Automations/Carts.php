@@ -27,6 +27,7 @@ class Carts
     const SESSION_EMAIL = 'mo_cart_email';
     const SESSION_HASH = 'mo_cart_hash';
     const SESSION_EMAILS_TRIED = 'mo_cart_emails_tried';
+    const SESSION_RESTORED = 'mo_cart_restored';
 
     const RESTORE_ARG = 'mo_cart_restore';
 
@@ -177,8 +178,10 @@ class Carts
         $key  = self::session_key();
         $cart = Carts_Repo::get_by_session($key);
 
-        // An abandoned cart whose emails are over: this is a new cart, not more of that one.
-        if ($cart && Carts_Repo::STATUS_ACTIVE !== $cart['status'] && ! Carts_Repo::has_active_run($cart['id'])) {
+        // An abandoned cart whose emails are over: with other products this is a new cart, not more of that
+        // one. A discount code or shipping changes only the total, and its restore link brings it back.
+        if ($cart && Carts_Repo::STATUS_ACTIVE !== $cart['status'] && ! Carts_Repo::has_active_run($cart['id'])
+            && (int)$session->get(self::SESSION_RESTORED) !== $cart['id'] && ! self::same_products($cart['items'], $items)) {
             Carts_Repo::release_session($key, false);
         }
 
@@ -193,6 +196,21 @@ class Carts
         ]);
 
         self::schedule_check(time() + self::shortest_delay() * MINUTE_IN_SECONDS + MINUTE_IN_SECONDS);
+    }
+
+    /** Whether two carts hold the same products, in any quantity or order. */
+    public static function same_products($a, $b)
+    {
+        $products = function ($items) {
+            $ids = array_map(function ($item) {
+                return absint($item['product_id'] ?? 0) . '-' . absint($item['variation_id'] ?? 0);
+            }, (array)$items);
+            sort($ids);
+
+            return array_values(array_unique($ids));
+        };
+
+        return $products($a) === $products($b);
     }
 
     public function emptied()
@@ -320,27 +338,43 @@ class Carts
 
         // Only orders placed by the shopper count; not ones made in the admin or renewals.
         $from_checkout = in_array($order->get_created_via(), ['checkout', 'store-api'], true);
-        $cart          = Carts_Repo::for_order($order_id, Woo::order_email($order), $from_checkout);
+        $created       = $order->get_date_created();
 
-        if ( ! $cart) return;
+        self::ordered($order_id, Woo::order_email($order), $from_checkout ? gmdate('Y-m-d H:i:s', $created ? $created->getTimestamp() : time()) : '', (float)$order->get_total());
+    }
 
-        if (Carts_Repo::STATUS_ABANDONED === $cart['status']) {
-            Carts_Repo::update($cart['id'], [
+    /**
+     * An order was paid: one abandoned cart is recovered, its own or else the newest of the address, and
+     * the emails about all of them stop now rather than at their next step.
+     *
+     * @param string $placed_at when it was placed at checkout (UTC); '' for any other order
+     */
+    public static function ordered($order_id, $email, $placed_at, $total)
+    {
+        // An order can be marked paid again, after a refund or a hold: it still recovers only one cart.
+        $recovered = Carts_Repo::has_recovered($order_id);
+
+        foreach (Carts_Repo::for_order($order_id, $email, $placed_at) as $cart) {
+            // Ordered before it was ever abandoned: nothing to recover or to remember.
+            if (Carts_Repo::STATUS_ABANDONED !== $cart['status']) {
+                Carts_Repo::delete($cart['id']);
+
+                continue;
+            }
+
+            // The order tells any later check why the others stopped.
+            Carts_Repo::update($cart['id'], ['order_id' => $order_id, 'session_key' => 'done-' . $cart['id']] + ($recovered ? [] : [
                 'status'          => Carts_Repo::STATUS_RECOVERED,
-                'order_id'        => $order_id,
-                'recovered_total' => (float)$order->get_total(),
+                'recovered_total' => $total,
                 'recovered_at'    => Carts_Repo::now(),
-                'session_key'     => 'done-' . $cart['id'],
-            ]);
+            ]));
 
-            // Its emails stop now rather than at their next step.
+            $recovered = true;
+
             foreach (Carts_Repo::run_ids($cart['id']) as $run_id) {
                 $run = Repo::get_run($run_id);
                 if ($run && Repo::RUN_ACTIVE === $run['status']) Repo::finish_run($run_id, Repo::RUN_STOPPED, 'ordered');
             }
-        } else {
-            // Ordered before it was ever abandoned: nothing to recover or to remember.
-            Carts_Repo::delete($cart['id']);
         }
     }
 
@@ -367,22 +401,24 @@ class Carts
         if ($cart && Carts_Repo::STATUS_RECOVERED !== $cart['status'] && WC()->cart->is_empty()
             && Tokens::check('cart_restore', [$cart['id'], $cart['email']], (string)wp_unslash($_GET['mo_token'] ?? ''))) {
 
+            $session = self::session();
+            $key     = self::session_key();
+
+            // This browser now holds the cart, so its order recovers it; unless it already has one. Before
+            // the products are added, which would record them as a new cart.
+            if ($session && '' !== $key && ($key === $cart['session_key'] || ! Carts_Repo::get_by_session($key))) {
+                Carts_Repo::update($cart['id'], ['session_key' => $key]);
+                if ( ! $session->get(self::SESSION_EMAIL)) $session->set(self::SESSION_EMAIL, $cart['email']);
+                $session->set(self::SESSION_HASH, null);
+                $session->set(self::SESSION_RESTORED, $cart['id']);
+            }
+
             foreach ($cart['items'] as $item) {
                 $product = wc_get_product($item['variation_id'] ?: $item['product_id']);
 
                 if ( ! $product || ! $product->is_purchasable()) continue;
 
                 WC()->cart->add_to_cart($item['product_id'], max(1, (int)$item['quantity']), $item['variation_id'], (array)$item['variation']);
-            }
-
-            $session = self::session();
-            $key     = self::session_key();
-
-            // This browser now holds the cart, so its order recovers it; unless it already has one.
-            if ($session && '' !== $key && $key !== $cart['session_key'] && ! Carts_Repo::get_by_session($key)) {
-                Carts_Repo::update($cart['id'], ['session_key' => $key]);
-                if ( ! $session->get(self::SESSION_EMAIL)) $session->set(self::SESSION_EMAIL, $cart['email']);
-                $session->set(self::SESSION_HASH, null);
             }
         }
 
