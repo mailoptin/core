@@ -62,7 +62,7 @@ class WP_Customize_MO_Color_Control extends WP_Customize_Control
         echo '</div>';
         ?>
         <script type="text/javascript">
-            jQuery(document).ready(function(){
+            jQuery(function(){
                 jQuery('.mo-color-picker-hex').wpColorPicker();
             });
         </script>

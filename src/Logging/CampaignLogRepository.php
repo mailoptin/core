@@ -42,6 +42,16 @@ class CampaignLogRepository
         return $this->persistenceGateway->updateColumn($id, 'status', $status);
     }
 
+    /**
+     * @param int $id
+     *
+     * @return bool true for the caller that should send the campaign, false for any other
+     */
+    public function claimQueued($id)
+    {
+        return $this->persistenceGateway->claimQueued($id);
+    }
+
     public function updateNote($id, $note)
     {
         return $this->persistenceGateway->updateColumn($id, 'note', $note);

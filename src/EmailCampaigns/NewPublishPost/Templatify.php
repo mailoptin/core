@@ -74,7 +74,7 @@ class Templatify implements TemplatifyInterface
 
         // The markers have done their job.
         $preview_structure = preg_replace('#<!--/?mo-(?:feature-image|post-category|product|product-sale)-->#', '', $preview_structure);
-        $preview_structure = str_replace('{{post.feature.image.alt}}', $this->feature_image_alt($this->post), $preview_structure);
+        $preview_structure = str_replace('{{post.feature.image.alt}}', esc_attr($this->feature_image_alt($this->post)), $preview_structure);
 
         $search = array(
             '{{post.title}}',
