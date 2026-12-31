@@ -1105,6 +1105,13 @@ class AjaxHandler
             }
         }
 
+        // No service chosen in any integration, or only lists the form no longer offers.
+        if (empty($responses)) {
+            AbstractConnect::send_optin_error_email($optin_campaign_id, $no_email_provider_or_list_error, $optin_campaign_type);
+
+            return AbstractConnect::ajax_failure($no_email_provider_or_list_error);
+        }
+
         // if we get here, it means we have multiple integration tied to the optin campaign
         $is_any_success = false;
 
@@ -1117,7 +1124,8 @@ class AjaxHandler
 
         if ($is_any_success) {
 
-            if ( ! self::is_leadbank_disabled() && $conversionRepoResponse) self::track_conversion($optin_campaign_id, $lead_data);
+            // Also when submissions aren't stored.
+            self::track_conversion($optin_campaign_id, $lead_data);
 
             /**
              * Fires once, only when the subscription succeeded with at least one integration

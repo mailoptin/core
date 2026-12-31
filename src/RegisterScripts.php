@@ -318,7 +318,7 @@ class RegisterScripts
             'split_test_start_label'            => __('Start Test', 'mailoptin'),
             'split_test_pause_label'            => __('Pause Test', 'mailoptin'),
             'chosen_search_placeholder'         => __('Type to search', 'mailoptin'),
-            'js_confirm_text'                   => __('Are you sure you?', 'mailoptin'),
+            'js_confirm_text'                   => __('Are you sure?', 'mailoptin'),
             'js_clear_stat_text'                => __('Are you sure you want to do this? Clicking OK will delete all your optin analytics records.', 'mailoptin'),
             'custom_field_label'                => sprintf(__('Field %s', 'mailoptin'), '#{ID}'),
             'sidebar'                           => 0,

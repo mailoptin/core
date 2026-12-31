@@ -61,6 +61,9 @@ class Init
             $optin_bucket
         );
 
+        // The sidebar is for posts: the widgets screen and the Customizer have no such panel.
+        if (in_array($GLOBALS['pagenow'] ?? '', ['widgets.php', 'customize.php'], true)) return;
+
         $deps_asset_file = include dirname(__FILE__) . '/build/disable-email-plugin-sidebar/index.asset.php';
 
         wp_enqueue_script(

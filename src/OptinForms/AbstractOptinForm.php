@@ -1026,7 +1026,8 @@ abstract class AbstractOptinForm extends AbstractCustomizer implements OptinForm
         $cache_key       = "mo_get_optin_form_fonts_{$this->optin_campaign_id}";
         $optin_structure = get_transient($cache_key);
 
-        if (empty($optin_structure) || false === $optin_structure) {
+        // '' when the form uses no Google fonts.
+        if (false === $optin_structure) {
 
             $optin_structure = $this->_get_optin_form_fonts();
 
@@ -1144,7 +1145,7 @@ abstract class AbstractOptinForm extends AbstractCustomizer implements OptinForm
 
         if (is_array($custom_fields) && ! empty($custom_fields)) {
 
-            $custom_fields_fonts = array_filter(wp_list_pluck($custom_fields, 'font'));
+            $custom_fields_fonts = array_filter(array_column($custom_fields, 'font'));
 
             if (is_array($custom_fields_fonts) && ! empty($custom_fields_fonts)) {
                 foreach ($custom_fields_fonts as $font) {
@@ -1309,7 +1310,7 @@ abstract class AbstractOptinForm extends AbstractCustomizer implements OptinForm
                 $text = trim(sanitize_text_field((string)$this->get_customizer_value('launcher_text')));
 
                 $data['launcher'] = [
-                    'text'       => '' !== $text ? $text : __('Get 10% off', 'mailoptin'),
+                    'text'       => '' !== $text ? $text : __('Subscribe', 'mailoptin'),
                     'style'      => 'tab' === $this->get_customizer_value('launcher_style') ? 'tab' : 'button',
                     'position'   => in_array($this->get_customizer_value('launcher_position'), ['bottom_right', 'bottom_left', 'right', 'left'], true) ? $this->get_customizer_value('launcher_position') : 'bottom_right',
                     'background' => sanitize_hex_color((string)$this->get_customizer_value('launcher_background')) ?: '#1f7a4d',

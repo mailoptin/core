@@ -44,6 +44,8 @@ class FrontEndOutput
 
         // Every form's settings in one query rather than one each.
         \MailOptin\Core\Repositories\CampaignSettingsRepository::prime(\MailOptin\Core\Repositories\CampaignSettingsRepository::TYPE_OPTIN, $optin_ids);
+        // And which of them are split test variants.
+        update_meta_cache('optin_campaign', $optin_ids);
 
         foreach ($optin_ids as $id) {
 
@@ -51,12 +53,12 @@ class FrontEndOutput
 
             do_action('mailoptin_before_footer_optin_display', $id, $optin_ids);
 
-            // if it is a split test variant, skip
-            if (Repository::is_split_test_variant($id)) continue;
-
             // if optin is not enabled, pass. for split test, this ensure parent is active before choosing split test
             // variant to display
             if ( ! Repository::is_activated($id)) continue;
+
+            // if it is a split test variant, skip
+            if (Repository::is_split_test_variant($id)) continue;
 
             $id = Repository::choose_split_test_variant($id);
 

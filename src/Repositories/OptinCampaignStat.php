@@ -90,15 +90,11 @@ class OptinCampaignStat extends OptinCampaignMeta
      *
      * @param string $stat_type could be 'impression' or 'conversion'.
      *
-     * @return bool
+     * @return void
      */
     public function save($stat_type)
     {
-        $key = $this->{$stat_type};
-        // Increase the counter by 1.
-        $counter = (int)parent::get_campaign_meta($this->optin_campaign_id, $key, true);
-
-        return parent::update_campaign_meta($this->optin_campaign_id, $key, (int)$counter + 1);
-
+        // In the database, so visitors arriving together are all counted.
+        \MailOptin\Core\OptinForms\TwoStep::add_count(absint($this->optin_campaign_id), $this->{$stat_type});
     }
 }

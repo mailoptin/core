@@ -17,7 +17,8 @@ class WheelSlicesControl extends \WP_Customize_Control
     {
         if ( ! Wheel::woocommerce()) return [];
 
-        $ids = get_posts(['post_type' => 'shop_coupon', 'post_status' => 'publish', 'numberposts' => 200, 'orderby' => 'title', 'order' => 'ASC', 'fields' => 'ids', 'suppress_filters' => true]);
+        // Without the single-use codes Premium makes for each customer.
+        $ids = get_posts(['post_type' => 'shop_coupon', 'post_status' => 'publish', 'numberposts' => 200, 'orderby' => 'title', 'order' => 'ASC', 'fields' => 'ids', 'suppress_filters' => true, 'meta_query' => [['key' => '_mo_po_code_key', 'compare' => 'NOT EXISTS']]]);
         $out = [];
         foreach ($ids as $id) {
             $code = (string)wc_get_coupon_code_by_id($id);
@@ -45,6 +46,19 @@ class WheelSlicesControl extends \WP_Customize_Control
         return $out;
     }
 
+    /** Typed codes (the example wheel's too) that the shop has no coupon for. */
+    public function missing_codes()
+    {
+        if ( ! Wheel::woocommerce()) return [];
+
+        $codes = [];
+        foreach ((array)json_decode(Wheel::sanitize_slices($this->value()), true) as $slice) {
+            if ('code' === $slice['type'] && '' !== $slice['code'] && $slice['chance'] > 0 && ! wc_get_coupon_id_by_code($slice['code'])) $codes[] = $slice['code'];
+        }
+
+        return array_values(array_unique($codes));
+    }
+
     public function render_content()
     {
         $counts = Spins::counts($this->campaign_id)['slices'];
@@ -62,6 +76,14 @@ class WheelSlicesControl extends \WP_Customize_Control
 
         if ( ! empty($this->label)) echo '<span class="customize-control-title">' . esc_html($this->label) . '</span>';
         if ( ! empty($this->description)) echo '<span class="description customize-control-description">' . esc_html($this->description) . '</span>';
+
+        if ($missing = $this->missing_codes()) {
+            echo '<div class="notice notice-warning inline"><p>' . esc_html(sprintf(
+                /* translators: %s: one or more coupon codes */
+                __('Not a coupon in your shop yet: %s. Winners can\'t use a code until you create its coupon.', 'mailoptin'),
+                implode(', ', $missing)
+            )) . '</p></div>';
+        }
 
         echo '<div class="mo-wheel-editor" data-config="' . esc_attr(wp_json_encode($data)) . '"></div>';
         echo '<input type="hidden" class="mo-wheel-slices-value" ' . $this->get_link() . ' value="' . esc_attr($this->value()) . '">';

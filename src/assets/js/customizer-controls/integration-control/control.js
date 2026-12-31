@@ -1,4 +1,9 @@
 (function (api, $) {
+    // The only integration can't be deleted.
+    var toggle_delete_links = function () {
+        $('.mo-integration-delete').toggle($('.mo-integration-widget').length > 1);
+    };
+
     wp.customize.controlConstructor["mailoptin-integration"] = wp.customize.Control.extend({
 
         ready: function () {
@@ -19,15 +24,12 @@
                     _this.toggle_connect_service_connected_fields(parent);
                     _this.toggle_connect_service_email_list_field(parent);
                 });
+                toggle_delete_links();
             };
 
             var add_new_integration = function (e) {
                 e.preventDefault();
-                var index = 0;
-                var preceding_index = $('.mo-integration-widget').eq(-1).data('integration-index');
-                if (typeof preceding_index === 'number' && isNaN(preceding_index) === false) {
-                    index = preceding_index + 1;
-                }
+                var index = $('.mo-integration-widget').length;
 
                 var template = wp.template('mo-integration-js-template');
                 // replace index placeholder with actual value.
@@ -196,7 +198,8 @@
             var parent = $(this).parents('.mo-integration-widget');
             parent.slideUp(400, function () {
 
-                var index = parent.data('integration-index');
+                // Not .data(), which keeps the first value it read.
+                var index = parseInt(parent.attr('data-integration-index'), 10);
 
                 $(document.body).trigger('mo_integration_removed', [index, parent, $(this)]);
 
@@ -213,6 +216,7 @@
                 $('.mo-integration-widget').each(function (index) {
                     $(this).attr('data-integration-index', index);
                 });
+                toggle_delete_links();
             });
         },
 

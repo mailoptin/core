@@ -88,11 +88,11 @@ class OptinCampaign_List extends \WP_List_Table
         $optin_type   = sanitize_text_field($optin_type);
 
         $offset = ($current_page - 1) * $per_page;
-        $sql    = "SELECT * FROM $this->table";
+        $sql    = "SELECT * FROM $this->table WHERE " . $this->not_a_variant();
         $args   = [];
 
         if ( ! empty($optin_type)) {
-            $sql    .= " WHERE optin_type = %s";
+            $sql    .= " AND optin_type = %s";
             $args[] = $optin_type;
 
             // if this is lite and ofcourse $optin_type is specified.
@@ -106,7 +106,7 @@ class OptinCampaign_List extends \WP_List_Table
         if ( ! defined('MAILOPTIN_DETACH_LIBSODIUM') && empty($optin_type)) {
             $_lite_themes = "('" . implode("','", $this->fqn_lite_themes) . "')";
 
-            $sql .= " WHERE CONCAT_WS('/', optin_type,optin_class) IN $_lite_themes";
+            $sql .= " AND CONCAT_WS('/', optin_type,optin_class) IN $_lite_themes";
         }
 
         $sql .= " ORDER BY id DESC";
@@ -125,6 +125,12 @@ class OptinCampaign_List extends \WP_List_Table
         );
     }
 
+    /** The other versions in a split test are listed under their campaign, and not counted. */
+    protected function not_a_variant()
+    {
+        return "id NOT IN (SELECT optin_campaign_id FROM {$this->wpdb->prefix}mo_optin_campaignmeta WHERE meta_key = 'split_test_parent' AND meta_value > 0)";
+    }
+
     /**
      * How many campaigns each type tab lists, counted the way get_optin_campaign() lists them
      * (on Lite, only campaigns on Lite templates). One query for all tabs.
@@ -133,7 +139,7 @@ class OptinCampaign_List extends \WP_List_Table
      */
     public function type_counts()
     {
-        $rows = (array)$this->wpdb->get_results("SELECT optin_type, optin_class, COUNT(*) AS n FROM $this->table GROUP BY optin_type, optin_class", 'ARRAY_A');
+        $rows = (array)$this->wpdb->get_results("SELECT optin_type, optin_class, COUNT(*) AS n FROM $this->table WHERE " . $this->not_a_variant() . " GROUP BY optin_type, optin_class", 'ARRAY_A');
 
         $counts = ['' => 0];
         foreach ($rows as $row) {
@@ -441,12 +447,10 @@ class OptinCampaign_List extends \WP_List_Table
     {
         $optin_campaign_id = absint($item['id']);
 
-        OptinCampaignsRepository::is_test_mode($optin_campaign_id) ? $class = 'mo-test-mode' : null;
-
         // if this optin has a child optin as ab split test variant, add them beneath the parent.
         $variant_ids = OptinCampaignsRepository::get_split_test_variant_ids($optin_campaign_id);
 
-        $class = '';
+        $class = OptinCampaignsRepository::is_test_mode($optin_campaign_id) ? 'mo-test-mode' : '';
 
         echo "<tr class='$class'>";
         $this->single_row_columns($item);
@@ -711,7 +715,8 @@ class OptinCampaign_List extends \WP_List_Table
             'reset_stat'    => [
                 'title' => __('Set views and subscribers back to zero', 'mailoptin'),
                 'href'  => self::_optin_campaign_reset_stat_url($optin_campaign_id),
-                'label' => __('Reset stats', 'mailoptin')
+                'label' => __('Reset stats', 'mailoptin'),
+                'class' => 'mo-delete-prompt'
             ],
             'clear_cookies' => [
                 'title' => __('Show it again in this browser, as if you had never closed it', 'mailoptin'),
@@ -802,15 +807,7 @@ class OptinCampaign_List extends \WP_List_Table
             )
         );
 
-        $optin_campaigns = $this->get_optin_campaign($per_page, $current_page, $optin_type);
-
-        foreach ($optin_campaigns as $key => $optin_campaign) {
-            if (OptinCampaignsRepository::is_split_test_variant($optin_campaign['id'])) {
-                unset($optin_campaigns[$key]);
-            }
-        }
-
-        $this->items = $optin_campaigns;
+        $this->items = $this->get_optin_campaign($per_page, $current_page, $optin_type);
     }
 
     public function process_actions()
@@ -925,7 +922,7 @@ class OptinCampaign_List extends \WP_List_Table
 
         if ('bulk-delete' === $this->current_action()) {
             check_admin_referer('bulk-optin_forms');
-            $delete_ids = array_map('absint', $_POST['optin_campaign_id']);
+            $delete_ids = array_map('absint', (array)($_POST['optin_campaign_id'] ?? []));
             // loop over the array of record IDs and delete them
             foreach ($delete_ids as $id) {
                 OptinCampaignsRepository::delete_optin_campaign($id);
@@ -933,17 +930,17 @@ class OptinCampaign_List extends \WP_List_Table
 
             do_action('mo_optin_after_bulk_delete', $delete_ids);
 
-            \MailOptin\Core\do_admin_redirect(esc_url_raw(add_query_arg()));
+            \MailOptin\Core\do_admin_redirect(esc_url_raw(MAILOPTIN_OPTIN_CAMPAIGNS_SETTINGS_PAGE));
         }
 
         if ('bulk-clear-cookies' === $this->current_action()) {
             check_admin_referer('bulk-optin_forms');
-            $ids = array_map('absint', $_POST['optin_campaign_id']);
+            $ids = array_map('absint', (array)($_POST['optin_campaign_id'] ?? []));
             // loop over the array of campaign IDs and deactivate them
             foreach ($ids as $id) {
                 self::clear_cookie($id);
             }
-            \MailOptin\Core\do_admin_redirect(esc_url_raw(add_query_arg()));
+            \MailOptin\Core\do_admin_redirect(esc_url_raw(MAILOPTIN_OPTIN_CAMPAIGNS_SETTINGS_PAGE));
         }
     }
 

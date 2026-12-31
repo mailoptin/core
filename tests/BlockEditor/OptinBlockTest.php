@@ -43,6 +43,7 @@ class OptinBlockTest extends WP_UnitTestCase
             'oldest block, numeric' => ['{"id":"12"}', 'optin:12'],
             'both: "optin" wins'    => ['{"optin":"SpanishOpt","id":"EnglishOpt"}', 'optin:SpanishOpt'],
             'no optin chosen'       => ['', ''],
+            'old empty choice'      => ['{"id":"––––"}', ''],
         ];
     }
 }

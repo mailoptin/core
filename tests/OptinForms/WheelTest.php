@@ -82,7 +82,7 @@ class WheelTest extends WP_UnitTestCase
 
     public function test_the_odds_line_is_worked_out_from_the_chances()
     {
-        $s = function ($win, $lose) { return [['type' => 'code', 'chance' => $win], ['type' => 'none', 'chance' => $lose]]; };
+        $s = function ($win, $lose) { return [['type' => 'code', 'code' => 'TEN', 'chance' => $win], ['type' => 'none', 'chance' => $lose]]; };
 
         $this->assertSame('9 in 10 spins win a prize.', Wheel::odds_line($s(90, 10)));
         $this->assertSame('1 in 10 spins wins a prize.', Wheel::odds_line($s(10, 90)));

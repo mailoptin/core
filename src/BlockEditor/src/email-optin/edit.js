@@ -18,7 +18,8 @@ import ServerSideRender from '@wordpress/server-side-render';
 import {useEffect} from '@wordpress/element';
 
 // Blocks used to keep the optin in "id", as its numeric ID and later as its UUID.
-const getOptin = ({id, optin}) => optin || (moBlockOptinCampaigns.idToUuid || {})[id] || id;
+// The select's empty choice used to be saved as "––––".
+const getOptin = ({id, optin}) => optin || (moBlockOptinCampaigns.idToUuid || {})[id] || (id === '––––' ? undefined : id);
 
 const optin_options = Object.entries(moBlockOptinCampaigns.optins).map(([id, label]) => {
     return {label, value: id}

@@ -1113,7 +1113,7 @@ abstract class AbstractOptinTheme extends AbstractOptinForm
                             $html .= $atts['tag_end'];
                             break;
                         case 'hidden':
-                            $value = moVar($field, 'hidden_value', '', true);
+                            $value = esc_attr(moVar($field, 'hidden_value', '', true));
                             $html  .= $atts['tag_start'];
                             $html  .= "<input $data_attr id=\"$id\" class=\"$class\" style=\"display:none\" type=\"hidden\" value=\"$value\" name=\"$field_id\" $attributeString>";
                             $html  .= $atts['tag_end'];
@@ -1238,7 +1238,8 @@ abstract class AbstractOptinTheme extends AbstractOptinForm
 
                             $integration_email_list = ConnectionsRepository::connection_email_list($integration);
 
-                            if (empty($integration) || empty($integration_email_list)) return '';
+                            // Only this field is left out.
+                            if (empty($integration) || empty($integration_email_list)) break;
 
                             $options         = moVar($field, 'list_subscription_lists', [], true);
                             $alignment_style = sprintf("text-align: %s;", moVar($field, 'list_subscription_alignment', 'left', true));

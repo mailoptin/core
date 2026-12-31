@@ -107,38 +107,30 @@ class TwoStep
     }
 
     /**
-     * One more, counted in SQL so two at once aren't lost: the first count inserts the row only if none
-     * exists, in one statement, so two first counts can't make two rows.
+     * One more, counted in SQL so two at once aren't lost. The first count makes the row, one request at a
+     * time: the table has no unique key that would stop two first counts from making two rows.
      */
     public static function add_count($optin_campaign_id, $meta_key)
     {
         global $wpdb;
 
-        $table   = $wpdb->optin_campaignmeta;
-        $updated = $wpdb->query($wpdb->prepare(
+        $table   = $wpdb->prefix . 'mo_optin_campaignmeta';
+        $add_one = $wpdb->prepare(
             "UPDATE $table SET meta_value = meta_value + 1 WHERE optin_campaign_id = %d AND meta_key = %s",
             $optin_campaign_id,
             $meta_key
-        ));
+        );
 
-        if ( ! $updated) {
-            $inserted = $wpdb->query($wpdb->prepare(
-                "INSERT INTO $table (optin_campaign_id, meta_key, meta_value) SELECT %d, %s, '1' FROM DUAL
-                 WHERE NOT EXISTS (SELECT 1 FROM (SELECT meta_id FROM $table WHERE optin_campaign_id = %d AND meta_key = %s) AS existing)",
-                $optin_campaign_id,
-                $meta_key,
-                $optin_campaign_id,
-                $meta_key
-            ));
+        if ( ! $wpdb->query($add_one)) {
+            $lock = 'mo_count_' . md5(DB_NAME . $table . $optin_campaign_id . $meta_key);
+            $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 3)', $lock));
 
-            // Another request inserted it first: count on that row.
-            if ( ! $inserted) {
-                $wpdb->query($wpdb->prepare(
-                    "UPDATE $table SET meta_value = meta_value + 1 WHERE optin_campaign_id = %d AND meta_key = %s",
-                    $optin_campaign_id,
-                    $meta_key
-                ));
+            // Another request may have made it while this one waited.
+            if ( ! $wpdb->query($add_one)) {
+                $wpdb->insert($table, ['optin_campaign_id' => $optin_campaign_id, 'meta_key' => $meta_key, 'meta_value' => '1'], ['%d', '%s', '%s']);
             }
+
+            $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock));
         }
 
         wp_cache_delete($optin_campaign_id, 'optin_campaign_meta');

@@ -22,7 +22,7 @@
             action: 'mailoptin_customizer_optin_map_custom_field',
             optin_campaign_id: mailoptin_optin_campaign_id,
             custom_field_mappings: $("input[data-customize-setting-link*='[custom_field_mappings]']").val(),
-            integration_index: parent.data('integration-index'),
+            integration_index: parent.attr('data-integration-index'),
             connect_service: $("select[name='connection_service']", parent).val(),
             list_id: $("select[name='connection_email_list']", parent).val(),
             custom_fields: $('.mo-fields-save-field').val(),
@@ -49,7 +49,7 @@
     var save_field_mapping_data = function (parent) {
         var cache = $("input[data-customize-setting-link*='[custom_field_mappings]']"),
             existing_data_store = cache.val(),
-            index = parent.data('integration-index'),
+            index = parent.attr('data-integration-index'),
             data_store = [];
 
         if (typeof existing_data_store !== 'undefined') {

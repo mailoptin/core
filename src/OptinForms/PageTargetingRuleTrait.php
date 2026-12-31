@@ -58,11 +58,10 @@ trait PageTargetingRuleTrait
          */
         $post_id = is_singular() || is_front_page() ? get_queried_object_id() : 0;
 
-        if ( ! $post_id) {
-            if ('page' == get_option('show_on_front')) {
-                $post_id = get_option('page_for_posts');
-            }
-        }
+        // The blog and the shop are lists, each with a page of its own. Archives, search results and 404 pages
+        // have none.
+        if ( ! $post_id && is_home() && 'page' == get_option('show_on_front')) $post_id = (int)get_option('page_for_posts');
+        if ( ! $post_id && function_exists('is_shop') && is_shop()) $post_id = max(0, (int)wc_get_page_id('shop'));
 
         /** @var array $post_categories categories of current post */
         $post_categories = wp_get_post_categories($post_id);
@@ -71,7 +70,7 @@ trait PageTargetingRuleTrait
         $post_tags = wp_get_post_tags($post_id, ['fields' => 'ids']);
 
         /** @var string $post_post_type post type of current post */
-        $post_post_type = get_post_type($post_id);
+        $post_post_type = $post_id ? get_post_type($post_id) : '';
 
         /**
          * IDs that count as the current post, e.g. its translations in a multilingual plugin,
@@ -101,7 +100,7 @@ trait PageTargetingRuleTrait
             }
 
             // if current page should never contain optin, return false.
-            if ( ! empty($pages_never_load) && is_page($post_id) && self::page_targeting_ids_match($post_ids, $pages_never_load)) {
+            if ( ! empty($pages_never_load) && self::page_targeting_ids_match($post_ids, $pages_never_load)) {
                 return false;
             }
 
@@ -153,7 +152,7 @@ trait PageTargetingRuleTrait
         }
 
         // if current page should never contain optin, return false.
-        if ( ! empty($pages_never_load) && is_page($post_id) && self::page_targeting_ids_match($post_ids, $pages_never_load)) {
+        if ( ! empty($pages_never_load) && self::page_targeting_ids_match($post_ids, $pages_never_load)) {
             return false;
         }
 

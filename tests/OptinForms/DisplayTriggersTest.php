@@ -93,7 +93,7 @@ class DisplayTriggersTest extends WP_UnitTestCase
         $this->assertArrayHasKey('launcher', $this->config('lightbox', ['launcher_status' => true]));
         $this->assertArrayNotHasKey('launcher', $this->config('inpost', ['launcher_status' => true], 'NoticeBox'));
         $this->assertArrayNotHasKey('launcher', $this->config('sidebar', ['launcher_status' => true], 'SimpleNotice'));
-        $this->assertSame('Get 10% off', $this->config('lightbox', ['launcher_status' => true, 'launcher_text' => '   '])['launcher']['text'], 'Empty text: the default.');
+        $this->assertSame('Subscribe', $this->config('lightbox', ['launcher_status' => true, 'launcher_text' => '   '])['launcher']['text'], 'Empty text: the default.');
     }
 
     public function test_without_premium_neither_is_sent()

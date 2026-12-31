@@ -884,7 +884,7 @@ class CustomizerSettings extends AbstractCustomizer
                     'transport' => 'refresh',
                 ),
                 'launcher_text'                   => array(
-                    'default'           => apply_filters('mo_optin_form_launcher_text', __('Get 10% off', 'mailoptin')),
+                    'default'           => apply_filters('mo_optin_form_launcher_text', __('Subscribe', 'mailoptin')),
                     'type'              => 'option',
                     'transport'         => 'refresh',
                     'sanitize_callback' => 'sanitize_text_field',

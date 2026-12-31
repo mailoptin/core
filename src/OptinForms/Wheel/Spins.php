@@ -149,6 +149,14 @@ class Spins
         return self::update($id, ['prize_type' => 'none']);
     }
 
+    /** Undoes reserve(), when the spin doesn't go through. */
+    public static function release($id)
+    {
+        global $wpdb;
+
+        return $wpdb->delete(self::table(), ['id' => absint($id)]);
+    }
+
     public static function update($id, $data)
     {
         global $wpdb;
