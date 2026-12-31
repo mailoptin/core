@@ -55,7 +55,7 @@
         if (typeof existing_data_store !== 'undefined') {
             try {
                 data_store = JSON.parse(existing_data_store);
-                if (!$.isArray(data_store)) data_store = [];
+                if (!Array.isArray(data_store)) data_store = [];
             } catch {
             }
         }

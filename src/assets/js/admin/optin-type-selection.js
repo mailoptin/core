@@ -1,5 +1,5 @@
 (function ($) {
-    $(document).ready(function () {
+    $(function () {
         // The objective picked above the templates ("" for All); kept when the optin type changes.
         var objective = '';
 

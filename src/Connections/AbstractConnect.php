@@ -11,6 +11,7 @@ use MailOptin\Core\PluginSettings\Settings;
 
 use function MailOptin\Core\is_valid_data;
 use function MailOptin\Core\moVar;
+use function MailOptin\Core\protect_folder;
 
 abstract class AbstractConnect
 {
@@ -245,6 +246,40 @@ abstract class AbstractConnect
     }
 
     /**
+     * Where an integration's optin errors are logged. The logs hold what integrations replied, which can
+     * include subscribers' details, so the file name can't be guessed.
+     *
+     * @param string $filename log file name.
+     *
+     * @return string
+     */
+    public static function optin_error_log_path($filename)
+    {
+        $filename = sanitize_file_name($filename);
+
+        return MAILOPTIN_OPTIN_ERROR_LOG . $filename . '-' . wp_hash('optin-error-log-' . $filename) . '.log';
+    }
+
+    /**
+     * Close the log folder to the web and rename logs saved under the plain names used before.
+     */
+    public static function secure_optin_error_logs()
+    {
+        if ( ! is_dir(MAILOPTIN_OPTIN_ERROR_LOG)) return;
+
+        protect_folder(MAILOPTIN_OPTIN_ERROR_LOG);
+
+        foreach ((array)glob(MAILOPTIN_OPTIN_ERROR_LOG . '*.log') as $file) {
+
+            if (preg_match('/-[0-9a-f]{32}\.log$/', $file)) continue;
+
+            $new_file = self::optin_error_log_path(basename($file, '.log'));
+
+            file_exists($new_file) ? unlink($file) : rename($file, $new_file);
+        }
+    }
+
+    /**
      * get email service/connect specific optin error log.
      *
      * @param string $filename log file name.
@@ -253,7 +288,7 @@ abstract class AbstractConnect
      */
     public static function get_optin_error_log($filename = 'error')
     {
-        $error_log_file = MAILOPTIN_OPTIN_ERROR_LOG . $filename . '.log';
+        $error_log_file = self::optin_error_log_path($filename);
 
         // Return an empty string if the file does not exist
         if ( ! file_exists($error_log_file)) {
@@ -304,7 +339,7 @@ abstract class AbstractConnect
      */
     public static function has_optin_error_log($filename = 'error')
     {
-        $error_log_file = MAILOPTIN_OPTIN_ERROR_LOG . $filename . '.log';
+        $error_log_file = self::optin_error_log_path($filename);
 
         if (file_exists($error_log_file)) {
             return true;
@@ -324,20 +359,18 @@ abstract class AbstractConnect
      */
     public static function save_optin_error_log($message, $filename = 'error', $optin_campaign_id = null, $optin_campaign_type = null)
     {
+        // some integrations pass the API's reply as is, or nothing when the reply has no message.
+        if ( ! is_string($message)) $message = is_null($message) ? '' : (string)wp_json_encode($message);
+
         // Lets the Submissions screen show why a submission didn't reach the integration.
         do_action('mo_optin_error_logged', $message, $filename, $optin_campaign_id);
 
         // skip api keys not found errors.
         if (preg_match('/not found\.$/', $message)) return false;
 
-        $error_log_folder = MAILOPTIN_OPTIN_ERROR_LOG;
+        protect_folder(MAILOPTIN_OPTIN_ERROR_LOG);
 
-        // does bugs folder exist? if NO, create it.
-        if ( ! file_exists($error_log_folder)) {
-            mkdir($error_log_folder, 0755);
-        }
-
-        $response = error_log(current_time('mysql') . ': ' . $message . "\r\n", 3, "{$error_log_folder}{$filename}.log");
+        $response = error_log(current_time('mysql') . ': ' . $message . "\r\n", 3, self::optin_error_log_path($filename));
 
         self::send_optin_error_email($optin_campaign_id, $message, $optin_campaign_type);
 

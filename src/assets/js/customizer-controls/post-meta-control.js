@@ -15,7 +15,7 @@ wp.customize.controlConstructor['mailoptin-post-meta'] = wp.customize.Control.ex
 
         var add = function () {
             var input = control.container.find('.mo-post-meta-add input');
-            var name = $.trim(input.val()).replace(/[^A-Za-z0-9_\-]/g, '').substring(0, 100);
+            var name = input.val().trim().replace(/[^A-Za-z0-9_\-]/g, '').substring(0, 100);
 
             if (!name) return;
 

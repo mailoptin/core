@@ -257,7 +257,7 @@ class Carts
         wp_register_script('mailoptin-cart-email', '', ['jquery'], MAILOPTIN_VERSION_NUMBER, true);
         wp_enqueue_script('mailoptin-cart-email');
         wp_add_inline_script('mailoptin-cart-email', sprintf(
-            '(function($){var last="";$(document).on("change","#billing_email,#email",function(){var v=$.trim(this.value);if(!v||v===last||!/^\S+@\S+\.\S+$/.test(v))return;last=v;$.post(%s,{action:"mo_cart_email",nonce:%s,email:v});});})(jQuery);',
+            '(function($){var last="";$(document).on("change","#billing_email,#email",function(){var v=this.value.trim();if(!v||v===last||!/^\S+@\S+\.\S+$/.test(v))return;last=v;$.post(%s,{action:"mo_cart_email",nonce:%s,email:v});});})(jQuery);',
             wp_json_encode(admin_url('admin-ajax.php')),
             wp_json_encode(wp_create_nonce('mo_cart_email'))
         ));
