@@ -9,6 +9,9 @@
   "description": "Display embeddable optin campaign",
   "example": {},
   "attributes": {
+    "optin": {
+      "type": "string"
+    },
     "id": {
       "type": "string"
     }
