@@ -158,7 +158,7 @@ trait TemplateTrait
             return false;
         }
 
-        $bucket = PostMetaFields::render($post, $post_metas);
+        $bucket = PostMetaFields::render($post, apply_filters('mo_email_automation_post_details', PostMetaFields::parse($post_metas), (int)$this->email_campaign_id));
 
         if (empty($bucket)) return '';
 

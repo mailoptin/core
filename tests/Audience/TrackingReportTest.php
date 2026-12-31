@@ -142,4 +142,30 @@ class TrackingReportTest extends TrackingTest
         $this->assertArrayNotHasKey($untracked, Activity::sent_campaigns());
         $this->assertSame(['unsubscribed'], array_keys(Campaign_Report::groups($untracked)));
     }
+
+    public function test_the_sent_time_and_first_day_are_the_sites()
+    {
+        global $wpdb;
+        $this->engaged();
+        $log   = $wpdb->prefix . \MailOptin\Core\Core::campaign_log_table_name;
+        $queue = \MailOptin\Core\Repositories\SendQueueRepository::table();
+        $_GET  = ['report' => $this->log_id];
+
+        foreach (['America/Los_Angeles' => ['December 21, 2026 3:24 pm', 'Dec 21'], 'Asia/Tokyo' => ['December 22, 2026 8:24 am', 'Dec 22']] as $zone => $shown) {
+            update_option('timezone_string', $zone);
+            // The campaign finished, by the site's clock, two days after its first email.
+            $wpdb->update($log, ['status_time' => '2026-12-24 12:00:00'], ['id' => $this->log_id]);
+            $wpdb->query("UPDATE $queue SET sent_at = '2026-12-21 23:24:00'");
+
+            $html = Campaign_Report::html();
+            $this->assertStringContainsString('Sent ' . $shown[0], $html, $zone);
+            $this->assertMatchesRegularExpression('#mo-axis"><span>' . $shown[1] . '</span>#', $html, $zone);
+
+            // Its queue is cleared after a while.
+            $wpdb->query("UPDATE $queue SET sent_at = NULL");
+            $this->assertStringContainsString('Sent December 24, 2026 12:00 pm', Campaign_Report::html(), $zone);
+        }
+
+        $_GET = [];
+    }
 }

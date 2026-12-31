@@ -50,6 +50,11 @@ abstract class AbstractTriggers implements TriggerInterface
      */
     public function save_campaign_log($email_campaign_id, $subject, $content_html, $content_text = '')
     {
+        // The template was titled with the campaign's internal name; the web version shows it in the browser tab.
+        $content_html = preg_replace_callback('#<title>.*?</title>#is', function () use ($subject) {
+            return '<title>' . esc_html($subject) . '</title>';
+        }, $content_html, 1);
+
         $content_text = empty($content_text) ? \MailOptin\Core\html_to_text($content_html) : $content_text;
 
         $campaign = new CampaignLog(

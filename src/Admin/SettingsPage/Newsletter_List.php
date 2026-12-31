@@ -2,6 +2,7 @@
 
 namespace MailOptin\Core\Admin\SettingsPage;
 
+use MailOptin\Core\Audience\Sources\Sources;
 use MailOptin\Core\Core;
 use MailOptin\Core\Repositories\EmailCampaignMeta;
 use MailOptin\Core\EmailCampaigns\Newsletter\Broadcasts;
@@ -156,11 +157,23 @@ class Newsletter_List extends \WP_List_Table
             $segment = absint(Broadcasts::get($email_campaign_id, SegmentsRepository::SEGMENT_SETTING));
             $name    = $segment ? (SegmentsRepository::get($segment)['name'] ?? '') : '';
             $detail  = '' !== $name ? sprintf(__('%s segment', 'mailoptin'), $name) : __('Everyone in the list', 'mailoptin');
+
+            // Customers, users or members, with a list or instead of one.
+            $sources = array_map(function ($chosen) {
+                $source = Sources::get($chosen['source']);
+
+                return '' === $chosen['option'] ? $source->label() : sprintf('%s: %s', $source->label(), $source->options()[$chosen['option']] ?? $chosen['option']);
+            }, Sources::campaign_selection(Broadcasts::get($email_campaign_id, Sources::CAMPAIGN_SETTING)));
+
+            if ($sources) {
+                $label = implode(', ', array_merge('' === $list ? [] : [$label], $sources));
+                if ('' === $list && '' === $name) $detail = '';
+            }
         } else {
             $detail = ConnectionsRepository::get_connections('email_campaign')[$connection] ?? $connection;
         }
 
-        return esc_html($label) . '<br><span class="description">' . esc_html($detail) . '</span>';
+        return esc_html($label) . ('' === $detail ? '' : '<br><span class="description">' . esc_html($detail) . '</span>');
     }
 
     public function column_status($item)

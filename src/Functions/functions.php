@@ -78,16 +78,33 @@ function limit_text($text, $limit = 150)
 
     $text = strip_shortcodes(strip_tags(stripslashes($text), $tags));
 
-    if (str_word_count($text, 0) > $limit) {
+    // Only the words people read count: not tags, their attributes or CSS.
+    $parts   = preg_split('#(<style\b.*?</style\s*>|<[^>]*>)#is', $text, -1, PREG_SPLIT_DELIM_CAPTURE);
+    $visible = implode(' ', array_filter($parts, function ($i) { return $i % 2 === 0; }, ARRAY_FILTER_USE_KEY));
+
+    if (preg_match_all('/\S+/', $visible) > $limit) {
 
         $ellipsis = apply_filters('mailoptin_limit_text_ellipsis', '. . .');
 
-        $words = str_word_count($text, 2);
-        $pos   = array_keys($words);
-        $text  = substr($text, 0, $pos[$limit]) . $ellipsis;
+        $text = '';
+        $left = $limit;
 
-        // when truncated text ends with malfunctioned link eg <a href="https://hello.com, <img src="http://hey.com/img.png, remove them
-        $text = preg_replace(sprintf("/<(img|a|em|hr|div)[^>]+(%s)/", preg_quote($ellipsis, '/')), '$2', $text);
+        foreach ($parts as $i => $part) {
+            if ($i % 2 === 0) {
+                $count = preg_match_all('/\S+/', $part, $words, PREG_OFFSET_CAPTURE);
+
+                // The last word to keep is in this part.
+                if ($count >= $left) {
+                    list($word, $at) = $words[0][$left - 1];
+                    $text .= substr($part, 0, $at + strlen($word)) . ' ' . $ellipsis;
+                    break;
+                }
+
+                $left -= $count;
+            }
+
+            $text .= $part;
+        }
 
         // Only apply ensure_valid_html if the filter is explicitly enabled
         if (apply_filters('mo_email_campaign_ensure_valid_html', false)) {
@@ -132,9 +149,9 @@ function ensure_valid_html($content, $ellipsis)
 function close_tags($content)
 {
     /** @see https://stackoverflow.com/a/3810341/2648410 */
-    preg_match_all('#<(?!meta|img|br|hr|input\b)\b([a-z]+)(?: .*)?(?<![/|/ ])>#iU', $content, $result);
+    preg_match_all('#<(?!meta|img|br|hr|input\b)\b([a-z]+[1-6]?)(?: .*)?(?<![/|/ ])>#iU', $content, $result);
     $openedtags = $result[1];
-    preg_match_all('#</([a-z]+)>#iU', $content, $result);
+    preg_match_all('#</([a-z]+[1-6]?)>#iU', $content, $result);
     $closedtags = $result[1];
     $len_opened = count($openedtags);
     if (count($closedtags) == $len_opened) {

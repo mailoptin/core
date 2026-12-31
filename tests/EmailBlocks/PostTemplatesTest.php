@@ -497,4 +497,82 @@ class PostTemplatesTest extends \WP_UnitTestCase
 
         $this->assertDoesNotMatchRegularExpression('/border-left:\s*1px solid #ddd6c8/i', $this->make('Folio', ER::POSTS_EMAIL_DIGEST, ['column_count' => '3']));
     }
+
+    /** Wide images in a post's text or a Text block fit their column, in Outlook too (it ignores max-width). */
+    public function test_wide_images_fit()
+    {
+        $content = '<figure class="wp-block-image"><img src="https://example.com/a-1600x900.jpg" alt="" class="wp-image-9"/></figure>'
+            . '<p><img src="https://example.com/b.jpg" width="1200" height="800" style="border:0"></p>'
+            . '<p><img src="https://example.com/smile.png" width="16" height="16" style="height:1em"></p>';
+
+        foreach ($this->posts as $post) $post->post_content = $content;
+        $element = [['id' => 'a', 'type' => 'text', 'settings' => ['text_content' => $content, 'text_as_typed' => true]]];
+
+        foreach (['Folio', 'Ledger', 'Letter', 'Spotlight', 'Shelf', 'Market'] as $template) {
+            $new  = ER::add_email_campaign("New $template" . uniqid(), ER::NEW_PUBLISH_POST, $template);
+            $dig  = ER::add_email_campaign("Digest $template" . uniqid(), ER::POSTS_EMAIL_DIGEST, $template);
+            $cast = ER::add_email_campaign("Broadcast $template" . uniqid(), ER::NEWSLETTER, $template);
+            foreach ([$new, $dig] as $id) ER::update_settings_by_id($id, ['post_content_length' => 0]);
+            ER::update_settings_by_id($cast, ['email_newsletter_content' => wp_json_encode($element)]);
+
+            $emails = [
+                'new post'  => (new NewPostTemplatify($new, $this->posts[0]))->forge(),
+                'digest'    => (new DigestTemplatify($dig, $this->posts))->forge(),
+                'broadcast' => (new \MailOptin\Core\EmailCampaigns\Newsletter\Templatify($cast))->forge(),
+            ];
+
+            foreach ($emails as $type => $html) {
+                preg_match_all('#<img[^>]*example\.com/(a-1600x900|b|smile)\.[^>]*>#', $html, $images);
+                $this->assertGreaterThanOrEqual(3, count($images[0]), "$template, $type");
+
+                foreach ($images[0] as $i => $img) {
+                    $this->assertMatchesRegularExpression('/max-width:\s*100%/', $img, "$template, $type");
+                    preg_match('/width="(\d+)"/', $img, $width);
+
+                    if ('smile' === $images[1][$i]) {
+                        $this->assertSame('16', $width[1]);
+                        $this->assertMatchesRegularExpression('/height:\s*1em/', $img);
+                    } else {
+                        $this->assertLessThanOrEqual(600, (int)$width[1], "$template, $type");
+                        $this->assertGreaterThan(100, (int)$width[1], "$template, $type");
+                        $this->assertMatchesRegularExpression('/height:\s*auto/', $img);
+                        $this->assertStringNotContainsString('height="', $img);
+                    }
+                }
+            }
+        }
+    }
+
+    /** A digest and a new-post email can be drawn in the same request, as when one cron run sends both. */
+    public function test_a_digests_length_is_its_own()
+    {
+        $words = function ($type, $template) {
+            return (int)ER::get_merged_customizer_value(ER::add_email_campaign($template . uniqid(), $type, $template), 'post_content_length');
+        };
+
+        foreach (['Lucid' => 60, 'Folio' => 30] as $template => $length) $this->assertNotSame('', $this->make($template, ER::POSTS_EMAIL_DIGEST));
+
+        $this->assertSame(150, $words(ER::NEW_PUBLISH_POST, 'Lucid'));
+        $this->assertSame(150, $words(ER::NEW_PUBLISH_POST, 'Folio'));
+        $this->assertSame(60, $words(ER::POSTS_EMAIL_DIGEST, 'Lucid'));
+        $this->assertSame(30, $words(ER::POSTS_EMAIL_DIGEST, 'Folio'));
+    }
+
+    public function test_an_image_with_a_smaller_width_of_its_own_keeps_it()
+    {
+        $fit = function ($attributes) { return \MailOptin\Core\EmailBlocks\Mjml::fit_images("<img $attributes>", 600); };
+
+        // As wide as the author's limit, and narrower where there's less room. Outlook goes by the attribute.
+        $limited = '<img style="max-width:300px;width:300px;max-width:100%;height:auto;" width="300" src="a-1600x900.jpg">';
+        $this->assertSame($limited, $fit('src="a-1600x900.jpg" style="max-width:300px"'));
+        $this->assertSame(str_replace('max-width:300px;', 'width:100%;max-width:300px;', $limited), $fit('src="a-1600x900.jpg" style="width:100%;max-width:300px"'));
+
+        // Its size isn't known: the limit is all there is to go by.
+        $this->assertSame('<img style="max-width:300px;height:auto;" src="a.jpg">', $fit('src="a.jpg" style="max-width:300px"'));
+
+        // A limit that makes no difference.
+        $this->assertStringContainsString('max-width:300px;max-width:100%;', $fit('src="a.jpg" width="200" style="max-width:300px"'));
+        $this->assertStringContainsString('max-width:300px;max-width:100%;', $fit('src="a.jpg" style="width:150px;max-width:300px"'));
+        $this->assertStringContainsString('width="600"', $fit('src="a-1600x900.jpg" style="max-width:900px"'));
+    }
 }

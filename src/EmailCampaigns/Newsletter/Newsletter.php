@@ -94,7 +94,8 @@ class Newsletter extends AbstractTriggers
         $campaign            = $this->CampaignLogRepository->getById($campaign_log_id);
         $connection_instance = ConnectionFactory::make($this->connection_service($email_campaign_id));
 
-        $response = $connection_instance->send_newsletter(
+        // False when its integration is gone: that is a failed send.
+        $response = ! $connection_instance ? [] : $connection_instance->send_newsletter(
             $email_campaign_id,
             $campaign_log_id,
             $campaign->title,

@@ -356,9 +356,10 @@ CSS;
      */
     public function get_template_logo()
     {
-        $logo_id = $this->get_customizer_value('header_logo');
+        // The Customizer saves the image's ID; the email editor an address when the image isn't in this library.
+        $logo = $this->get_customizer_value('header_logo');
 
-        return wp_get_attachment_url($logo_id);
+        return is_numeric($logo) ? wp_get_attachment_url($logo) : esc_url($logo);
     }
 
 
