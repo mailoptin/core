@@ -38,7 +38,7 @@ class LicenseUpgrader
 
     public function add_menu($tabs)
     {
-        $tabs[-1] = ['id' => 'license', 'url' => add_query_arg(['view' => 'license'], MAILOPTIN_SETTINGS_SETTINGS_PAGE), 'label' => esc_html__('License', 'wp-user-avatar')];
+        $tabs[-1] = ['id' => 'license', 'url' => add_query_arg(['view' => 'license'], MAILOPTIN_SETTINGS_SETTINGS_PAGE), 'label' => esc_html__('License', 'mailoptin')];
 
         return $tabs;
     }
@@ -47,7 +47,7 @@ class LicenseUpgrader
     {
         add_action('wp_cspa_main_content_area', array($this, 'admin_page_callback'), 10, 2);
 
-        $instance = Custom_Settings_Page_Api::instance([], 'mailoptin_license', esc_html__('License', 'wp-user-avatar'));
+        $instance = Custom_Settings_Page_Api::instance([], 'mailoptin_license', esc_html__('License', 'mailoptin'));
         $instance->remove_white_design();
         $instance->remove_h2_header();
         $instance->build(true);
@@ -78,7 +78,7 @@ class LicenseUpgrader
         <div class="mailoptin-lite-license-wrap">
             <p style="font-size: 110%;">
                 <?php
-                esc_html_e('You\'re using MailOptin Lite - no license needed. Enjoy! 😊', 'wp-user-avatar');
+                esc_html_e('You\'re using MailOptin Lite - no license needed. Enjoy! 😊', 'mailoptin');
                 ?>
             </p>
 
@@ -89,7 +89,7 @@ class LicenseUpgrader
                         /* translators: %1$s Opening anchor tag, do not translate. %2$s Closing anchor tag, do not translate. */
                                 __(
                                         'Already purchased? Simply %1$sretrieve your license key%2$s and enter it below to connect with MailOptin Pro.',
-                                        'wp-user-avatar'
+                                        'mailoptin'
                                 ),
                                 sprintf(
                                         '<a href="%s" target="_blank" rel="noopener noreferrer">',
@@ -114,10 +114,10 @@ class LicenseUpgrader
                 <button
                         class="button button-secondary mailoptin-license-button"
                         id="mailoptin-connect-license-submit"
-                        data-connecting="<?php esc_attr_e('Connecting...', 'wp-user-avatar'); ?>"
-                        data-connect="<?php esc_attr_e('Unlock Premium Features', 'wp-user-avatar'); ?>"
+                        data-connecting="<?php esc_attr_e('Connecting...', 'mailoptin'); ?>"
+                        data-connect="<?php esc_attr_e('Unlock Premium Features', 'mailoptin'); ?>"
                 >
-                    <?php esc_html_e('Unlock Premium Features', 'wp-user-avatar'); ?>
+                    <?php esc_html_e('Unlock Premium Features', 'mailoptin'); ?>
                 </button>
 
                 <input type="hidden" name="mailoptin-action" value="mailoptin-connect"/>
@@ -130,7 +130,7 @@ class LicenseUpgrader
                 <div class="mailoptin-settings-upgrade__inner">
                     <span class="dashicons dashicons-unlock" style="font-size: 40px; width: 40px; height: 50px;"></span>
                     <h3>
-                        <?php esc_html_e('Unlock Powerful Premium Features', 'wp-user-avatar'); ?>
+                        <?php esc_html_e('Unlock Powerful Premium Features', 'mailoptin'); ?>
                     </h3>
 
                     <ul>
@@ -224,7 +224,7 @@ class LicenseUpgrader
                     </ul>
 
                     <a href="https://mailoptin.io/pricing/?utm_source=wp_dashboard&utm_medium=retrieve_license&utm_campaign=lite_license_page" class="button button-primary button-large mailoptin-upgrade-btn mailoptin-upgrade-btn-large" target="_blank" rel="noopener noreferrer">
-                        <?php esc_html_e('Upgrade to MailOptin Premium', 'wp-user-avatar'); ?>
+                        <?php esc_html_e('Upgrade to MailOptin Premium', 'mailoptin'); ?>
                     </a>
                 </div>
 
@@ -239,11 +239,11 @@ class LicenseUpgrader
                             /* translators: %1$s Opening anchor tag, do not translate. %2$s Closing anchor tag, do not translate. */
                                     __(
                                             '<strong>Bonus</strong>: Loyal MailOptin Lite users get <u>10%% off</u> regular price using the coupon code <u>10PERCENTOFF</u>, automatically applied at checkout. %1$sUpgrade to Premium →%2$s',
-                                            'wp-user-avatar'
+                                            'mailoptin'
                                     ),
                                     sprintf(
                                             '<a href="%s" rel="noopener noreferrer" target="_blank">',
-                                            'https://mailoptin.com/pricing/?utm_source=wp_dashboard&utm_medium=retrieve_license&utm_campaign=lite_license_page'
+                                            'https://mailoptin.io/pricing/?utm_source=wp_dashboard&utm_medium=retrieve_license&utm_campaign=lite_license_page'
                                     ),
                                     '</a>'
                             ),
@@ -282,24 +282,24 @@ class LicenseUpgrader
 
         // Check for permissions.
         if ( ! current_user_can('install_plugins')) {
-            wp_send_json_error(['message' => esc_html__('You are not allowed to install plugins.', 'wp-user-avatar')]);
+            wp_send_json_error(['message' => esc_html__('You are not allowed to install plugins.', 'mailoptin')]);
         }
 
         $key = ! empty($_POST['key']) ? sanitize_text_field(wp_unslash($_POST['key'])) : '';
 
         if (empty($key)) {
-            wp_send_json_error(['message' => esc_html__('Please enter your license key to connect.', 'wp-user-avatar')]);
+            wp_send_json_error(['message' => esc_html__('Please enter your license key to connect.', 'mailoptin')]);
         }
 
         if (class_exists('\MailOptin\Libsodium\Libsodium', false)) {
-            wp_send_json_error(['message' => esc_html__('Only the Lite version can be upgraded.', 'wp-user-avatar')]);
+            wp_send_json_error(['message' => esc_html__('Only the Lite version can be upgraded.', 'mailoptin')]);
         }
 
         try {
             // Use cryptographically secure random bytes instead of wp_rand()
             $oth = bin2hex(random_bytes(32));
         } catch (\Exception $e) {
-            wp_send_json_error(['message' => esc_html__('No sources of randomness found on the server.', 'wp-user-avatar')]);
+            wp_send_json_error(['message' => esc_html__('No sources of randomness found on the server.', 'mailoptin')]);
         }
 
         // Store token with timestamp for expiration
@@ -336,7 +336,7 @@ class LicenseUpgrader
                 /* translators: %1$s Opening anchor tag, do not translate. %2$s Closing anchor tag, do not translate. */
                         __(
                                 'Oops! We could not automatically install an upgrade. Please download the plugin from my.mailoptin.io and install it manually.',
-                                'wp-user-avatar'
+                                'mailoptin'
                         )
                 ),
                 [
@@ -383,7 +383,7 @@ class LicenseUpgrader
 
         // Verify token hasn't expired
         if ((time() - $created_at) > self::TOKEN_EXPIRY_SECONDS) {
-            wp_send_json_error(['message' => esc_html__('The connection token has expired. Please try again.', 'wp-user-avatar'), 'code_err' => 'token_expired']);
+            wp_send_json_error(['message' => esc_html__('The connection token has expired. Please try again.', 'mailoptin'), 'code_err' => 'token_expired']);
         }
 
         if ( ! hash_equals($stored_token, $post_oth)) {
@@ -397,7 +397,7 @@ class LicenseUpgrader
 
         // Verify pro not activated.
         if (class_exists('\MailOptin\Libsodium\Libsodium', false)) {
-            wp_send_json_success(esc_html__('Plugin installed & activated.', 'wp-user-avatar'));
+            wp_send_json_success(esc_html__('Plugin installed & activated.', 'mailoptin'));
         }
 
         $creds = request_filesystem_credentials($url, '', false, false, null);
@@ -438,7 +438,7 @@ class LicenseUpgrader
 
         if (empty($license)) {
             wp_send_json_error([
-                    'message'  => esc_html__('You are not licensed.', 'wp-user-avatar'),
+                    'message'  => esc_html__('You are not licensed.', 'mailoptin'),
                     'code_err' => '6'
             ]);
         }
@@ -458,7 +458,7 @@ class LicenseUpgrader
             $activated = activate_plugin($plugin_basename, '', false, true);
 
             if ( ! is_wp_error($activated)) {
-                wp_send_json_success(esc_html__('Plugin installed & activated.', 'wp-user-avatar'));
+                wp_send_json_success(esc_html__('Plugin installed & activated.', 'mailoptin'));
             }
         }
 

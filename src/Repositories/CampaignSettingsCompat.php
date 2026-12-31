@@ -18,7 +18,9 @@ class CampaignSettingsCompat
     public static function init()
     {
         add_action('admin_init', [Settings::class, 'maybe_retry']);
-        add_action('admin_notices', [__CLASS__, 'migration_notice']);
+        add_action('mailoptin_admin_notices', function () {
+            add_action('admin_notices', [__CLASS__, 'migration_notice']);
+        });
 
         foreach ([MO_OPTIN_CAMPAIGN_WP_OPTION_NAME, MO_EMAIL_CAMPAIGNS_WP_OPTION_NAME] as $name) {
             add_filter('pre_option_' . $name, [__CLASS__, 'read'], 10, 2);

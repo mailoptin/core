@@ -13,7 +13,7 @@ class DBUpdates
 {
     public static $instance;
 
-    const DB_VER = 29;
+    const DB_VER = 30;
 
     public function init_options()
     {
@@ -35,6 +35,9 @@ class DBUpdates
         }
 
         try {
+            // The updates change tables, so those come first. Does nothing once installed.
+            RegisterActivation\Base::mo_install();
+
             // update plugin
             $this->update();
         } finally {
@@ -212,9 +215,9 @@ class DBUpdates
 
         $table = $wpdb->prefix . Core::conversions_table_name;
 
-        $sql = "ALTER TABLE $table ADD custom_fields LONGTEXT NULL AFTER email;";
-
-        $wpdb->query($sql);
+        if ( ! $wpdb->get_var("SHOW COLUMNS FROM $table LIKE 'custom_fields'")) {
+            $wpdb->query("ALTER TABLE $table ADD custom_fields LONGTEXT NULL AFTER email;");
+        }
     }
 
     public function update_routine_10()
@@ -273,7 +276,9 @@ class DBUpdates
 
         $table = $wpdb->prefix . Core::conversions_table_name;
 
-        $wpdb->query("ALTER TABLE $table ADD COLUMN meta_data longtext NULL DEFAULT NULL;");
+        if ( ! $wpdb->get_var("SHOW COLUMNS FROM $table LIKE 'meta_data'")) {
+            $wpdb->query("ALTER TABLE $table ADD COLUMN meta_data longtext NULL DEFAULT NULL;");
+        }
     }
 
     public function update_routine_16()
@@ -500,11 +505,7 @@ class DBUpdates
     {
         global $wpdb;
 
-        $subscribers = $wpdb->prefix . Core::subscribers_table_name;
-
-        if ( ! $wpdb->get_var($wpdb->prepare("SHOW INDEX FROM $subscribers WHERE Key_name = %s", 'created_at'))) {
-            $wpdb->query("ALTER TABLE $subscribers ADD KEY created_at (created_at,id)");
-        }
+        $this->add_subscribers_created_at_key();
 
         // Cart recording is on while a cart automation is live; most sites have none.
         add_option(\MailOptin\Core\Automations\Carts::LIVE_OPTION, 0, '', 'yes');
@@ -529,6 +530,42 @@ class DBUpdates
     {
         // Update 22 made the campaign totals table, so it exists by now.
         \MailOptin\Core\Repositories\CampaignActivityRepository::backfill_first_sent();
+    }
+
+    /**
+     * On sites activated without a logged-in admin, the updates ran before the tables were there: submissions
+     * weren't saved, for want of their newer columns.
+     */
+    public function update_routine_30()
+    {
+        $this->repair_tables();
+    }
+
+    /**
+     * Create the tables, columns and keys that are missing. Leaves data and settings alone, unlike running
+     * every update again.
+     */
+    public function repair_tables()
+    {
+        CreateDBTables::make();
+
+        // The updates that only change tables.
+        foreach ([1, 7, 9, 10, 11, 13, 14, 15, 24, 27] as $update) {
+            $this->{"update_routine_$update"}();
+        }
+
+        $this->add_subscribers_created_at_key();
+    }
+
+    protected function add_subscribers_created_at_key()
+    {
+        global $wpdb;
+
+        $subscribers = $wpdb->prefix . Core::subscribers_table_name;
+
+        if ( ! $wpdb->get_var($wpdb->prepare("SHOW INDEX FROM $subscribers WHERE Key_name = %s", 'created_at'))) {
+            $wpdb->query("ALTER TABLE $subscribers ADD KEY created_at (created_at,id)");
+        }
     }
 
     public static function get_instance()

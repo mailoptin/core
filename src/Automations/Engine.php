@@ -1080,7 +1080,7 @@ class Engine
     public static function placeholders(AbstractTrigger $trigger)
     {
         return $trigger->placeholders() + [
-                'store.name' => ['label' => __('Site name', 'mailoptin'), 'value' => function () { return get_bloginfo('name'); }, 'sample' => get_bloginfo('name')],
+                'store.name' => ['label' => __('Site name', 'mailoptin'), 'value' => function () { return wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES); }, 'sample' => wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES)],
                 'store.url'  => ['label' => __('Site address', 'mailoptin'), 'value' => function () { return home_url('/'); }, 'sample' => home_url('/')],
             ];
     }

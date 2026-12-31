@@ -46,7 +46,8 @@ class Base
      */
     public static function mo_install($open_setup_wizard = true)
     {
-        if ( ! current_user_can('activate_plugins') || get_option('mo_plugin_activated') == 'true') {
+        // No capability check: WP-CLI, host installers and new multisite sites have no logged-in admin.
+        if (get_option('mo_plugin_activated') == 'true') {
             return;
         }
 

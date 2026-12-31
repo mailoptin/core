@@ -72,7 +72,7 @@ class ServiceSender implements BatchSenderInterface
 
         $args = [
             // Usually replaced by the From header MailOptin adds.
-            'from'     => ['email' => (string)($settings['from_email'] ?? get_option('admin_email')), 'name' => (string)($settings['from_name'] ?? '') ?: get_bloginfo('name')],
+            'from'     => ['email' => (string)($settings['from_email'] ?? get_option('admin_email')), 'name' => wp_specialchars_decode((string)($settings['from_name'] ?? '') ?: get_bloginfo('name'), ENT_QUOTES)],
             'to'       => $to,
             'subject'  => $subject,
             'html'     => $html,

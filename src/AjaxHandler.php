@@ -1535,9 +1535,11 @@ class AjaxHandler
      */
     public function dismiss_toastr_notifications()
     {
-        $optin_campaign_id = sanitize_text_field($_POST['optin_id']);
-        $notification      = sanitize_text_field($_POST['notification']);
-        (new StateRepository())->set($notification, absint($optin_campaign_id));
+        check_ajax_referer('mailoptin-dismiss-toastr', 'security');
+
+        if ( ! current_user_has_privilege() || ! in_array($_POST['notification'] ?? '', ['integrationNotSet', 'optinNotActive'], true)) exit;
+
+        (new StateRepository())->set($_POST['notification'], absint($_POST['optin_id'] ?? 0));
     }
 
     public function list_subscription_integration_lists()

@@ -32,7 +32,10 @@ class Settings
 
     public function from_name()
     {
-        return apply_filters('mo_email_campaign_from_name', str_replace('&#039;', "'", $this->settings_data['from_name']));
+        // Saved escaped, like the site's name it starts as. "<" and ">" would end the name in the From header.
+        $name = str_replace(['<', '>'], '', wp_specialchars_decode($this->settings_data['from_name'] ?? '', ENT_QUOTES));
+
+        return apply_filters('mo_email_campaign_from_name', $name);
     }
 
     public function from_email()

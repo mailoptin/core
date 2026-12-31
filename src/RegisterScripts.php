@@ -97,6 +97,9 @@ class RegisterScripts
      */
     public function public_js()
     {
+        // Nothing to show yet: no scripts, and no request to Google for its font loader.
+        if (empty(OptinCampaignsRepository::get_optin_campaign_ids())) return;
+
         $this->modal_scripts();
 
         $this->mobile_detect_js();

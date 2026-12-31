@@ -245,6 +245,13 @@ class Base
         $tables[] = $db_prefix . Core::campaign_activity_table_name;
         $tables[] = $db_prefix . Core::campaign_stats_table_name;
         $tables[] = $db_prefix . Core::campaign_settings_table_name;
+        $tables[] = $db_prefix . Core::audience_consents_table_name;
+        $tables[] = $db_prefix . Core::automations_table_name;
+        $tables[] = $db_prefix . Core::automation_steps_table_name;
+        $tables[] = $db_prefix . Core::automation_runs_table_name;
+        $tables[] = $db_prefix . Core::automation_run_steps_table_name;
+        $tables[] = $db_prefix . Core::abandoned_carts_table_name;
+        $tables[] = $db_prefix . Core::abandoned_cart_runs_table_name;
 
         $tables = apply_filters('mo_drop_mu_database_tables', $tables, $db_prefix);
 

@@ -3,7 +3,7 @@
 namespace MailOptin\Core\Admin\SettingsPage;
 
 // Exit if accessed directly
-use MailOptin\Core\RegisterActivation\CreateDBTables;
+use MailOptin\Core\DBUpdates;
 use MailOptin\Core\Repositories\OptinCampaignsRepository;
 use W3Guy\Custom_Settings_Page_Api;
 
@@ -61,7 +61,7 @@ class Settings extends AbstractSettingsPage
     {
         $tabs = apply_filters(
                 'mailoptin_settings_header_menu_tabs', [
-            10 => ['id' => 'general', 'url' => MAILOPTIN_SETTINGS_SETTINGS_GENERAL_PAGE, 'label' => esc_html__('Settings', 'wp-user-avatar')]
+            10 => ['id' => 'general', 'url' => MAILOPTIN_SETTINGS_SETTINGS_GENERAL_PAGE, 'label' => esc_html__('Settings', 'mailoptin')]
         ]);
 
         ksort($tabs);
@@ -505,9 +505,7 @@ class Settings extends AbstractSettingsPage
 
             check_admin_referer('mo_install_missing_db_tables');
 
-            delete_option('mo_db_ver');
-
-            CreateDBTables::make();
+            DBUpdates::get_instance()->repair_tables();
 
             wp_safe_redirect(add_query_arg('settings-updated', 'true', MAILOPTIN_SETTINGS_SETTINGS_GENERAL_PAGE));
             exit;

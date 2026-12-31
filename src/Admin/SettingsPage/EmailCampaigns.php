@@ -105,17 +105,17 @@ class EmailCampaigns extends AbstractSettingsPage
                 20  => [
                         'id'    => 'post-notifications',
                         'url'   => MAILOPTIN_EMAIL_CAMPAIGNS_SETTINGS_PAGE,
-                        'label' => esc_html__('Post Notifications', 'wp-user-avatar')
+                        'label' => esc_html__('Post Notifications', 'mailoptin')
                 ],
                 40  => [
                         'id'    => 'broadcasts',
                         'url'   => MAILOPTIN_EMAIL_NEWSLETTERS_SETTINGS_PAGE,
-                        'label' => esc_html__('Broadcasts', 'wp-user-avatar')
+                        'label' => esc_html__('Broadcasts', 'mailoptin')
                 ],
                 100 => [
                         'id'    => 'campaign-log',
                         'url'   => MAILOPTIN_CAMPAIGN_LOG_SETTINGS_PAGE,
-                        'label' => esc_html__('Logs', 'wp-user-avatar')
+                        'label' => esc_html__('Logs', 'mailoptin')
                 ]
         ]);
 

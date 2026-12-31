@@ -10,7 +10,7 @@
 
 // Helper function(s) ...
 
-define('X', "\x1A"); // a placeholder character
+define('MO_MINIFY_SPACE', "\x1A"); // a placeholder character
 
 /**
  * Regex pieces for strings, CSS/JS comments and HTML comments.
@@ -34,12 +34,12 @@ function _mo_minify_pattern($name)
     return $patterns[$name];
 }
 
-function __minify_x($input) {
-    return str_replace(array("\n", "\t", ' '), array(X . '\n', X . '\t', X . '\s'), $input);
+function _mo_minify_x($input) {
+    return str_replace(array("\n", "\t", ' '), array(MO_MINIFY_SPACE . '\n', MO_MINIFY_SPACE . '\t', MO_MINIFY_SPACE . '\s'), $input);
 }
 
-function __minify_v($input) {
-    return str_replace(array(X . '\n', X . '\t', X . '\s'), array("\n", "\t", ' '), $input);
+function _mo_minify_v($input) {
+    return str_replace(array(MO_MINIFY_SPACE . '\n', MO_MINIFY_SPACE . '\t', MO_MINIFY_SPACE . '\s'), array("\n", "\t", ' '), $input);
 }
 
 

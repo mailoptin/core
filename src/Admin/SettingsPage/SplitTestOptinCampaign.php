@@ -10,6 +10,8 @@ use MailOptin\Core\Repositories\OptinCampaignStat;
 class SplitTestOptinCampaign
 {
     protected $parent_optin_id;
+    protected $name;
+    protected $note;
 
     protected $name;
 
