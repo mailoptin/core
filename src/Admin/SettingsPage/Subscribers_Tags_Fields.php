@@ -1437,6 +1437,7 @@ class Subscribers_Tags_Fields
                     'create'     => __('+ Create tag "%s"', 'mailoptin'),
                     'list'       => __('Add %d subscribers to a list', 'mailoptin'),
                     'field'      => __('Set a field for %d subscribers', 'mailoptin'),
+                    'unsubscribe' => Subscribers_Page::unsubscribe_question(),
                     'delete'     => __('Delete %d subscribers? This can\'t be undone. They can sign up again later.', 'mailoptin'),
                 ]); ?>;
                 var fmt = function (text, value) { return text.replace('%d', value).replace('%s', value); };
@@ -1448,6 +1449,14 @@ class Subscribers_Tags_Fields
                 };
                 table.addEventListener('change', sync);
                 sync();
+
+                // The bar asks before it submits; these are the dropdowns above and below the table.
+                form.addEventListener('submit', function (e) {
+                    if (!e.submitter || ['doaction', 'doaction2'].indexOf(e.submitter.id) === -1) return;
+                    var chosen = q('select[name="' + (e.submitter.id === 'doaction' ? 'action' : 'action2') + '"]', form).value;
+                    var ask = {'delete': fmt(i18n['delete'], boxes().length), 'unsubscribe': i18n.unsubscribe}[chosen];
+                    if (ask && boxes().length && !window.confirm(ask)) e.preventDefault();
+                });
 
                 var submit = function (action) {
                     qa('select[name="action"], select[name="action2"]', form).forEach(function (s) { s.value = '-1'; });

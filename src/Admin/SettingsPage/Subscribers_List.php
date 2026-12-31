@@ -210,7 +210,8 @@ class Subscribers_List extends \WP_List_Table
 
         if ( ! in_array($item['status'], [Subscribers::STATUS_UNSUBSCRIBED], true)) {
             $actions['unsubscribe'] = sprintf(
-                '<a href="%s">%s</a>',
+                '<a class="mo-confirm" data-confirm="%s" href="%s">%s</a>',
+                esc_attr(Subscribers_Page::unsubscribe_question()),
                 esc_url(Subscribers_Page::action_url('unsubscribe', $item['id'])),
                 esc_html__('Unsubscribe', 'mailoptin')
             );

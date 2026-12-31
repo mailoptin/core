@@ -307,4 +307,27 @@ class SubscriberImportTest extends WP_UnitTestCase
         // The export's column names are recognised by the import.
         $this->assertSame([0 => 'email', 1 => 'first_name', 2 => 'last_name', 5 => 'tags'], array_intersect_key(Import::guess_mapping($rows[0]), array_flip([0, 1, 2, 3, 4, 5])));
     }
+
+    public function test_the_delimiter_line_excel_writes_is_not_the_column_names()
+    {
+        $job = $this->run_import("sep=;\r\nEmail;First name\r\nmaya@example.org;Maya\r\n");
+
+        $this->assertSame(['Email', 'First name'], $job['headers']);
+        $this->assertSame(1, $job['total']);
+        $this->assertSame('Maya', Subscribers::get_by_email('maya@example.org')['first_name']);
+    }
+
+    public function test_the_status_in_the_file_is_respected()
+    {
+        $csv = "Email,Status\nyes@example.org,subscribed\nleft@example.org,unsubscribed\nbounce@example.org,Bounced\nspam@example.org,complained\nwaits@example.org,pending\n";
+        $job = $this->run_import($csv);
+
+        $this->assertSame(1, $job['counts']['added']);
+        $this->assertSame(4, $job['counts'][Import::PROBLEM_SUPPRESSED]);
+        $this->assertNull(Subscribers::get_by_email('left@example.org'));
+
+        $job = $this->run_import($csv, ['permission' => Import::PERMISSION_CONFIRM]);
+        $this->assertSame('pending', Subscribers::get_by_email('waits@example.org')['status']);
+        $this->assertNull(Subscribers::get_by_email('left@example.org'));
+    }
 }

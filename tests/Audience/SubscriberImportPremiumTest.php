@@ -47,4 +47,27 @@ class SubscriberImportPremiumTest extends SubscriberImportTest
         $this->assertStringContainsString('Orders placed must be a number', $job['problems'][0]['message']);
         $this->assertSame(2, $job['counts']['added'] + $job['counts']['updated']);
     }
+
+    public function test_dates_are_read_in_the_order_the_file_uses()
+    {
+        $field = Fields::create(['type' => 'date', 'label' => 'Birthday']);
+        $read  = function ($dates) use ($field) {
+            $csv = "Email,Birthday\n";
+            foreach ($dates as $i => $date) $csv .= "p$i@example.com,$date\n";
+            $job = $this->run_import($csv, ['existing' => Import::EXISTING_REPLACE]);
+
+            return array_map(function ($i) use ($field) {
+                return Fields::get_values(Subscribers::get_by_email("p$i@example.com")['id'])[$field]['value_text'] ?? '';
+            }, array_keys($dates));
+        };
+
+        update_option('date_format', 'F j, Y');
+        $this->assertSame(['2024-04-03', '2024-05-13', '1985-12-31'], $read(['03/04/2024', '13/05/2024', '31/12/85']), 'A 13th month settles it for the column.');
+        $this->assertSame(['2024-03-04', '2024-05-13'], $read(['03/04/2024', '05/13/2024']));
+        $this->assertSame(['2024-03-04'], $read(['03/04/2024']));
+
+        update_option('date_format', 'd/m/Y');
+        $this->assertSame(['2024-04-03', '2024-05-06'], $read(['03/04/2024', '2024-05-06']), 'Nothing in the file settles it: the site\'s format.');
+        $this->assertSame(['2024-03-04', '2024-05-13'], $read(['03/04/2024', '05/13/2024']));
+    }
 }

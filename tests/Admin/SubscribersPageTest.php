@@ -319,4 +319,102 @@ class SubscribersPageTest extends WP_UnitTestCase
         $table->delete_a_campaign_log($campaign_log_id);
         $this->assertSame(0, array_sum(Queue::counts($campaign_log_id)), 'Deleting a log removes its queue rows.');
     }
+
+    public function test_bulk_add_to_list_leaves_someone_who_has_yet_to_confirm_it()
+    {
+        $workshops = ListsRepository::create(['name' => 'Workshops', 'double_optin' => 1]);
+        Subscription::add_by_admin('amara@example.com', [$this->list_id], [], true);
+        $amara = Subscribers::get_by_email('amara@example.com');
+        Subscribers::set_membership($amara['id'], $workshops, 'pending');
+
+        $notice = $this->request(['action' => 'add_to_list', 'mo_bulk_list' => $workshops, 'subscriber_ids' => [$amara['id']]], [], 'bulk-subscribers');
+
+        $this->assertSame('bulk_none', $notice);
+        $this->assertSame('pending', Subscribers::get_membership($amara['id'], $workshops)['status']);
+    }
+
+    public function test_an_admins_unsubscribe_is_recorded_as_theirs()
+    {
+        Subscription::add_by_admin('amara@example.com', [$this->list_id], [], true);
+        $amara = Subscribers::get_by_email('amara@example.com');
+
+        $this->request(['action' => 'unsubscribe', 'subscriber_ids' => [$amara['id']]], [], 'bulk-subscribers');
+
+        $row = SuppressionRepository::get_by_hash(hash('sha256', 'amara@example.com'));
+        $this->assertSame('admin', $row['source']);
+        $this->assertSame('unsubscribed', $row['reason']);
+
+        $event = Subscribers::get_events($amara['id'], 1)[0];
+        $this->assertSame(get_current_user_id(), json_decode($event['meta'], true)['by_admin']);
+    }
+
+    public function test_the_number_per_page_is_saved()
+    {
+        new \MailOptin\Core\Admin\SettingsPage\Subscribers_Page();
+
+        $this->assertSame(50, apply_filters('set_screen_option_mo_subscribers_per_page', false, 'mo_subscribers_per_page', '50'));
+    }
+
+    public function test_links_keep_a_search_and_a_filter_with_special_characters()
+    {
+        $field = \MailOptin\Core\Repositories\CustomFieldsRepository::create(['label' => 'Shop', 'type' => 'text']);
+
+        update_option('mo_db_ver', \MailOptin\Core\DBUpdates::DB_VER);
+$request = ['s' => 'Tom & Jerry+co', 'f' => [['field' => $field, 'op' => 'contains', 'value' => 'Ben & J']]];
+
+        parse_str(wp_parse_url(\MailOptin\Core\Admin\SettingsPage\Subscribers_Import_Page::export_url($request), PHP_URL_QUERY), $export);
+        $this->assertSame('Tom & Jerry+co', $export['s']);
+        $this->assertSame('Ben & J', $export['f'][0]['value']);
+
+        $filters = \MailOptin\Core\Admin\SettingsPage\Subscriber_Filters::from_request($request);
+        parse_str(wp_parse_url(\MailOptin\Core\Admin\SettingsPage\Subscribers_Segments::view_url(['id' => 4, 'filters' => $filters]), PHP_URL_QUERY), $segment);
+        $this->assertSame('Ben & J', $segment['f'][0]['value']);
+        $this->assertSame('4', $segment['segment']);
+    }
+
+    public function test_a_filter_without_a_value_is_no_filter()
+    {
+        update_option('mo_db_ver', \MailOptin\Core\DBUpdates::DB_VER);
+        \MailOptin\Core\Repositories\CustomFieldsRepository::flush_cache();
+        $field = \MailOptin\Core\Repositories\CustomFieldsRepository::create(['label' => 'Shop', 'type' => 'text']);
+        $from  = function ($condition) use ($field) {
+            return count(\MailOptin\Core\Admin\SettingsPage\Subscriber_Filters::from_request(['f' => [['field' => $field] + $condition]])['field_conditions']);
+        };
+
+        $this->assertSame(0, $from(['op' => 'contains', 'value' => ' ']));
+        $this->assertSame(1, $from(['op' => 'contains', 'value' => 'Ben']));
+        $this->assertSame(1, $from(['op' => 'empty', 'value' => '']));
+    }
+
+    public function test_unsubscribing_leaves_the_record_of_someone_who_already_left()
+    {
+        global $wpdb;
+
+        foreach (['left@example.com', 'stays@example.com'] as $email) {
+            Subscription::add_by_admin($email, [$this->list_id], [], true);
+            $ids[] = (int)Subscribers::get_by_email($email)['id'];
+        }
+
+        Subscription::unsubscribe($ids[0], $this->list_id);
+        $wpdb->update(Subscribers::memberships_table(), ['unsubscribed_at' => '2025-01-05 10:00:00'], ['subscriber_id' => $ids[0]]);
+
+        $record = function () use ($ids) {
+            return [Subscribers::get_membership($ids[0], $this->list_id), Subscribers::get_events($ids[0], 20)];
+        };
+        $before = $record();
+
+        $this->assertSame('bulk_done', $this->request(['action' => 'unsubscribe', 'subscriber_ids' => $ids], [], 'bulk-subscribers'));
+        $this->assertSame('unsubscribed', Subscribers::get($ids[1])['status']);
+        $this->assertSame($before, $record());
+
+        $this->assertSame('bulk_none', $this->request(['action' => 'unsubscribe', 'subscriber_ids' => $ids], [], 'bulk-subscribers'));
+        $this->assertSame('already_unsubscribed', $this->request(['mo_subscriber_action' => 'unsubscribe', 'subscriber' => $ids[0]], [], 'mo_subscriber_unsubscribe_' . $ids[0]));
+        $this->assertSame($before, $record());
+
+        // Clicking the link again also keeps the date, and still suppresses the address.
+        SuppressionRepository::remove('left@example.com');
+        Subscription::unsubscribe($ids[0], $this->list_id, 7);
+        $this->assertSame('2025-01-05 10:00:00', Subscribers::get_membership($ids[0], $this->list_id)['unsubscribed_at']);
+        $this->assertTrue(SuppressionRepository::is_suppressed('left@example.com'));
+    }
 }

@@ -74,6 +74,12 @@ class AbuseProtectionTest extends WP_UnitTestCase
 
         $this->assertSame(5, $this->sent_count());
         $this->assertSame(ConfirmationThrottle::REASON_IP_HOURLY, $this->last_throttle_reason('person6@example.com'));
+
+        wp_set_current_user(self::factory()->user->create(['role' => 'administrator']));
+        set_current_screen('toplevel_page_mailoptin');
+        ob_start();
+        \MailOptin\Core\Admin\SettingsPage\Subscribers_Page::get_instance()->confirmation_limit_notice();
+        $this->assertStringContainsString('from one IP address', ob_get_clean());
     }
 
     public function test_site_wide_hourly_limit_keeps_the_signup_and_flags_it_for_the_admin()

@@ -98,10 +98,10 @@ class WooCustomers extends AbstractSource
         ];
     }
 
-    /** Orders that make someone a customer: paid ones. */
+    /** Orders that make someone a customer: paid ones. On hold is still waiting for the bank transfer or cheque. */
     public static function paid_statuses()
     {
-        return apply_filters('mailoptin_audience_woo_paid_statuses', ['wc-completed', 'wc-processing', 'wc-on-hold']);
+        return apply_filters('mailoptin_audience_woo_paid_statuses', ['wc-completed', 'wc-processing']);
     }
 
     public function people_sql($option, $settings, $email = null)

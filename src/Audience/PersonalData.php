@@ -148,6 +148,9 @@ class PersonalData
         // Queued and sent emails keep the address for delivery records.
         $removed = (bool)$wpdb->delete($wpdb->prefix . \MailOptin\Core\Core::send_queue_table_name, ['email' => $email]) || $removed;
 
+        // The log of the site's other emails, kept for a month.
+        $removed = \MailOptin\Core\Sending\EmailLog::forget_email($email) > 0 || $removed;
+
         // Import reports list problem rows with the address and everything else on them.
         $removed = SubscriberImport::forget_email($email) > 0 || $removed;
 

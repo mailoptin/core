@@ -436,6 +436,9 @@ class EngineTest extends WP_UnitTestCase
         global $wpdb;
         $this->assertSame('1', $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM ' . Activity::table() . ' WHERE subscriber_id = %d AND type = %s', $subscriber['id'], Activity::TYPE_OPEN)));
 
+        $summary = Activity::subscriber_summary($subscriber['id']);
+        $this->assertSame([1, 1], [$summary['sent'], $summary['opened']]);
+
         // A second run, part-way, stops when they unsubscribe from everything.
         $this->automation([['type' => Repo::STEP_WAIT, 'settings' => ['amount' => 1, 'unit' => 'days']], $this->email_step()]);
         $run_id = self::$trigger->fire('reader@example.org', 'r2')[0];

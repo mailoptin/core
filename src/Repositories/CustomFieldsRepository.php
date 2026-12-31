@@ -464,6 +464,8 @@ class CustomFieldsRepository extends AbstractRepository
             $result['changed'][$field['id']] = [$old, $value['text']];
         }
 
+        if ( ! empty($result['changed'])) Subscribers::touch($subscriber_id);
+
         return $result;
     }
 
@@ -484,6 +486,8 @@ class CustomFieldsRepository extends AbstractRepository
         if (is_wp_error($value)) return $value;
 
         if (empty($subscriber_ids)) return 0;
+
+        Subscribers::touch($subscriber_ids);
 
         $table = self::values_table();
         $in    = implode(',', $subscriber_ids);

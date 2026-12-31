@@ -252,7 +252,7 @@ class CampaignAudience
             ));
         }
 
-        $count = Sources::count_union($selection, ['filters' => $filters, 'segment' => $segment > 0], $list_id ? SubscribersRepository::list_recipients_email_sql($list_id, $filters) : null);
+        $count = Sources::count_union($selection, ['list_id' => $list_id, 'filters' => $filters, 'segment' => $segment > 0], $list_id ? SubscribersRepository::list_recipients_email_sql($list_id, $filters) : null);
 
         wp_send_json_success(sprintf(
             _n('Goes to %s person if it sends now.', 'Goes to %s people if it sends now.', $count, 'mailoptin'),

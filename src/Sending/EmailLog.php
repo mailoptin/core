@@ -62,6 +62,14 @@ class EmailLog
         }
     }
 
+    /** @return int entries deleted: all that went to this address, for an erase request */
+    public static function forget_email($email)
+    {
+        global $wpdb;
+
+        return (int)$wpdb->query($wpdb->prepare('DELETE FROM ' . self::table() . " WHERE CONCAT(', ', recipients, ', ') LIKE %s", '%, ' . $wpdb->esc_like($email) . ', %'));
+    }
+
     public static function delete_all()
     {
         global $wpdb;

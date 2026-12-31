@@ -261,6 +261,7 @@ class Sources
         return [
             'selection' => $selection,
             'narrow'    => [
+                'list_id' => absint(\MailOptin\Core\Repositories\EmailCampaignRepository::get_merged_customizer_value($email_campaign_id, 'connection_email_list')),
                 'filters' => is_array($filters) ? $filters : [],
                 'segment' => absint(\MailOptin\Core\Repositories\EmailCampaignRepository::get_merged_customizer_value($email_campaign_id, \MailOptin\Core\Repositories\SegmentsRepository::SEGMENT_SETTING)) > 0,
             ],
@@ -271,8 +272,9 @@ class Sources
      * The people of one source who may get marketing, as SQL selecting email, first_name,
      * last_name and subscriber_id (0 when they aren't a subscriber).
      *
-     * @param array $narrow 'filters' for SubscribersRepository::filter_where(), and 'segment'
-     *                      (bool): a segment was chosen, so only subscribers can match it
+     * @param array $narrow 'filters' for SubscribersRepository::filter_where(), 'segment'
+     *                      (bool): a segment was chosen, so only subscribers can match it, and
+     *                      'list_id': the campaign goes to this list too, so not to those who left it
      *
      * @return array [sql, params]
      */
@@ -299,6 +301,11 @@ class Sources
 
         if (AbstractSource::MODE_AGREED === self::settings($source->id())['mode']) {
             $where[] = "(c.status = 'agreed' OR s.status = 'subscribed')";
+        }
+
+        if ( ! empty($narrow['list_id'])) {
+            $where[]  = 'NOT EXISTS (SELECT 1 FROM ' . Subscribers::memberships_table() . " l WHERE l.subscriber_id = s.id AND l.list_id = %d AND l.status = 'unsubscribed')";
+            $params[] = absint($narrow['list_id']);
         }
 
         $filters = (array)($narrow['filters'] ?? []);
@@ -424,7 +431,10 @@ class Sources
         $sql = empty($params) ? $sql : $wpdb->prepare($sql, $params);
 
         // Shown on every view of the broadcast page; a large store needn't be counted each time.
-        $key   = 'mo_audience_count_' . md5($sql);
+        // Not by the SQL: it has the time of now in it, so it was a new one each time.
+        $key   = 'mo_audience_count_' . md5(wp_json_encode([$selection, $narrow, (bool)$list_part, array_map(function ($item) {
+                return self::settings($item['source']);
+            }, $selection)]));
         $count = get_transient($key);
 
         if (false === $count) {

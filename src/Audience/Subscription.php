@@ -71,11 +71,12 @@ class Subscription
         if ( ! $subscriber) {
             $subscriber_id = Subscribers::create(array_merge(['email' => $email], $names, $consent));
 
-            if ( ! $subscriber_id) {
+            // Not saved: another request with this address may have been a moment earlier.
+            $subscriber = $subscriber_id ? Subscribers::get($subscriber_id) : Subscribers::get_by_email($email);
+
+            if ( ! $subscriber) {
                 return new \WP_Error('mo_subscriber_not_saved', 'Subscriber could not be saved.');
             }
-
-            $subscriber = Subscribers::get($subscriber_id);
         } else {
             // Anyone can submit a form with someone else's address, so a signup only fills in what's
             // missing. The full details of every signup are kept on its timeline event.
@@ -234,6 +235,7 @@ class Subscription
 
     const ADMIN_ADDED = 'added';
     const ADMIN_CONFIRMATION_SENT = 'confirmation_sent';
+    const ADMIN_CONFIRMATION_NOT_SENT = 'confirmation_not_sent';
     const ADMIN_REFUSED_UNSUBSCRIBED = 'refused_unsubscribed';
 
     /**
@@ -269,6 +271,15 @@ class Subscription
 
         $subscriber = Subscribers::get_by_email($email);
 
+        // The same for a single list they left: only they can come back to it.
+        $list_ids = $subscriber ? array_filter($list_ids, function ($list_id) use ($subscriber) {
+            $membership = Subscribers::get_membership($subscriber['id'], $list_id);
+
+            return ! $membership || Subscribers::STATUS_UNSUBSCRIBED !== $membership['status'];
+        }) : $list_ids;
+
+        if (empty($list_ids)) return self::ADMIN_REFUSED_UNSUBSCRIBED;
+
         if ( ! $subscriber) {
             $subscriber_id = Subscribers::create(array_merge(['email' => $email, 'source' => $context['source'] ?? 'admin', 'consent_at' => Subscribers::now(), 'consent_method' => $context['consent_method'] ?? Consent::METHOD_ADMIN], array_filter(['consent_text' => $context['consent_text'] ?? null]), $names));
 
@@ -294,9 +305,7 @@ class Subscription
 
         if ($has_consent) return self::ADMIN_ADDED;
 
-        self::send_confirmation($subscriber_id, '', true);
-
-        return self::ADMIN_CONFIRMATION_SENT;
+        return self::send_confirmation($subscriber_id, '', true) ? self::ADMIN_CONFIRMATION_SENT : self::ADMIN_CONFIRMATION_NOT_SENT;
     }
 
     /**
@@ -458,13 +467,27 @@ class Subscription
     }
 
     /**
+     * Whether they're subscribed to one of these lists (any list when null): an old confirmation link
+     * also works for someone who has unsubscribed since, and then confirms nothing.
+     */
+    public static function is_subscribed($subscriber_id, $list_ids = null)
+    {
+        foreach (Subscribers::get_memberships($subscriber_id) as $membership) {
+            if (Subscribers::STATUS_SUBSCRIBED === $membership['status'] && ( ! is_array($list_ids) || in_array((int)$membership['list_id'], array_map('intval', $list_ids), true))) return true;
+        }
+
+        return false;
+    }
+
+    /**
      * @param int $subscriber_id
      * @param int $list_id 0 for every list
      * @param int $campaign_log_id campaign whose link was clicked; its pending email to them is canceled
+     * @param bool $by_admin an admin did it on the Subscribers screen, not the person
      *
      * @return bool
      */
-    public static function unsubscribe($subscriber_id, $list_id = 0, $campaign_log_id = 0)
+    public static function unsubscribe($subscriber_id, $list_id = 0, $campaign_log_id = 0, $by_admin = false)
     {
         $subscriber = Subscribers::get($subscriber_id);
 
@@ -476,20 +499,23 @@ class Subscription
         foreach (Subscribers::get_memberships($subscriber_id) as $membership) {
             if ($list_id && (int)$membership['list_id'] !== (int)$list_id) continue;
 
+            // Left already: a second click keeps the first date.
+            if (Subscribers::STATUS_UNSUBSCRIBED === $membership['status']) continue;
+
             Subscribers::set_membership($subscriber_id, $membership['list_id'], Subscribers::STATUS_UNSUBSCRIBED);
         }
 
         $status = Subscribers::sync_status($subscriber_id);
 
         if (Subscribers::STATUS_UNSUBSCRIBED === $status) {
-            SuppressionRepository::add($subscriber['email'], SuppressionRepository::REASON_UNSUBSCRIBED, 'unsubscribe_link');
+            SuppressionRepository::add($subscriber['email'], SuppressionRepository::REASON_UNSUBSCRIBED, $by_admin ? SuppressionRepository::SOURCE_ADMIN : 'unsubscribe_link');
         }
 
         if ($campaign_log_id) {
             SendQueueRepository::skip_unsent($campaign_log_id, $subscriber['email'], __('Unsubscribed while the campaign was sending.', 'mailoptin'));
         }
 
-        Subscribers::log_event($subscriber_id, Subscribers::EVENT_UNSUBSCRIBED, ['list_id' => (int)$list_id], (int)$campaign_log_id);
+        Subscribers::log_event($subscriber_id, Subscribers::EVENT_UNSUBSCRIBED, ['list_id' => (int)$list_id] + ($by_admin ? ['by_admin' => get_current_user_id()] : []), (int)$campaign_log_id);
 
         do_action('mo_subscriber_unsubscribed', (int)$subscriber_id, (int)$list_id, (int)$campaign_log_id);
 

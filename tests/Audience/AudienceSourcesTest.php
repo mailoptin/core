@@ -138,6 +138,51 @@ class AudienceSourcesTest extends AudienceSourcesTestCase
         $this->assertCount(3, tests_retrieve_phpmailer_instance()->mock_sent);
     }
 
+    public function test_the_audience_count_is_kept_for_a_minute()
+    {
+        global $wpdb;
+
+        $this->user('maya@example.com');
+        $selection = [['source' => 'users', 'option' => 'author']];
+        $kept      = function () use ($wpdb) {
+            return (int)$wpdb->get_var("SELECT COUNT(*) FROM $wpdb->options WHERE option_name LIKE '\_transient\_mo\_audience\_count%'");
+        };
+
+        $before = $kept();
+        $first  = Sources::count_union($selection, []);
+        $this->assertSame($first, Sources::count_union($selection, []));
+        $this->assertSame($before + 1, $kept());
+
+        Sources::count_union($selection, ['list_id' => $this->list_id]);
+        $this->assertSame($before + 2, $kept(), 'Another audience is counted on its own.');
+    }
+
+    public function test_someone_who_left_the_campaigns_list_isnt_reached_as_a_customer()
+    {
+        $other = ListsRepository::create(['name' => 'Events']);
+
+        foreach (['stays@example.com' => 'subscribed', 'left@example.com' => 'unsubscribed'] as $email => $status) {
+            $this->user($email);
+            $id = Subscribers::create(['email' => $email, 'status' => 'subscribed']);
+            Subscribers::set_membership($id, $this->list_id, $status);
+            Subscribers::set_membership($id, $other, 'subscribed');
+        }
+
+        $selection = [['source' => 'users', 'option' => 'author']];
+        $this->choose($selection);
+        $reached = function () {
+            $audience = Sources::campaign_audience($this->campaign_id, []);
+
+            return array_column(Sources::recipients(Sources::get('users'), 'author', $audience['narrow'], '', 50), 'email');
+        };
+
+        $this->assertSame(['left@example.com', 'stays@example.com'], $reached(), 'The campaign goes to users only.');
+
+        Broadcasts::save($this->campaign_id, ['connection_email_list' => (string)$this->list_id]);
+
+        $this->assertSame(['stays@example.com'], $reached());
+    }
+
     public function test_unsubscribe_link_suppresses_and_a_bad_token_does_nothing()
     {
         $this->user('ana@example.com', 'editor');
@@ -247,10 +292,12 @@ class AudienceSourcesTest extends AudienceSourcesTestCase
         $_POST = [];
         $this->assertNull(Consents::get('woo', 'classic@example.com'));
         do_action('woocommerce_order_status_changed', 7, 'pending', 'on-hold', $classic);
+        $this->assertNull(Consents::get('woo', 'classic@example.com'), 'On hold still waits for the bank transfer or cheque.');
+        do_action('woocommerce_order_status_changed', 7, 'on-hold', 'processing', $classic);
         $this->assertSame('News and offers', Consents::get('woo', 'classic@example.com')['consent_text']);
 
         Consents::withdraw('woo', 'classic@example.com');
-        do_action('woocommerce_order_status_changed', 7, 'on-hold', 'completed', $classic);
+        do_action('woocommerce_order_status_changed', 7, 'processing', 'completed', $classic);
         $this->assertSame('withdrawn', Consents::get('woo', 'classic@example.com')['status'], 'Recorded once per order, so a later status change doesn\'t undo a withdrawal.');
 
         $unticked = $order('noclassic@example.com');

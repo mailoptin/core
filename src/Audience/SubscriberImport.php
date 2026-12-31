@@ -24,6 +24,8 @@ class SubscriberImport
     const INDEX_OPTION = 'mo_subscriber_imports';
     const CRON_HOOK = 'mo_subscriber_import_run';
 
+    const SLASH_DATE = '#^(\d{1,2})/(\d{1,2})/(\d{4}|\d{2})\b#';
+
     const STATUS_MAPPING = 'mapping';
     const STATUS_RUNNING = 'running';
     const STATUS_DONE = 'done';
@@ -198,16 +200,20 @@ class SubscriberImport
 
         $lines = [];
         while (count($lines) < 5 && false !== ($line = fgets($handle))) $lines[] = $line;
-        $delimiter = self::detect_delimiter(implode('', $lines));
-        rewind($handle);
+        // Excel puts the delimiter on a line of its own above the column names: sep=;
+        $sep       = preg_match('/^"?sep=([,;|\t])"?\s*$/i', $lines[0] ?? '', $m) ? strlen($lines[0]) : 0;
+        $delimiter = $sep ? $m[1] : self::detect_delimiter(implode('', $lines));
+        fseek($handle, $sep);
 
         $headers = fgetcsv($handle, 0, $delimiter, '"', '');
         $offset  = ftell($handle);
         $sample  = fgetcsv($handle, 0, $delimiter, '"', '');
 
-        $total = $sample ? 1 : 0;
-        while (false !== fgetcsv($handle, 0, $delimiter, '"', '')) {
+        $total     = 0;
+        $day_first = [];
+        for ($cells = $sample; false !== $cells; $cells = fgetcsv($handle, 0, $delimiter, '"', '')) {
             $total++;
+            self::note_date_order($day_first, $cells);
         }
         fclose($handle);
 
@@ -230,6 +236,7 @@ class SubscriberImport
             'sample'        => array_map([__CLASS__, 'clean_cell'], (array)$sample),
             'total'         => $total,
             'mapping'       => self::guess_mapping($headers),
+            'day_first'     => array_keys(array_filter($day_first)),
             'lists'         => [],
             'tag_all'       => '',
             'permission'    => '',
@@ -252,6 +259,35 @@ class SubscriberImport
         update_option(self::INDEX_OPTION, array_values(array_unique($index)), false);
 
         return $job;
+    }
+
+    /**
+     * 03/04/2024 is March 4 or April 3. A column goes by its own dates, where 13/04/2024 settles it, and
+     * by the site's date format when they all fit both.
+     *
+     * @param bool[] $day_first by column index, updated in place
+     */
+    protected static function note_date_order(&$day_first, $cells)
+    {
+        foreach ($cells as $index => $cell) {
+            if ( ! preg_match(self::SLASH_DATE, trim((string)$cell), $m)) continue;
+
+            if ($m[1] > 12 || $m[2] > 12) {
+                $day_first[$index] = $m[1] > 12;
+            } elseif ( ! isset($day_first[$index])) {
+                $day_first[$index] = (bool)preg_match('/^\W*[dj]/', (string)get_option('date_format'));
+            }
+        }
+    }
+
+    protected static function day_first_date($value)
+    {
+        if ( ! preg_match(self::SLASH_DATE, $value, $m) || $m[2] > 12) return $value;
+
+        $year = strlen($m[3]) < 4 ? 2000 + $m[3] - ($m[3] > 69 ? 100 : 0) : $m[3];
+
+        // 31/02/2024 stays as it is and is reported as not a date.
+        return checkdate((int)$m[2], (int)$m[1], (int)$year) ? sprintf('%04d-%02d-%02d', $year, $m[2], $m[1]) : $value;
     }
 
     protected static function new_id()
@@ -726,6 +762,32 @@ class SubscriberImport
     }
 
     /**
+     * Our own export has a Status column, as many services' do. It's read unless it was matched to a field.
+     *
+     * @return string why the row can't be imported, or ''
+     */
+    protected static function refused_by_status($job, $cells)
+    {
+        foreach ($job['headers'] as $index => $header) {
+            if (isset($job['mapping'][$index]) || ! in_array(self::header_key($header), ['status', 'emailstatus', 'subscriptionstatus', 'subscriberstatus'], true)) continue;
+
+            $status = strtolower(self::clean_cell($cells[$index] ?? ''));
+
+            if (in_array($status, ['unsubscribed', 'bounced', 'complained', 'cleaned'], true)) {
+                /* translators: %s: status in the file, e.g. unsubscribed */
+                return sprintf(__('The file says "%s" for them, so they weren\'t added.', 'mailoptin'), $status);
+            }
+
+            if (in_array($status, ['pending', 'unconfirmed'], true) && self::PERMISSION_SUBSCRIBED === $job['permission']) {
+                /* translators: %s: status in the file, e.g. pending */
+                return sprintf(__('The file says "%s" for them: they never confirmed. Import them with a confirmation email instead.', 'mailoptin'), $status);
+            }
+        }
+
+        return '';
+    }
+
+    /**
      * @param array $job updated in place: counts and problems
      *
      * @return array ['confirm' => subscriber row to send a confirmation to] or []
@@ -736,6 +798,13 @@ class SubscriberImport
 
         if ( ! is_email($email)) {
             self::problem($job, $cells, $email, self::PROBLEM_INVALID, '' === $email ? __('No email address.', 'mailoptin') : __('Not an email address.', 'mailoptin'));
+
+            return [];
+        }
+
+        // Someone who left, or never confirmed, on the site or service the file comes from.
+        if ('' !== ($why = self::refused_by_status($job, $cells))) {
+            self::problem($job, $cells, $email, self::PROBLEM_SUPPRESSED, $why);
 
             return [];
         }
@@ -842,6 +911,7 @@ class SubscriberImport
             foreach ($job['mapping'] as $index => $target) {
                 if (0 === strpos($target, 'field:')) {
                     $value = self::clean_cell($cells[$index] ?? '');
+                    if (in_array($index, $job['day_first'] ?? [], true) && Fields::TYPE_DATE === (Fields::get((int)substr($target, 6))['type'] ?? '')) $value = self::day_first_date($value);
                     if ('' !== $value) $values[(int)substr($target, 6)] = $value;
                 }
             }

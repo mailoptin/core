@@ -76,6 +76,14 @@ class PublicEndpoints
 
         Subscription::confirm($subscriber['id'], $list_ids);
 
+        if ( ! Subscription::is_subscribed($subscriber['id'], $list_ids)) {
+            $this->page(
+                __('Nothing to confirm', 'mailoptin'),
+                esc_html__('You\'re not subscribed: you unsubscribed after this link was sent. To get our emails again, sign up again.', 'mailoptin'),
+                sprintf('<p><a class="button" href="%s">%s</a></p>', esc_url(home_url('/')), esc_html__('Back to the site', 'mailoptin'))
+            );
+        }
+
         $redirect = apply_filters('mo_subscription_confirmed_redirect', '', $subscriber);
 
         if ( ! empty($redirect)) {

@@ -720,8 +720,22 @@ class CampaignActivityRepository extends AbstractRepository
             self::TYPE_OPEN, self::TYPE_CLICK, self::TYPE_OPEN, self::TYPE_CLICK, $subscriber_id
         ), 'ARRAY_A');
 
+        // Campaigns, as customers or members too, and automation emails: the ones whose opens and clicks are counted.
+        $sent = $wpdb->prepare(
+            "SELECT campaign_log_id FROM $queue WHERE (recipient_type = 'subscriber' OR recipient_type LIKE 'source:%%') AND recipient_id = %d AND status = 'sent'",
+            $subscriber_id
+        );
+
+        if (AutomationsRepository::is_ready()) {
+            $sent .= $wpdb->prepare(
+                ' UNION SELECT q.campaign_log_id FROM ' . AutomationsRepository::run_steps_table() . ' rs INNER JOIN ' . AutomationsRepository::runs_table() . " r ON r.id = rs.run_id
+                INNER JOIN $queue q ON q.id = rs.queue_id WHERE rs.email = %s AND r.subscriber_id = %d AND q.status = 'sent'",
+                Subscribers::get($subscriber_id)['email'] ?? '', $subscriber_id
+            );
+        }
+
         return [
-            'sent'         => (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $queue WHERE recipient_type = 'subscriber' AND recipient_id = %d AND status = 'sent'", $subscriber_id)),
+            'sent'         => (int)$wpdb->get_var("SELECT COUNT(*) FROM ($sent) sent"),
             'opened'       => (int)($row['opened'] ?? 0),
             'clicked'      => (int)($row['clicked'] ?? 0),
             'last_opened'  => $row['last_opened'] ?? null,

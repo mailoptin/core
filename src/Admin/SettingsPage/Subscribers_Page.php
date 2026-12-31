@@ -51,6 +51,11 @@ class Subscribers_Page extends AbstractSettingsPage
         add_action('mailoptin_admin_settings_submenu_page_export', [$this, 'render_export']);
         add_action('mailoptin_admin_settings_submenu_page_' . Subscribers_Suppressions::TAB, [$this, 'render_suppressions']);
 
+        // WordPress saves Screen Options before it loads the page.
+        add_filter('set_screen_option_mo_subscribers_per_page', function ($status, $option, $value) {
+            return absint($value);
+        }, 10, 3);
+
         add_action('admin_init', [$this, 'handle_actions']);
         add_action('admin_notices', [$this, 'confirmation_limit_notice']);
     }
@@ -98,10 +103,6 @@ class Subscribers_Page extends AbstractSettingsPage
             'default' => 20,
             'option'  => 'mo_subscribers_per_page',
         ]);
-
-        add_filter('set-screen-option', function ($status, $option, $value) {
-            return 'mo_subscribers_per_page' === $option ? absint($value) : $status;
-        }, 10, 3);
 
         $this->list_table = new Subscribers_List();
     }
@@ -204,15 +205,19 @@ class Subscribers_Page extends AbstractSettingsPage
         $notices = [
             'added'                => [__('Subscriber added.', 'mailoptin'), 'success'],
             'confirmation_sent'    => [__('Subscriber added. A confirmation email was sent; they stay pending until they click it.', 'mailoptin'), 'success'],
+            'confirmation_not_sent' => [__('Subscriber saved, but no confirmation email was sent. If they\'re pending, use "Resend confirmation" once your site can send email.', 'mailoptin'), 'warning'],
+            'added_some_lists'     => [__('Saved, but not on every list you chose: they unsubscribed from one, so only they can join it again.', 'mailoptin'), 'warning'],
             'refused_unsubscribed' => [__('That address has unsubscribed, so it can\'t be added by an admin. They need to sign up again themselves.', 'mailoptin'), 'error'],
             'invalid'              => [__('Enter a valid email address and choose at least one list.', 'mailoptin'), 'error'],
             'saved'                => [__('Changes saved.', 'mailoptin'), 'success'],
             'resent'               => [__('Confirmation email sent.', 'mailoptin'), 'success'],
             'not_resent'           => [__('No confirmation email was sent. They may already be confirmed, or have no pending lists.', 'mailoptin'), 'warning'],
             'unsubscribed'         => [__('Unsubscribed.', 'mailoptin'), 'success'],
+            'already_unsubscribed' => [__('Nothing changed: they had already unsubscribed.', 'mailoptin'), 'warning'],
             'resubscribed'         => [__('They can be emailed again. Their lists decide their status.', 'mailoptin'), 'success'],
             'deleted'              => [__('Deleted.', 'mailoptin'), 'success'],
             'bulk_done'            => [__('Bulk action applied.', 'mailoptin'), 'success'],
+            'bulk_none'            => [__('Nothing changed: this doesn\'t apply to anyone you selected.', 'mailoptin'), 'warning'],
             'bulk_no_list'         => [__('Choose a list in "List for bulk action" first.', 'mailoptin'), 'error'],
             'list_saved'           => [__('List saved.', 'mailoptin'), 'success'],
             'list_deleted'         => [__('List deleted. Its subscribers were kept.', 'mailoptin'), 'success'],
@@ -385,6 +390,11 @@ class Subscribers_Page extends AbstractSettingsPage
         return ob_get_clean();
     }
 
+    public static function unsubscribe_question()
+    {
+        return __('Unsubscribe them from every list? Only they can undo this, by signing up again.', 'mailoptin');
+    }
+
     /**
      * Whether an admin may put someone on a list: not when they bounced, complained, or are
      * suppressed (they unsubscribed from everything and can only sign up again themselves).
@@ -426,6 +436,11 @@ class Subscribers_Page extends AbstractSettingsPage
                     $admin = Subscribers_Tags_Fields::admin_name($meta['removed_by_admin']) ?: __('an admin', 'mailoptin');
 
                     return $list ? sprintf(__('Removed from %1$s by %2$s', 'mailoptin'), $list['name'], $admin) : sprintf(__('Removed from a list by %s', 'mailoptin'), $admin);
+                }
+
+                if ( ! empty($meta['by_admin'])) {
+                    /* translators: %s: admin name */
+                    return sprintf(__('Unsubscribed from all lists by %s', 'mailoptin'), Subscribers_Tags_Fields::admin_name($meta['by_admin']) ?: __('an admin', 'mailoptin'));
                 }
 
                 return $list ? sprintf(__('Unsubscribed from %s', 'mailoptin'), $list['name']) : __('Unsubscribed from all lists', 'mailoptin');
@@ -575,7 +590,7 @@ class Subscribers_Page extends AbstractSettingsPage
                     <a class="button" href="<?php echo esc_url(self::action_url('resend', $subscriber_id)); ?>"><?php esc_html_e('Resend confirmation', 'mailoptin'); ?></a>
                 <?php endif; ?>
                 <?php if (Subscribers::STATUS_UNSUBSCRIBED !== $subscriber['status']) : ?>
-                    <a class="button" href="<?php echo esc_url(self::action_url('unsubscribe', $subscriber_id)); ?>"><?php esc_html_e('Unsubscribe from all', 'mailoptin'); ?></a>
+                    <a class="button mo-confirm" data-confirm="<?php echo esc_attr(self::unsubscribe_question()); ?>" href="<?php echo esc_url(self::action_url('unsubscribe', $subscriber_id)); ?>"><?php esc_html_e('Unsubscribe from all', 'mailoptin'); ?></a>
                 <?php endif; ?>
                 <a class="button mo-delete-prompt" href="<?php echo esc_url(self::action_url('delete', $subscriber_id)); ?>"><?php esc_html_e('Delete', 'mailoptin'); ?></a>
             </div>
@@ -592,7 +607,7 @@ class Subscribers_Page extends AbstractSettingsPage
                     <p><label for="mo-last-name"><?php esc_html_e('Last name', 'mailoptin'); ?></label><br><input class="regular-text" type="text" id="mo-last-name" name="last_name" value="<?php echo esc_attr($subscriber['last_name']); ?>"></p>
                     <?php if (Subscribers_Tags_Fields::is_ready()) echo Subscribers_Tags_Fields::profile_fields_html($subscriber_id); ?>
                     <h3><?php esc_html_e('Lists', 'mailoptin'); ?></h3>
-                    <p class="description"><?php esc_html_e('Unticking a list unsubscribes them from it. Ticking a list adds them; if they haven\'t confirmed their email yet they stay pending.', 'mailoptin'); ?></p>
+                    <p class="description"><?php esc_html_e('Unchecking a list takes them off it; they can be added again. Checking a list adds them; if they haven\'t confirmed their email yet they stay pending.', 'mailoptin'); ?></p>
                     <?php echo $this->list_checkboxes($memberships); ?>
                     <?php submit_button(__('Save changes', 'mailoptin')); ?>
                 </form>
@@ -953,6 +968,11 @@ class Subscribers_Page extends AbstractSettingsPage
                 if (Subscription::ADMIN_REFUSED_UNSUBSCRIBED === $result) return $this->redirect($result, add_query_arg('new', '1', self::page_url()));
 
                 $subscriber = Subscribers::get_by_email(wp_unslash($_POST['email']));
+
+                foreach (Subscribers::get_memberships($subscriber['id']) as $membership) {
+                    if (Subscribers::STATUS_UNSUBSCRIBED === $membership['status'] && in_array((int)$membership['list_id'], array_map('absint', (array)($_POST['list_ids'] ?? [])), true)) $result = 'added_some_lists';
+                }
+
                 return $this->redirect($result, add_query_arg('subscriber', $subscriber['id'], self::page_url()));
                 break;
 
@@ -970,8 +990,7 @@ class Subscribers_Page extends AbstractSettingsPage
 
             case 'unsubscribe':
                 check_admin_referer('mo_subscriber_unsubscribe_' . $subscriber_id);
-                Subscription::unsubscribe($subscriber_id);
-                return $this->redirect('unsubscribed', wp_get_referer() ?: self::page_url());
+                return $this->redirect(self::unsubscribe($subscriber_id) ? 'unsubscribed' : 'already_unsubscribed', wp_get_referer() ?: self::page_url());
                 break;
 
             case 'resubscribe':
@@ -1118,6 +1137,8 @@ class Subscribers_Page extends AbstractSettingsPage
             if (null !== $notice) return $this->redirect($notice, $back);
         }
 
+        $changed = 0;
+
         foreach ($ids as $subscriber_id) {
             $subscriber = Subscribers::get($subscriber_id);
             if ( ! $subscriber) continue;
@@ -1126,28 +1147,37 @@ class Subscribers_Page extends AbstractSettingsPage
                 case 'add_to_list':
                     if ( ! self::can_add_to_lists($subscriber)) break;
                     $status = Subscribers::STATUS_SUBSCRIBED === $subscriber['status'] ? Subscribers::STATUS_SUBSCRIBED : Subscribers::STATUS_PENDING;
-                    // Never re-add someone who unsubscribed from this list.
-                    $membership = Subscribers::get_membership($subscriber_id, $list_id);
-                    if ($membership && Subscribers::STATUS_UNSUBSCRIBED === $membership['status']) break;
-                    Subscribers::set_membership($subscriber_id, $list_id, $status);
+                    // Never re-add someone who unsubscribed from this list, or confirm it for someone who hasn't yet.
+                    if (Subscribers::get_membership($subscriber_id, $list_id)) break;
+                    $changed += (int)Subscribers::set_membership($subscriber_id, $list_id, $status);
                     Subscribers::sync_status($subscriber_id);
                     break;
                 case 'remove_from_list':
-                    Subscription::remove_by_admin($subscriber_id, $list_id);
+                    $changed += (int)Subscription::remove_by_admin($subscriber_id, $list_id);
                     break;
                 case 'resend_confirmation':
-                    Subscription::send_confirmation($subscriber_id, '', true);
+                    $changed += (int)Subscription::send_confirmation($subscriber_id, '', true);
                     break;
                 case 'unsubscribe':
-                    Subscription::unsubscribe($subscriber_id);
+                    $changed += (int)self::unsubscribe($subscriber_id);
                     break;
                 case 'delete':
-                    Subscribers::delete($subscriber_id);
+                    $changed += (int)Subscribers::delete($subscriber_id);
                     break;
             }
         }
 
-        return $this->redirect('bulk_done', $back);
+        return $this->redirect($changed ? 'bulk_done' : 'bulk_none', $back);
+    }
+
+    /**
+     * An admin unsubscribing someone from everything. Not who has left already: that stays on record as their own doing.
+     */
+    protected static function unsubscribe($subscriber_id)
+    {
+        $subscriber = Subscribers::get($subscriber_id);
+
+        return $subscriber && Subscribers::STATUS_UNSUBSCRIBED !== $subscriber['status'] && Subscription::unsubscribe($subscriber_id, 0, 0, true);
     }
 
     /**
@@ -1160,12 +1190,20 @@ class Subscribers_Page extends AbstractSettingsPage
         $screen = get_current_screen();
         if ( ! $screen || false === strpos($screen->id, 'mailoptin')) return;
 
-        $reached_at = (int)get_option(ConfirmationThrottle::SITE_LIMIT_REACHED_OPTION);
-        if ($reached_at < time() - DAY_IN_SECONDS) return;
+        $recent = time() - DAY_IN_SECONDS;
+
+        if ((int)get_option(ConfirmationThrottle::SITE_LIMIT_REACHED_OPTION) >= $recent) {
+            $message = __('Unusually many signups needed confirmation emails in one hour, so some were not sent. This is often a bot using your form. Those signups are kept as pending and you can resend from their profile.', 'mailoptin');
+        } elseif ((int)get_option(ConfirmationThrottle::IP_LIMIT_REACHED_OPTION) >= $recent) {
+            // Also what a site behind a proxy that hides visitors' addresses sees, for every signup after the first five.
+            $message = __('Many signups came from one IP address in an hour, so some confirmation emails were not sent. This is often a bot, or people sharing a connection. If it keeps happening, your site may be behind a proxy that hides visitors\' own addresses: ask your host. Those signups are kept as pending and you can resend from their profile.', 'mailoptin');
+        } else {
+            return;
+        }
 
         printf(
             '<div class="notice notice-warning"><p>%s <a href="%s">%s</a></p></div>',
-            esc_html__('Unusually many signups needed confirmation emails in one hour, so some were not sent. This is often a bot using your form. Those signups are kept as pending and you can resend from their profile.', 'mailoptin'),
+            esc_html($message),
             esc_url(add_query_arg('status', Subscribers::STATUS_PENDING, self::page_url())),
             esc_html__('Review pending subscribers', 'mailoptin')
         );
@@ -1248,12 +1286,12 @@ class Subscribers_Page extends AbstractSettingsPage
 .mo-subscribers-card .wp-list-table{border:0;box-shadow:none}
 .mo-subscribers-card .wp-list-table thead th,.mo-subscribers-card .wp-list-table thead td{border-bottom-color:#dcdcde}
 .mo-subscribers-card .wp-list-table tfoot{display:none}
-.mo-subscribers-card .wp-list-table td{vertical-align:middle;padding-top:10px;padding-bottom:10px;border-bottom:1px solid #f0f0f1}
+.mo-subscribers-card .wp-list-table td,.mo-subscribers-card .wp-list-table tbody th:not(.check-column){vertical-align:middle;padding-top:10px;padding-bottom:10px;border-bottom:1px solid #f0f0f1}
 .mo-subscribers-card .wp-list-table.striped>tbody>:nth-child(odd){background:#fff}
 .mo-subscribers-card .wp-list-table tr:has(.check-column input:checked) td,.mo-subscribers-card .wp-list-table tr:has(.check-column input:checked) th{background:#f0f6fc}
 .mo-subscriber-email{display:block;color:#646970}
 .mo-bulk-bar{border-radius:10px}
-@media (max-width:782px){.wp-list-table.subscribers{table-layout:auto}.wp-list-table.subscribers .column-email{width:auto}.mo-subscriber-search-form{flex:1 1 100%}.mo-subscriber-search-form .mo-ui-search{flex:1;width:auto}.mo-subscribers-wrap>.mo-ui-heading .mo-ui-actions{margin-left:0}}
+@media (max-width:782px){.wp-list-table.subscribers{table-layout:auto}.wp-list-table.subscribers .column-email{width:auto}.mo-subscriber-search-form{flex:1 1 100%;min-width:0}.mo-subscriber-search-form .mo-ui-search{flex:1;width:auto;min-width:0}.mo-subscribers-wrap>.mo-ui-heading .mo-ui-actions{margin-left:0}}
 .mo-muted{color:#646970}
 .mo-card{background:#fff;border:1px solid #c3c4c7;padding:4px 16px 12px;margin-bottom:16px}
 .mo-narrow{max-width:520px}

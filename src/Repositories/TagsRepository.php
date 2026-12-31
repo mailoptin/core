@@ -239,6 +239,8 @@ class TagsRepository extends AbstractRepository
         }
 
         if ( ! empty($added)) {
+            Subscribers::touch(array_keys($added));
+
             /**
              * Tags were newly added to subscribers.
              *
@@ -272,6 +274,7 @@ class TagsRepository extends AbstractRepository
             self::wpdb()->query(
                 'DELETE FROM ' . self::links_table() . ' WHERE tag_id IN (' . implode(',', $tag_ids) . ') AND subscriber_id IN (' . implode(',', array_keys($removed)) . ')'
             );
+            Subscribers::touch(array_keys($removed));
         }
 
         return $removed;

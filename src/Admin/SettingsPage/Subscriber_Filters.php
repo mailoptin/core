@@ -61,6 +61,9 @@ class Subscriber_Filters
 
             $value2 = $condition['value2'] ?? '';
 
+            // Nothing entered: that would show as a filter and match everyone.
+            if (in_array($value, ['', []], true) && in_array($value2, ['', null], true) && ! in_array($op, ['empty', 'not_empty', 'checked', 'unchecked'], true)) continue;
+
             $filters['field_conditions'][] = [
                 'field_id' => $field['id'],
                 'op'       => $op,
@@ -126,6 +129,14 @@ class Subscriber_Filters
     }
 
     /**
+     * A link with the filters. add_query_arg() doesn't encode: a value like "Tom & Jerry" would end at the &.
+     */
+    public static function url($filters, $base_url, $args = [])
+    {
+        return add_query_arg(map_deep(self::to_query($filters) + $args, 'rawurlencode'), $base_url);
+    }
+
+    /**
      * Hidden inputs that carry the filters through another GET form, like search.
      */
     public static function hidden_inputs($filters, $skip_tags = false)
@@ -169,7 +180,7 @@ class Subscriber_Filters
 
             if (count($names) < count($filters['tag_ids'])) $names[] = __('(deleted tag)', 'mailoptin');
 
-            $chips[] = self::chip($label, implode(', ', $names), null === $base_url ? null : add_query_arg(self::to_query($without), $base_url));
+            $chips[] = self::chip($label, implode(', ', $names), null === $base_url ? null : self::url($without, $base_url));
         }
 
         foreach ($filters['field_conditions'] as $i => $condition) {
@@ -177,7 +188,7 @@ class Subscriber_Filters
             $without = $filters;
             unset($without['field_conditions'][$i]);
 
-            $remove_url = null === $base_url ? null : add_query_arg(self::to_query($without), $base_url);
+            $remove_url = null === $base_url ? null : self::url($without, $base_url);
 
             // Saved segments can refer to a field that was deleted since, or an operator it no longer has.
             if ( ! $field || ! isset(Fields::operators($field['type'])[$condition['op'] ?? ''])) {
@@ -201,7 +212,7 @@ class Subscriber_Filters
             $chips[] = self::chip(
                 StoreConditions::label($condition) . ('' !== $problem ? ' — ' . $problem : ''),
                 '',
-                null === $base_url ? null : add_query_arg(self::to_query($without), $base_url)
+                null === $base_url ? null : self::url($without, $base_url)
             );
         }
 
@@ -214,7 +225,7 @@ class Subscriber_Filters
             $chips[] = self::chip(
                 self::engagement_label($condition) . ('' !== $problem ? ' — ' . $problem : ''),
                 '',
-                null === $base_url ? null : add_query_arg(self::to_query($without), $base_url)
+                null === $base_url ? null : self::url($without, $base_url)
             );
         }
 
