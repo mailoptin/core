@@ -372,6 +372,36 @@ class DigestSendNowTest extends WP_UnitTestCase
         $this->assertCount(1, $this->logs());
     }
 
+    public function test_without_pro_a_digest_is_paused_and_picks_up_again()
+    {
+        $item = ['id' => $this->campaign_id, 'name' => 'Weekly roundup', 'campaign_type' => ER::POSTS_EMAIL_DIGEST];
+        $this->post('Planting tulips in November', '2026-11-07 10:00:00');
+
+        remove_filter('mailoptin_enable_post_email_digest', '__return_true');
+        $this->clock(self::site_time('2026-11-09 09:10'));
+        $this->digest->run_job();
+        $this->assertCount(0, $this->logs());
+
+        $next = Email_Campaign_List::get_instance()->column_next_send($item);
+        $this->assertStringContainsString('Paused', $next);
+        $this->assertStringContainsString('MailOptin Pro', $next);
+
+        ER::deactivate_email_campaign($this->campaign_id);
+        $this->assertStringContainsString('Not activated', Email_Campaign_List::get_instance()->column_next_send($item));
+        ER::activate_email_campaign($this->campaign_id);
+
+        // With Pro again: nothing out of turn, then the posts since the last one sent.
+        add_filter('mailoptin_enable_post_email_digest', '__return_true');
+        $this->clock(self::site_time('2026-11-12 12:00'));
+        $this->digest->run_job();
+        $this->assertCount(0, $this->logs());
+
+        $this->clock(self::site_time('2026-11-16 09:10'));
+        $this->digest->run_job();
+        $this->assertCount(1, $this->logs());
+        $this->assertStringContainsString('Planting tulips', $this->logs()[0]['content_html']);
+    }
+
     public function test_the_emails_list_shows_send_now_and_the_next_send()
     {
         $this->post('Planting tulips in November', '2026-11-07 10:00:00');
