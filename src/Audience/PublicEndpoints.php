@@ -144,6 +144,8 @@ class PublicEndpoints
         if (empty($html)) $this->invalid_link();
 
         nocache_headers();
+        // An email has no scripts: don't let one run on the site's own address.
+        header("Content-Security-Policy: script-src 'none'; object-src 'none'");
 
         echo $html;
         exit;

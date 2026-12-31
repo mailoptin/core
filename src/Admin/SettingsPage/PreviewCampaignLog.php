@@ -17,6 +17,8 @@ class PreviewCampaignLog
     {
         if ( \MailOptin\Core\current_user_has_privilege()) {
             if (isset($_GET['mailoptin']) && isset($_GET['type']) && isset($_GET['id']) && 'preview-campaign' == $_GET['mailoptin']) {
+                // An email has no scripts: don't let one run on the site's own address.
+                header("Content-Security-Policy: script-src 'none'; object-src 'none'");
                 require MAILOPTIN_SETTINGS_PAGE_FOLDER . 'include.preview-campaign-log.php';
                 exit;
             }
