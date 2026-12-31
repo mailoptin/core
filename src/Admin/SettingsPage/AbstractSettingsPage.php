@@ -257,6 +257,7 @@ abstract class AbstractSettingsPage
 
     public static function pro_upsell()
     {
+        $pro      = ' ' . esc_html__('(Pro and Agency)', 'mailoptin');
         $features = [
                 esc_html__('Notification Bar optin', 'mailoptin'),
                 esc_html__('Slide-in / Scroll-trigger optin', 'mailoptin'),
@@ -268,9 +269,9 @@ abstract class AbstractSettingsPage
                 esc_html__('Advanced optin display rules (time on site, page-views, cookie, device, adblock & referrer detection etc.)', 'mailoptin'),
                 esc_html__('Display optin based on WooCommerce cart, order total & products etc.', 'mailoptin'),
             //
-                esc_html__('Send emails to subscribers in Constant Contact, Mailchimp, AWeber etc.', 'mailoptin'),
-                esc_html__('Send emails to WooCommerce, subscription & membership customers', 'mailoptin'),
-                esc_html__('Email LearnDash, MemberPress, LifterLMS, Tutor LMS, GiveWP, Restrict Content Pro & Paid Memberships Pro users', 'mailoptin'),
+                esc_html__('Send emails to subscribers in Constant Contact, Mailchimp, AWeber etc.', 'mailoptin') . $pro,
+                esc_html__('Send emails to WooCommerce, subscription & membership customers', 'mailoptin') . $pro,
+                esc_html__('Email LearnDash, MemberPress, LifterLMS, Tutor LMS, GiveWP, Restrict Content Pro & Paid Memberships Pro users', 'mailoptin') . $pro,
             //
                 esc_html__('Advanced analytics & reports', 'mailoptin'),
                 esc_html__('Spam protection with reCAPTCHA', 'mailoptin'),

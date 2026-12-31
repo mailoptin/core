@@ -38,6 +38,13 @@ input[type=checkbox].tgl + .tgl-btn:before {
 input[type=checkbox].tgl:checked + .tgl-btn:after {
   left: 50%;
 }
+[dir=rtl] input[type=checkbox].tgl + .tgl-btn:after {
+  left: auto;
+  right: 0;
+}
+[dir=rtl] input[type=checkbox].tgl:checked + .tgl-btn:after {
+  right: 50%;
+}
 
 input[type=checkbox].tgl-light + .tgl-btn {
   background: #f0f0f0;

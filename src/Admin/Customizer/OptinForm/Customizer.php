@@ -624,6 +624,8 @@ class Customizer
      */
     public function register_optin_form_customizer($wp_customize)
     {
+        $this->check_access();
+
         if (Settings::instance()->switch_customizer_loader() != 'true') {
             remove_all_actions('customize_register'); // improve compatibility with hestia, generatepress themes etc
         }
