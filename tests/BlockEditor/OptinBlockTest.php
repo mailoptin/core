@@ -2,6 +2,8 @@
 
 namespace MailOptin\Tests\Core\BlockEditor;
 
+use MailOptin\Core\BlockEditor\Init;
+use WP_Block_Type_Registry;
 use WP_UnitTestCase;
 
 /**
@@ -12,6 +14,11 @@ class OptinBlockTest extends WP_UnitTestCase
     public function set_up()
     {
         parent::set_up();
+
+        // MailOptin loads after "init" here, so its blocks aren't registered yet.
+        if ( ! WP_Block_Type_Registry::get_instance()->is_registered('mailoptin/email-optin')) {
+            Init::get_instance()->register_blocks();
+        }
 
         add_shortcode('mo-optin-form', function ($atts) {
             return 'optin:' . $atts['id'];
