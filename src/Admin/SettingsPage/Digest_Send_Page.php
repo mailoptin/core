@@ -114,7 +114,7 @@ class Digest_Send_Page
         $since    = $digest->posts_since($email_campaign_id);
         $next     = $digest->next_unskipped_at($email_campaign_id);
         $skipped  = $digest->next_scheduled_at($email_campaign_id);
-        $skipped  = $skipped && $next && $skipped->notEqualTo($next) ? $skipped : null;
+        $skipped  = $skipped && $next && $skipped != $next ? $skipped : null;
         $can_send = (bool)\MailOptin\Core\Connections\ConnectionFactory::make((string)ER::get_merged_customizer_value($email_campaign_id, 'connection_service'));
         $manual   = $digest->is_manual_only($email_campaign_id);
         $sent_ago = (string)$digest->last_processed_at($email_campaign_id);
@@ -187,7 +187,7 @@ class Digest_Send_Page
                         <h2><?php esc_html_e('Schedule', 'mailoptin'); ?></h2>
                         <p class="mo-muted" style="margin:0"><?php esc_html_e('This digest is only sent by hand, so there\'s no scheduled send to change.', 'mailoptin'); ?></p>
                     <?php elseif ($next) : ?>
-                        <?php $after = $digest->next_scheduled_at($email_campaign_id, $next->addHours(2)); ?>
+                        <?php $after = $digest->next_scheduled_at($email_campaign_id, $next->modify('+2 hours')); ?>
                         <h2><?php echo esc_html(sprintf(__('And the scheduled digest on %s?', 'mailoptin'), self::when($next))); ?></h2>
                         <?php if ($skipped) : ?>
                             <p class="mo-muted"><?php echo esc_html(sprintf(__('The one on %s is already skipped: an earlier send took its place.', 'mailoptin'), self::when($skipped))); ?></p>

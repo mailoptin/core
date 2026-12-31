@@ -558,7 +558,8 @@ class Customizer
         $this->add_controls($wp_customize, $option_prefix);
 
         // rewrite panel name from blog name to email campaign name.
-        add_filter('pre_option_blogname', array($this, 'rewrite_customizer_panel_title'));
+        // Not in the preview, where it's the site's name in the email.
+        if (is_admin()) add_filter('pre_option_blogname', array($this, 'rewrite_customizer_panel_title'));
 
         add_action('wp_footer', [$this, 'selector_mapping_scripts_styles'], 99);
 

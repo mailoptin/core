@@ -2,7 +2,6 @@
 
 namespace MailOptin\Tests\Core\EmailCampaigns;
 
-use Carbon\CarbonImmutable;
 use MailOptin\Core\EmailCampaigns\PostsEmailDigest\PostsEmailDigest;
 use WP_UnitTestCase;
 
@@ -11,23 +10,15 @@ use WP_UnitTestCase;
  */
 class DigestGraceTest extends WP_UnitTestCase
 {
-    public function tearDown(): void
-    {
-        CarbonImmutable::setTestNow();
-
-        parent::tearDown();
-    }
-
     /**
      * @dataProvider minutes_late
      */
     public function test_a_late_digest_is_sent_when_it_is_under_two_hours_late($minutes, $expected)
     {
-        $slot = CarbonImmutable::parse('2026-12-29 10:00:00', 'UTC');
+        $slot = new \DateTimeImmutable('2026-12-29 10:00:00', wp_timezone());
 
-        CarbonImmutable::setTestNow($slot->addMinutes($minutes));
-
-        $digest = (new \ReflectionClass(PostsEmailDigest::class))->newInstanceWithoutConstructor();
+        $digest = $this->getMockBuilder(PostsEmailDigest::class)->disableOriginalConstructor()->onlyMethods(['now'])->getMock();
+        $digest->method('now')->willReturn($slot->modify("+$minutes minutes"));
 
         $this->assertSame($expected, $digest->should_send(999999, $slot, 'every_day'));
     }

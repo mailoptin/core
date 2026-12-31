@@ -118,7 +118,7 @@ class Posts extends ElementBlock
 
         if (true !== ($settings['remove_post_content'] ?? false)) {
             // The post's own HTML, trimmed by the template (as before).
-            $html .= $line(8, 8, 14, 24, $text, $template->post_content($post, $settings['post_content_length'] ?? null, $metas));
+            $html .= $line(8, 8, 14, 24, $text, Mjml::fit_images($template->post_content($post, $settings['post_content_length'] ?? null, $metas), max(1, $style->width - $pad['pad_l'] - $pad['pad_r'])));
 
             if (true !== ($settings['remove_read_more_link'] ?? false)) {
                 $html .= $line(0, 0, 14, 24, $text, sprintf('<a href="%s" style="color:%s;text-decoration:underline;">%s</a>', $url, $more_c, esc_html($settings['read_more_text'] ?? '')));

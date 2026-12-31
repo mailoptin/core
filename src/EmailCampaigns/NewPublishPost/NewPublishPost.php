@@ -82,7 +82,7 @@ class NewPublishPost extends AbstractTriggers
     }
 
     /**
-     * Send scheduled newsletter.
+     * Send an email whose delay is over.
      *
      * @param int $email_campaign_id
      * @param int $campaign_id
@@ -92,8 +92,34 @@ class NewPublishPost extends AbstractTriggers
         // WordPress can run one cron event several times, e.g. when two cron processes start together.
         if ( ! $this->CampaignLogRepository->claimQueued($campaign_id)) return;
 
+        $post_id = absint(AbstractCampaignLogMeta::get_campaignlog_meta($campaign_id, 'new_publish_post_id'));
+
+        // The automation was turned off, or the post deleted or taken off the site, while the email waited.
+        if ( ! ER::is_campaign_active($email_campaign_id) || ($post_id && ! self::is_still_out($post_id, $campaign_id))) {
+            $this->update_campaign_status($campaign_id, 'canceled');
+
+            return;
+        }
+
         // self::send_campaign()automatically update campaign status when processed or failed.
         $this->send_campaign($email_campaign_id, $campaign_id);
+    }
+
+    /**
+     * Whether a post is published, or has the status it was announced with: mo_new_publish_post_condition_check
+     * can allow others.
+     */
+    protected static function is_still_out($post_id, $campaign_id)
+    {
+        $status    = get_post_status($post_id);
+        $announced = AbstractCampaignLogMeta::get_campaignlog_meta($campaign_id, 'new_publish_post_status');
+
+        if ('publish' === $status) return true;
+
+        // Not kept with emails made before this was added.
+        if (empty($announced)) return ! in_array($status, [false, 'trash', 'draft', 'pending', 'auto-draft', 'private', 'future'], true);
+
+        return $status === $announced;
     }
 
     /**
@@ -141,6 +167,9 @@ class NewPublishPost extends AbstractTriggers
             $new_status == 'publish' && $old_status != 'publish' && '' === (string)$post->post_password,
             $new_status, $old_status, $post, $update
         );
+
+        // Old posts brought in by an importer aren't news. New ones may be, as from a feed.
+        if (defined('WP_IMPORTING') && WP_IMPORTING && strtotime($post->post_date_gmt . ' UTC') < time() - DAY_IN_SECONDS) return;
 
         if ($condition_check) {
 
@@ -250,6 +279,7 @@ class NewPublishPost extends AbstractTriggers
                 );
 
                 AbstractCampaignLogMeta::add_campaignlog_meta($campaign_id, 'new_publish_post_id', $post->ID);
+                AbstractCampaignLogMeta::add_campaignlog_meta($campaign_id, 'new_publish_post_status', get_post_status($post));
 
                 if ($send_immediately_active) {
                     $this->send_campaign($email_campaign_id, $campaign_id);
@@ -293,7 +323,12 @@ class NewPublishPost extends AbstractTriggers
 
         $connection_instance = ConnectionFactory::make($connection_service);
 
-        if ( ! $connection_service) return;
+        // No service was chosen, or its integration is gone.
+        if ( ! $connection_instance) {
+            $this->update_campaign_status($campaign_log_id, 'failed');
+
+            return;
+        }
 
         $response = $connection_instance->send_newsletter(
             $email_campaign_id,
@@ -324,11 +359,15 @@ class NewPublishPost extends AbstractTriggers
     public static function format_campaign_subject($email_subject, $data_source)
     {
         $search  = ['{{title}}'];
-        $replace = [$data_source->post_title];
+        // As plain text: a subject has no HTML, and WordPress saves "&" as "&amp;" for authors.
+        $replace = [html_entity_decode(wp_strip_all_tags($data_source->post_title), ENT_QUOTES, 'UTF-8')];
+
+        $subject = do_shortcode(str_replace($search, $replace, $email_subject));
 
         return apply_filters(
             'mailoptin_new_post_email_campaign_subject',
-            do_shortcode(str_replace($search, $replace, $email_subject)),
+            // One line. Text that isn't valid UTF-8 gives null with /u.
+            trim(preg_replace('/\s+/u', ' ', $subject) ?? preg_replace('/\s+/', ' ', $subject)),
             $email_subject, $data_source
         );
     }

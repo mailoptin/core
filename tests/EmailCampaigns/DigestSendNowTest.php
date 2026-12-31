@@ -2,8 +2,8 @@
 
 namespace MailOptin\Tests\Core\EmailCampaigns;
 
-use Carbon\Carbon;
-use Carbon\CarbonImmutable;
+use DateTimeImmutable;
+use DateTimeZone;
 use MailOptin\Core\Admin\SettingsPage\Digest_Send_Page;
 use MailOptin\Core\Admin\SettingsPage\Email_Campaign_List;
 use MailOptin\Core\DBUpdates;
@@ -60,7 +60,7 @@ class DigestSendNowTest extends WP_UnitTestCase
             'custom_post_type'        => 'post',
             'item_number'             => 5,
             'schedule_interval'       => 'every_week',
-            'schedule_day'            => Carbon::MONDAY,
+            'schedule_day'            => 1,
             'schedule_time'           => 9,
         ]);
 
@@ -73,7 +73,7 @@ class DigestSendNowTest extends WP_UnitTestCase
         }
 
         // Friday 7 November 2026, 15:00.
-        $this->clock(CarbonImmutable::create(2026, 11, 7, 15, 0, 0, 'Europe/London'));
+        $this->clock(self::site_time('2026-11-07 15:00'));
     }
 
     /**
@@ -94,8 +94,7 @@ class DigestSendNowTest extends WP_UnitTestCase
 
     public function tear_down()
     {
-        Carbon::setTestNow();
-        CarbonImmutable::setTestNow();
+        $this->clock(null);
         \MailOptin\Core\Repositories\CampaignSettingsRepository::delete_all(\MailOptin\Core\Repositories\CampaignSettingsRepository::TYPE_EMAIL);
         delete_option('mo_digest_send_lock_' . $this->campaign_id);
         $_POST = $_GET = $_REQUEST = [];
@@ -103,10 +102,15 @@ class DigestSendNowTest extends WP_UnitTestCase
         parent::tear_down();
     }
 
-    protected function clock(CarbonImmutable $now)
+    protected function clock($now)
     {
-        Carbon::setTestNow($now);
-        CarbonImmutable::setTestNow($now);
+        $clock = new \ReflectionProperty(PostsEmailDigest::class, 'clock');
+        $clock->setValue(null, $now);
+    }
+
+    protected static function site_time($time, $timezone = 'Europe/London')
+    {
+        return new DateTimeImmutable($time, new DateTimeZone($timezone));
     }
 
     protected function post($title, $date)
@@ -217,7 +221,7 @@ class DigestSendNowTest extends WP_UnitTestCase
         $this->assertSame('mo_digest_busy', $result->get_error_code());
 
         // The schedule waits too.
-        $this->clock(CarbonImmutable::create(2026, 11, 9, 9, 10, 0, 'Europe/London'));
+        $this->clock(self::site_time('2026-11-09 09:10'));
         $this->digest->run_job();
         $this->assertSame([], $this->logs());
 
@@ -250,6 +254,44 @@ class DigestSendNowTest extends WP_UnitTestCase
         $this->assertTrue($this->digest->is_manual_only($this->campaign_id));
     }
 
+    /** The hour stays the site's, whatever the clocks do before it or that night. */
+    public static function clock_changes()
+    {
+        return [
+            'spring, the night itself' => ['every_day', 9, '2026-03-28 12:00', '2026-03-29 09:00 +01:00'],
+            'autumn, the night itself' => ['every_day', 9, '2026-10-24 12:00', '2026-10-25 09:00 +00:00'],
+            'weekly over spring'       => ['every_week', 9, '2026-03-28 12:00', '2026-03-30 09:00 +01:00'],
+            // 1:00 to 2:00 doesn't exist on March 29.
+            'an hour that is skipped'  => ['every_day', 1, '2026-03-28 12:00', '2026-03-29 02:00 +01:00'],
+            'weekly, the days after'   => ['every_week', 1, '2026-03-29 02:30', '2026-03-30 01:00 +01:00'],
+            'monthly over autumn'      => ['every_month', 9, '2026-10-20 12:00', '2026-11-03 09:00 +00:00'],
+        ];
+    }
+
+    /** @dataProvider clock_changes */
+    public function test_the_hour_is_kept_when_the_clocks_change($interval, $hour, $now, $next)
+    {
+        EmailCampaignMeta::update_meta_data($this->campaign_id, 'last_processed_at', '2026-01-05 09:00:00');
+        ER::update_settings_by_id($this->campaign_id, ['schedule_interval' => $interval, 'schedule_time' => $hour, 'schedule_month_date' => 3]);
+        $this->clock(self::site_time($now));
+
+        $this->assertSame($next, $this->digest->next_scheduled_at($this->campaign_id)->format('Y-m-d H:i P'));
+    }
+
+    public function test_a_week_starts_on_the_sites_day()
+    {
+        $saturday = self::site_time('2026-11-07 23:59:59');
+        $sunday   = self::site_time('2026-11-08 00:00:00');
+
+        update_option('start_of_week', 0);
+        $this->assertFalse($this->digest->is_same_week($saturday, $sunday));
+        $this->assertTrue($this->digest->is_same_week($sunday, self::site_time('2026-11-14 23:59:59')));
+
+        update_option('start_of_week', 1);
+        $this->assertTrue($this->digest->is_same_week($saturday, $sunday));
+        $this->assertFalse($this->digest->is_same_week($sunday, self::site_time('2026-11-09 00:00:00')));
+    }
+
     public function test_skipping_the_next_scheduled_digest()
     {
         $tulips = $this->post('Planting tulips in November', '2026-11-07 10:00:00');
@@ -258,12 +300,12 @@ class DigestSendNowTest extends WP_UnitTestCase
 
         // A post after it would have gone out on Monday: the hand-sent digest took Monday's place.
         $this->post('Pruning roses', '2026-11-07 16:00:00');
-        $this->clock(CarbonImmutable::create(2026, 11, 9, 9, 10, 0, 'Europe/London'));
+        $this->clock(self::site_time('2026-11-09 09:10'));
         $this->digest->run_job();
         $this->assertCount(1, $this->logs());
 
         // The week after, it goes out as usual, with the posts since the hand-sent one.
-        $this->clock(CarbonImmutable::create(2026, 11, 16, 9, 10, 0, 'Europe/London'));
+        $this->clock(self::site_time('2026-11-16 09:10'));
         $this->digest->run_job();
         $logs = $this->logs();
         $this->assertCount(2, $logs);
@@ -285,7 +327,7 @@ class DigestSendNowTest extends WP_UnitTestCase
         // The schedule's own record is unchanged, so today's 18:00 digest still goes, with the newer post.
         $this->assertSame('2026-11-06 18:00:00', $this->meta(PostsEmailDigest::LAST_SCHEDULED_META));
         $this->post('Pruning roses', '2026-11-07 16:00:00');
-        $this->clock(CarbonImmutable::create(2026, 11, 7, 18, 10, 0, 'Europe/London'));
+        $this->clock(self::site_time('2026-11-07 18:10'));
         $this->digest->run_job();
 
         $logs = $this->logs();
@@ -295,7 +337,7 @@ class DigestSendNowTest extends WP_UnitTestCase
         $this->assertSame('2026-11-07', substr($this->meta(PostsEmailDigest::LAST_SCHEDULED_META), 0, 10));
 
         // And not twice.
-        $this->clock(CarbonImmutable::create(2026, 11, 7, 18, 40, 0, 'Europe/London'));
+        $this->clock(self::site_time('2026-11-07 18:40'));
         $this->post('Bulb lasagne', '2026-11-07 18:20:00');
         $this->digest->run_job();
         $this->assertCount(2, $this->logs());
@@ -308,7 +350,7 @@ class DigestSendNowTest extends WP_UnitTestCase
         EmailCampaignMeta::update_meta_data($this->campaign_id, 'last_processed_at', '2026-11-07 09:00:00');
         $this->post('Planting tulips in November', '2026-11-07 10:00:00');
 
-        $this->clock(CarbonImmutable::create(2026, 11, 7, 9, 30, 0, 'Europe/London'));
+        $this->clock(self::site_time('2026-11-07 09:30'));
         $this->digest->run_job();
         $this->assertSame([], $this->logs());
 
@@ -321,7 +363,7 @@ class DigestSendNowTest extends WP_UnitTestCase
         $tulips = $this->post('Planting tulips in November', '2026-11-07 10:00:00');
 
         foreach ([[2026, 11, 9, 9, 10], [2026, 11, 10, 0, 10], [2026, 12, 1, 9, 10]] as $t) {
-            $this->clock(CarbonImmutable::create($t[0], $t[1], $t[2], $t[3], $t[4], 0, 'Europe/London'));
+            $this->clock(self::site_time("{$t[0]}-{$t[1]}-{$t[2]} {$t[3]}:{$t[4]}"));
             $this->digest->run_job();
         }
         $this->assertSame([], $this->logs());
@@ -339,7 +381,7 @@ class DigestSendNowTest extends WP_UnitTestCase
         $this->assertStringContainsString('view=send-digest', $list->column_name($item));
         $next = $list->column_next_send($item);
         $this->assertStringContainsString('1 post waiting', $next);
-        $this->assertStringContainsString(wp_date(get_option('date_format'), CarbonImmutable::create(2026, 11, 9, 9, 0, 0, 'Europe/London')->getTimestamp()), $next);
+        $this->assertStringContainsString(wp_date(get_option('date_format'), self::site_time('2026-11-09 09:00')->getTimestamp()), $next);
 
         $other = ['id' => 999, 'name' => 'Alert', 'campaign_type' => ER::NEW_PUBLISH_POST];
         $this->assertStringNotContainsString('send-digest', $list->column_name($other));
@@ -447,7 +489,7 @@ class DigestSendNowTest extends WP_UnitTestCase
         EmailCampaignMeta::update_meta_data($this->campaign_id, 'last_processed_at', '2026-11-06 09:00:00');
 
         // 10:30, cron late: today's 9:00 can still go out, as should_send() agrees.
-        $this->clock(CarbonImmutable::create(2026, 11, 7, 10, 30, 0, 'Europe/London'));
+        $this->clock(self::site_time('2026-11-07 10:30'));
         $this->assertSame('2026-11-07 09:00', $this->digest->next_scheduled_at($this->campaign_id)->format('Y-m-d H:i'));
 
         $this->post('Planting tulips in November', '2026-11-07 08:00:00');
@@ -455,7 +497,7 @@ class DigestSendNowTest extends WP_UnitTestCase
         $this->assertCount(1, $this->logs());
 
         // At 11:30 it's too late for today.
-        $this->clock(CarbonImmutable::create(2026, 11, 7, 11, 30, 0, 'Europe/London'));
+        $this->clock(self::site_time('2026-11-07 11:30'));
         EmailCampaignMeta::delete_meta_data($this->campaign_id, PostsEmailDigest::LAST_SCHEDULED_META);
         EmailCampaignMeta::update_meta_data($this->campaign_id, 'last_processed_at', '2026-11-06 09:00:00');
         $this->assertSame('2026-11-08 09:00', $this->digest->next_scheduled_at($this->campaign_id)->format('Y-m-d H:i'));
@@ -465,12 +507,12 @@ class DigestSendNowTest extends WP_UnitTestCase
     {
         // Weeks starting Sunday, digest on Sunday 9:00: from Saturday the 7th, the next is Sunday the 8th.
         update_option('start_of_week', 0);
-        ER::update_settings_by_id($this->campaign_id, ['schedule_day' => Carbon::SUNDAY]);
+        ER::update_settings_by_id($this->campaign_id, ['schedule_day' => 0]);
         $this->assertSame('2026-11-08 09:00', $this->digest->next_scheduled_at($this->campaign_id)->format('Y-m-d H:i'));
 
         // Monthly on the 28th, from 30 November: 28 December.
         ER::update_settings_by_id($this->campaign_id, ['schedule_interval' => 'every_month', 'schedule_month_date' => 28]);
-        $this->clock(CarbonImmutable::create(2026, 11, 30, 12, 0, 0, 'Europe/London'));
+        $this->clock(self::site_time('2026-11-30 12:00'));
         $this->assertSame('2026-12-28 09:00', $this->digest->next_scheduled_at($this->campaign_id)->format('Y-m-d H:i'));
 
         // A broken stored day can't hang the page.
@@ -497,5 +539,112 @@ class DigestSendNowTest extends WP_UnitTestCase
         // Skipping again moves it to the slot after.
         $this->digest->send_now($this->campaign_id, ['post_ids' => [$tulips], 'skip_next' => true, 'include_latest' => true]);
         $this->assertSame('2026-11-16 09:00:00', $this->meta(PostsEmailDigest::SKIP_UNTIL_META));
+    }
+
+    public function test_every_chosen_tag_counts()
+    {
+        $tags = [self::factory()->tag->create(['name' => 'Bulbs']), self::factory()->tag->create(['name' => 'Roses'])];
+        foreach (['Planting tulips' => [$tags[0]], 'Pruning roses' => [$tags[1]], 'Raking leaves' => []] as $title => $terms) {
+            wp_set_post_tags($this->post($title, '2026-11-07 10:00:00'), $terms);
+        }
+
+        // As the Customizer saves them.
+        ER::update_settings_by_id($this->campaign_id, ['post_tags' => array_map('strval', $tags)]);
+
+        $this->assertEqualsCanonicalizing(['Planting tulips', 'Pruning roses'], wp_list_pluck($this->digest->post_collection($this->campaign_id), 'post_title'));
+    }
+
+    public function test_sending_an_older_digest_again_keeps_the_waiting_posts()
+    {
+        $this->post('Planting tulips', '2026-11-09 08:00:00');
+        $this->clock(self::site_time('2026-11-09 09:10'));
+        $this->digest->run_job();
+        $this->assertSame('2026-11-09 09:10:00', $this->meta('last_processed_at'));
+
+        $roses = $this->post('Pruning roses', '2026-11-10 10:00:00');
+        $this->clock(self::site_time('2026-11-11 09:00'));
+        $this->digest->send_campaign($this->campaign_id, $this->logs()[0]['id']);
+
+        $this->assertSame([$roses], wp_list_pluck($this->digest->post_collection($this->campaign_id), 'ID'));
+    }
+
+    public function test_posts_of_a_failed_scheduled_digest_wait_until_it_is_sent()
+    {
+        $tulips = $this->post('Planting tulips', '2026-11-09 08:00:00');
+        $this->failing_connection();
+        $this->clock(self::site_time('2026-11-09 09:10'));
+        $this->digest->run_job();
+
+        $this->assertSame('failed', $this->logs()[0]['status']);
+        $this->assertSame([$tulips], wp_list_pluck($this->digest->post_collection($this->campaign_id), 'ID'));
+
+        // Sent again from the campaign log once the service works: they aren't in the next digest too.
+        ER::update_settings_by_id($this->campaign_id, ['connection_service' => 'MailOptinConnect']);
+        $roses = $this->post('Pruning roses', '2026-11-10 10:00:00');
+        $this->clock(self::site_time('2026-11-11 09:00'));
+        $this->digest->send_campaign($this->campaign_id, $this->logs()[0]['id']);
+
+        $this->assertSame([$roses], wp_list_pluck($this->digest->post_collection($this->campaign_id), 'ID'));
+    }
+
+    public function late_slots()
+    {
+        // Sunday 8 November 2026 23:00; for the month, Saturday 28 November.
+        return [
+            'daily'   => [['schedule_interval' => 'every_day'], [2026, 11, 8], [2026, 11, 9]],
+            'weekly'  => [['schedule_interval' => 'every_week', 'schedule_day' => 0], [2026, 11, 8], [2026, 11, 15]],
+            'monthly' => [['schedule_interval' => 'every_month', 'schedule_month_date' => 28], [2026, 11, 28], [2026, 12, 28]],
+        ];
+    }
+
+    /** @dataProvider late_slots */
+    public function test_a_late_evening_digest_can_go_out_after_midnight($schedule, $day, $next)
+    {
+        ER::update_settings_by_id($this->campaign_id, $schedule + ['schedule_time' => 23]);
+        EmailCampaignMeta::update_meta_data($this->campaign_id, 'last_processed_at', '2026-10-01 23:05:00');
+        $eleven = self::site_time("{$day[0]}-{$day[1]}-{$day[2]} 23:00");
+        $this->post('Planting tulips', $eleven->modify('-3 hours')->format('Y-m-d H:i:s'));
+
+        // No visit until 00:20.
+        $this->clock($eleven->modify('+80 minutes'));
+        $this->digest->run_job();
+        $this->assertCount(1, $this->logs());
+
+        // Once, and the next one still goes out on time.
+        $this->post('Pruning roses', $eleven->modify('+85 minutes')->format('Y-m-d H:i:s'));
+        $this->clock($eleven->modify('+100 minutes'));
+        $this->digest->run_job();
+        $this->assertCount(1, $this->logs());
+
+        $later = self::site_time("{$next[0]}-{$next[1]}-{$next[2]} 23:05");
+        $this->clock($later);
+        $this->digest->run_job();
+        $this->assertCount(2, $this->logs());
+
+        // Sent on time, it isn't sent again after midnight.
+        $this->post('Bulb lasagne', $later->modify('+5 minutes')->format('Y-m-d H:i:s'));
+        $this->clock($later->modify('+60 minutes'));
+        $this->digest->run_job();
+        $this->assertCount(2, $this->logs());
+    }
+
+    public function test_a_post_due_before_the_digest_is_in_it_when_both_run_late()
+    {
+        // Really in the past, as publishing checks the real clock.
+        $this->clock($now = self::site_time('yesterday 09:30'));
+        ER::update_settings_by_id($this->campaign_id, ['schedule_interval' => 'every_day', 'schedule_time' => 9]);
+        EmailCampaignMeta::update_meta_data($this->campaign_id, 'last_processed_at', $now->modify('-1 day')->format('Y-m-d H:i:s'));
+
+        global $wpdb;
+        foreach (['Due' => $now->modify('-35 minutes'), 'Not due' => $now->modify('+1 year')] as $title => $date) {
+            $id = $this->post($title, $date->format('Y-m-d H:i:s'));
+            $wpdb->update($wpdb->posts, ['post_status' => 'future'], ['ID' => $id]);
+            clean_post_cache($id);
+        }
+
+        $this->digest->run_job();
+
+        $this->assertStringContainsString('>Due<', preg_replace('/>\s+|\s+</', '$0', str_replace(["\n", '  '], '', $this->logs()[0]['content_html'])));
+        $this->assertStringNotContainsString('Not due', $this->logs()[0]['content_html']);
     }
 }

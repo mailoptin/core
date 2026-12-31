@@ -490,6 +490,16 @@ class SendQueueRepository extends AbstractRepository
         return $deleted;
     }
 
+    /**
+     * When a campaign's first email went out (UTC); '' when that isn't known.
+     */
+    public static function first_sent_at($campaign_log_id)
+    {
+        $table = self::table();
+
+        return (string)self::wpdb()->get_var(self::wpdb()->prepare("SELECT MIN(sent_at) FROM $table WHERE campaign_log_id = %d", $campaign_log_id));
+    }
+
     public static function has_unfinished($campaign_log_id)
     {
         $table = self::table();

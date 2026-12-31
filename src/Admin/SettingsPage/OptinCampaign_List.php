@@ -925,7 +925,7 @@ class OptinCampaign_List extends \WP_List_Table
 
         if ('bulk-delete' === $this->current_action()) {
             check_admin_referer('bulk-optin_forms');
-            $delete_ids = array_map('absint', $_POST['optin_campaign_id']);
+            $delete_ids = array_map('absint', (array)($_POST['optin_campaign_id'] ?? []));
             // loop over the array of record IDs and delete them
             foreach ($delete_ids as $id) {
                 OptinCampaignsRepository::delete_optin_campaign($id);
@@ -938,7 +938,7 @@ class OptinCampaign_List extends \WP_List_Table
 
         if ('bulk-clear-cookies' === $this->current_action()) {
             check_admin_referer('bulk-optin_forms');
-            $ids = array_map('absint', $_POST['optin_campaign_id']);
+            $ids = array_map('absint', (array)($_POST['optin_campaign_id'] ?? []));
             // loop over the array of campaign IDs and deactivate them
             foreach ($ids as $id) {
                 self::clear_cookie($id);

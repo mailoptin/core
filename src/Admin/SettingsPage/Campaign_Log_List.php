@@ -113,6 +113,7 @@ class Campaign_Log_List extends \WP_List_Table
     {
         SendQueueRepository::delete_campaign($id);
         if (\MailOptin\Core\Repositories\CampaignActivityRepository::is_ready()) \MailOptin\Core\Repositories\CampaignActivityRepository::delete_campaign($id);
+        $this->wpdb->delete($this->wpdb->prefix . Core::campaign_log_meta_table_name, ['campaign_log_id' => $id], ['%d']);
 
         return $this->wpdb->delete(
             $this->table,
@@ -130,6 +131,7 @@ class Campaign_Log_List extends \WP_List_Table
     {
         $this->wpdb->query("DELETE FROM " . SendQueueRepository::table());
         if (\MailOptin\Core\Repositories\CampaignActivityRepository::is_ready()) \MailOptin\Core\Repositories\CampaignActivityRepository::delete_all();
+        $this->wpdb->query("DELETE FROM {$this->wpdb->prefix}" . Core::campaign_log_meta_table_name);
 
         return $this->wpdb->query("DELETE FROM $this->table");
     }
@@ -419,7 +421,7 @@ class Campaign_Log_List extends \WP_List_Table
 
         // Nothing queued (older logs): the stored status, in words.
         if (0 === $total) {
-            $words = ['processed' => __('Completed', 'mailoptin'), 'failed' => __('Failed', 'mailoptin'), 'draft' => __('Draft', 'mailoptin')];
+            $words = ['processed' => __('Completed', 'mailoptin'), 'failed' => __('Failed', 'mailoptin'), 'draft' => __('Draft', 'mailoptin'), 'canceled' => __('Canceled', 'mailoptin')];
 
             return esc_html(isset($words[$item['status']]) ? $words[$item['status']] : ucfirst((string)$item['status']));
         }
@@ -554,7 +556,7 @@ class Campaign_Log_List extends \WP_List_Table
          */
         if ('bulk-delete' === $this->current_action()) {
             check_admin_referer('bulk-campaign_logs');
-            $delete_ids = array_map('absint', $_POST['bulk-delete']);
+            $delete_ids = array_map('absint', (array)($_POST['bulk-delete'] ?? []));
             // loop over the array of record IDs and delete them
             foreach ($delete_ids as $id) {
                 self::delete_a_campaign_log($id);

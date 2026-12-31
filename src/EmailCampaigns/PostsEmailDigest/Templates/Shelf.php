@@ -19,9 +19,7 @@ class Shelf extends AbstractTemplate
     {
         $this->register_logo_size();
 
-        add_filter('mailoptin_customizer_email_campaign_post_content_length', function () {
-            return 30;
-        });
+        $this->default_post_length(30);
 
         parent::__construct($email_campaign_id, $posts);
     }

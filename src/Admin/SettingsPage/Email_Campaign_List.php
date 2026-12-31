@@ -483,7 +483,7 @@ class Email_Campaign_List extends \WP_List_Table
                 $action = 'newsletters';
             }
             check_admin_referer('bulk-' . $action);
-            $delete_ids = array_map('absint', $_POST['email_campaign_ids']);
+            $delete_ids = array_map('absint', (array)($_POST['email_campaign_ids'] ?? []));
             // loop over the array of record IDs and delete them
             foreach ($delete_ids as $id) {
                 self::delete_email_campaign($id);

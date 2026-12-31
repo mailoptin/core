@@ -100,6 +100,10 @@ trait MjmlPostTemplate
             add_filter('mo_email_automation_display_woocommerce_price', function ($show, $email_campaign_id = null) use ($id) {
                 return (int)$email_campaign_id === $id ? false : $show;
             }, 10, 2);
+            // Nor among the post details.
+            add_filter('mo_email_automation_post_details', function ($details, $email_campaign_id) use ($id) {
+                return (int)$email_campaign_id === $id ? array_values(array_diff($details, ['woo:price'])) : $details;
+            }, 10, 2);
         }
 
         if ($this->is_newsletter()) add_filter('mailoptin_email_block_defaults', [$this, 'shop_block_defaults'], 10, 3);
@@ -626,9 +630,12 @@ CSS;
         return $this->text('<div class="mo-post-meta" style="' . $style . 'text-align:' . $this->alignment() . ';">' . $meta . '</div>', ['size' => 12, 'color' => $this->color('footer_text_color', '#666666'), 'pad_b' => 8]);
     }
 
-    protected function excerpt($content, $size = null)
+    /** @param int|null $room the width it has, when that isn't the whole email's */
+    protected function excerpt($content, $size = null, $room = null)
     {
         if ( ! $this->show('content_remove_post_body')) return '';
+
+        $content = Mjml::fit_images($content, $room ?: $this->content_width());
 
         $size = $size ?: $this->size('content_body_font_size', 16);
 
@@ -878,7 +885,7 @@ CSS;
 
         return [
             'title' => apply_filters('mo_posts_email_digest_post_title', $this->post_title($post), $post, $id),
-            'content' => apply_filters('mo_posts_email_digest_post_content', $this->post_content($post), $post, $id),
+            'content' => apply_filters('mo_posts_email_digest_post_content', $this->post_content($post, null, $this->setting('content_post_meta')), $post, $id),
             'image' => apply_filters('mo_posts_email_digest_post_feature_image', $this->feature_image($post), $post, $id),
             'alt' => apply_filters('mo_posts_email_digest_post_feature_image_alt', $this->feature_image_alt($post), $post, $id),
             'url' => apply_filters('mo_posts_email_digest_post_url', $this->post_url($post), $post, $id),
@@ -923,7 +930,7 @@ CSS;
 
         if ( ! empty($p['product'])) $rows .= $this->price_row($p['product']['price'], $p['product']['regular'], 3 === $columns ? 15 : 18);
 
-        if ($columns < 3) $rows .= $this->excerpt($p['content'], 1 === $columns ? null : 15);
+        if ($columns < 3) $rows .= $this->excerpt($p['content'], 1 === $columns ? null : 15, $room);
 
         if ($this->show('content_remove_ellipsis_button')) $rows .= $this->read_more(esc_url($p['url']), $columns > 1);
 
@@ -944,7 +951,7 @@ CSS;
             . ( ! empty($p['product']['percent']) ? $this->sale_badge((int)$p['product']['percent'], 13) : '')
             . $this->headline($p['title'], esc_url($p['url']), $this->size('content_title_font_size', 20))
             . ( ! empty($p['product']) ? $this->price_row($p['product']['price'], $p['product']['regular'], 18) : '')
-            . $this->excerpt($p['content'], 15)
+            . $this->excerpt($p['content'], 15, $this->column_room('33-67', 1))
             . ($this->show('content_remove_ellipsis_button') ? $this->read_more(esc_url($p['url']), true) : '')
             . $this->spacer(16);
 

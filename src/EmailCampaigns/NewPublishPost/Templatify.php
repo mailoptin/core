@@ -3,6 +3,7 @@
 namespace MailOptin\Core\EmailCampaigns\NewPublishPost;
 
 use MailOptin\Core\Admin\Customizer\EmailCampaign\EmailCampaignFactory;
+use MailOptin\Core\EmailBlocks\Mjml;
 use MailOptin\Core\EmailCampaigns\Shortcodes;
 use MailOptin\Core\EmailCampaigns\TemplateTrait;
 use MailOptin\Core\EmailCampaigns\TemplatifyInterface;
@@ -40,7 +41,8 @@ class Templatify implements TemplatifyInterface
 
     public function post_content_forge()
     {
-        $preview_structure = $this->place_post_meta_slot(EmailCampaignFactory::make($this->email_campaign_id)->get_preview_structure());
+        $template          = EmailCampaignFactory::make($this->email_campaign_id);
+        $preview_structure = $this->place_post_meta_slot($template->get_preview_structure());
 
         $feature_image = $this->feature_image($this->post);
 
@@ -83,9 +85,12 @@ class Templatify implements TemplatifyInterface
             '{{post.meta}}'
         );
 
+        $post_content = apply_filters('mo_new_publish_post_content', $this->post_content($this->post, null, ER::get_customizer_value($this->email_campaign_id, 'content_post_meta')), $this->post, $this->email_campaign_id);
+        if (method_exists($template, 'content_width')) $post_content = Mjml::fit_images($post_content, $template->content_width());
+
         $replace = [
             apply_filters('mo_new_publish_post_title', $this->post->post_title, $this->post, $this->email_campaign_id),
-            apply_filters('mo_new_publish_post_content', $this->post_content($this->post, null, ER::get_customizer_value($this->email_campaign_id, 'content_post_meta')), $this->post, $this->email_campaign_id),
+            $post_content,
             apply_filters('mo_new_publish_post_url', $this->post_url($this->post), $this->post, $this->email_campaign_id),
             apply_filters('mo_new_publish_post_meta', $this->post_meta($this->post), $this->post, $this->email_campaign_id)
         ];
