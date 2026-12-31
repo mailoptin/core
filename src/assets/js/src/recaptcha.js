@@ -12,6 +12,8 @@ export default function () {
 
                 $form.find('input.mo-optin-form-submit-button').not('.mo-twostep-yes').on('click', function (e) {
                     e.preventDefault();
+                    // The form is sent below, once it has its token.
+                    e.stopPropagation();
                     recaptchaApi.ready(function () {
                         recaptchaApi.execute($site_key, {action: 'form'}).then(function (token) {
                             $form.find('[name="g-recaptcha-response"]').remove();

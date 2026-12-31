@@ -987,8 +987,6 @@ abstract class AbstractOptinForm extends AbstractCustomizer implements OptinForm
      */
     public function get_optin_form_structure()
     {
-        // Bypass cache if this optin form has successfully received opt-in from visitor and 'state after conversion' is not set to still display optin form.
-        // so success message overlay will be shown instead of opt-in form.
         if (OCR::user_has_successful_optin($this->optin_campaign_uuid)) {
             // if state after conversion is set to 'optin form hidden', return nothing.
             if ($this->state_after_conversion() == 'optin_form_hidden') return '';
@@ -1227,6 +1225,17 @@ abstract class AbstractOptinForm extends AbstractCustomizer implements OptinForm
         $data['success_message']       = do_shortcode($this->get_customizer_value('success_message'));
         $data['name_field_required']   = $this->get_customizer_value('name_field_required');
 
+        // The cookies that keep this campaign off the page. The browser checks them, because the page may be cached.
+        $data['gone_with'] = [];
+        if ( ! is_customize_preview()) {
+            if ($this->state_after_conversion() == 'optin_form_hidden') $data['gone_with'][] = 'mo_success_' . $this->optin_campaign_uuid;
+
+            if ( ! OCR::is_test_mode($optin_campaign_id)) {
+                if ($data['global_cookie'] > 0) $data['gone_with'][] = 'mo_global_cookie';
+                if ($data['global_success_cookie'] > 0) $data['gone_with'][] = 'mo_global_success_cookie';
+            }
+        }
+
         $is_split_test_optin = OCR::is_split_test_optin($optin_campaign_id);
 
         $data['is_split_test'] = $is_split_test_optin;
@@ -1330,7 +1339,7 @@ abstract class AbstractOptinForm extends AbstractCustomizer implements OptinForm
         $data['state_after_conversion'] = $this->state_after_conversion();
 
         if ($success_action == 'redirect_url') {
-            $data['redirect_url_value'] = esc_url($this->get_customizer_value('redirect_url_value'));
+            $data['redirect_url_value'] = esc_url_raw($this->get_customizer_value('redirect_url_value'));
             $data['pass_lead_data']     = $this->get_customizer_value('pass_lead_data_redirect_url');
         }
 
@@ -1407,6 +1416,11 @@ abstract class AbstractOptinForm extends AbstractCustomizer implements OptinForm
         $json = json_encode($data);
 
         $script = "var $this->optin_campaign_uuid = {$this->optin_campaign_uuid}_{$this->optin_campaign_type} = $json;";
+
+        // A form in the page is hidden before it's drawn; mailoptin.js then removes it.
+        if ( ! empty($data['gone_with']) && in_array($this->optin_campaign_type, ['inpost', 'sidebar'], true)) {
+            $script .= 'if(/(^|; )(' . implode('|', $data['gone_with']) . ')=true/.test(document.cookie))document.getElementById("' . $this->optin_campaign_uuid . '").style.display="none";';
+        }
 
         return $script;
     }

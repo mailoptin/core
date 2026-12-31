@@ -92,9 +92,11 @@ class Shortcodes
         if (isset($_GET['mohide']) && $_GET['mohide'] == 'true') return '';
 
         // $optin_campaign_id could be null if invalid uuid is supplied.
-        if ( ! $optin_campaign_id) return __('Invalid optin campaign ID', 'mailoptin');
+        if ( ! $optin_campaign_id) return \MailOptin\Core\current_user_has_privilege() ? __('Invalid optin campaign ID', 'mailoptin') : '';
 
         $optin_campaign_id = OCR::choose_split_test_variant($optin_campaign_id);
+
+        if (OCR::is_hidden_by_test_mode($optin_campaign_id)) return '';
 
         $optin_type = OCR::get_optin_campaign_type($optin_campaign_id);
 
@@ -108,7 +110,18 @@ class Shortcodes
 
         if ( ! $this->query_level_targeting_rule_checker($optin_campaign_id)) return '';
 
-        return OptinFormFactory::build(absint($optin_campaign_id));
+        // Placed by hand: the global cookies, which keep the automatically shown campaigns away, don't apply.
+        $embedded = function ($config) {
+            $config['gone_with'] = array_values(array_diff($config['gone_with'], ['mo_global_cookie', 'mo_global_success_cookie']));
+
+            return $config;
+        };
+
+        add_filter('mo_optin_js_config', $embedded);
+        $form = OptinFormFactory::build(absint($optin_campaign_id));
+        remove_filter('mo_optin_js_config', $embedded);
+
+        return $form;
     }
 
     /**

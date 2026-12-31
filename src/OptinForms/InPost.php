@@ -53,10 +53,9 @@ class InPost
             // other value still goes after the content, as before.
             if (in_array($optin_position, self::external_positions(), true)) continue;
 
-            if ( ! OptinCampaignsRepository::is_test_mode($id)) {
+            if (Repository::is_hidden_by_test_mode($id)) continue;
 
-                // if optin global exit/interaction and success cookie result fails, move to next.
-                if ( ! Repository::global_cookie_check_result()) continue;
+            if ( ! OptinCampaignsRepository::is_test_mode($id)) {
 
                 if ( ! apply_filters('mailoptin_show_optin_form', true, $id)) continue;
 
@@ -158,8 +157,9 @@ class InPost
 
         if ((string)Repository::get_merged_customizer_value($id, 'inpost_form_optin_position') !== (string)$position) return 0;
 
+        if (Repository::is_hidden_by_test_mode($id)) return 0;
+
         if ( ! OptinCampaignsRepository::is_test_mode($id)) {
-            if ( ! Repository::global_cookie_check_result()) return 0;
             if ( ! apply_filters('mailoptin_show_optin_form', true, $id)) return 0;
             if ( ! $this->user_targeting_rule_checker($id)) return 0;
             if ( ! $this->page_level_targeting_rule_checker($id)) return 0;

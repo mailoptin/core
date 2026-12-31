@@ -4,6 +4,7 @@ namespace MailOptin\Core\Repositories;
 
 
 use MailOptin\Core\Admin\Customizer\OptinForm\AbstractCustomizer;
+use MailOptin\Core\Core;
 use MailOptin\Core\PluginSettings\Settings;
 use MailOptin\HubspotConnect\ConnectSettingsPage;
 use function MailOptin\Core\cache_transform;
@@ -189,6 +190,110 @@ class OptinCampaignsRepository extends AbstractRepository
         }
 
         return absint($optin_campaign_id);
+    }
+
+    /**
+     * End a split test. The chosen version takes the place of the campaign the test was made from, which keeps
+     * its ID, so everywhere that campaign is embedded or linked goes on working. The other versions are deleted;
+     * the submissions of the whole test stay with the campaign.
+     *
+     * @return bool false when the chosen campaign isn't part of the test
+     */
+    public static function end_split_test($parent_optin_id, $winner_optin_id)
+    {
+        $parent_optin_id = absint($parent_optin_id);
+        $winner_optin_id = absint($winner_optin_id);
+        $variant_ids     = self::get_split_test_variant_ids($parent_optin_id);
+
+        if (in_array($winner_optin_id, $variant_ids, true)) {
+            $winner      = self::get_optin_campaign_by_id($winner_optin_id);
+            $parent_uuid = self::get_optin_campaign_uuid($parent_optin_id);
+
+            // Its custom CSS may name the form by its unique ID.
+            $settings = map_deep(self::get_settings_by_id($winner_optin_id), function ($value) use ($winner, $parent_uuid) {
+                return is_string($value) ? str_replace($winner['uuid'], $parent_uuid, $value) : $value;
+            });
+
+            self::save_settings_by_id($parent_optin_id, $settings);
+            parent::wpdb()->update(parent::campaigns_table(), ['optin_class' => $winner['optin_class']], ['id' => $parent_optin_id]);
+
+            // Its counts, add-ons' (orders, revenue) included.
+            foreach (array_keys((array)OptinCampaignMeta::get_campaign_meta($parent_optin_id, '', false)) as $key) {
+                OptinCampaignMeta::delete_campaign_meta($parent_optin_id, $key);
+            }
+            foreach ((array)OptinCampaignMeta::get_campaign_meta($winner_optin_id, '', false) as $key => $values) {
+                if ('split_test_parent' !== $key) OptinCampaignMeta::add_campaign_meta($parent_optin_id, $key, maybe_unserialize($values[0]));
+            }
+        } elseif ($winner_optin_id !== $parent_optin_id) {
+            return false;
+        }
+
+        $prefix = parent::wpdb()->prefix;
+        // Quietly: the last two aren't on every site.
+        $quiet = parent::wpdb()->suppress_errors(true);
+
+        foreach ($variant_ids as $variant_id) {
+            foreach ([Core::conversions_table_name => 'optin_id', Core::subscribers_table_name => 'source_optin_id', 'mo_wheel_spins' => 'optin_id', 'mo_optin_advance_stat' => 'optin_id'] as $table => $column) {
+                // IGNORE: somebody who spun the wheel of two versions keeps the first spin.
+                parent::wpdb()->query("UPDATE IGNORE {$prefix}{$table} SET $column = $parent_optin_id WHERE $column = $variant_id");
+            }
+
+            self::delete_optin_campaign($variant_id);
+        }
+
+        parent::wpdb()->suppress_errors($quiet);
+
+        self::merge_daily_stats($parent_optin_id, $variant_ids);
+
+        // What was kept of its old design, such as its fonts, and the list of campaigns to show.
+        self::burst_cache($parent_optin_id);
+        self::burst_optin_ids_cache();
+
+        return self::activate_campaign($parent_optin_id);
+    }
+
+    /**
+     * Add the daily totals of a split test's versions to the campaign's. Analytics, a separate add-on, keeps them
+     * for finished days, and reads those days from nowhere else.
+     *
+     * It must not be summing days meanwhile: it could write a version's totals after they were moved. While it is,
+     * this is done a few minutes later.
+     */
+    public static function merge_daily_stats($campaign_id, $version_ids)
+    {
+        $table  = parent::wpdb()->prefix . 'mo_optin_stat_daily';
+        $exists = parent::wpdb()->get_var(parent::wpdb()->prepare('SHOW TABLES LIKE %s', parent::wpdb()->esc_like($table)));
+
+        if ( ! $version_ids || $exists !== $table) return;
+
+        // Analytics' own lock. Like there, one of over ten minutes was left behind.
+        $lock  = 'mo_advance_analytics_rolling_up';
+        $since = (int)get_option($lock);
+        if ($since && $since < time() - 10 * MINUTE_IN_SECONDS) delete_option($lock);
+
+        if ( ! add_option($lock, time(), '', 'no')) {
+            wp_schedule_single_event(time() + 5 * MINUTE_IN_SECONDS, 'mo_merge_daily_stats', [$campaign_id, $version_ids]);
+
+            return;
+        }
+
+        $campaign_id = absint($campaign_id);
+        $versions    = implode(',', array_map('absint', $version_ids));
+
+        $added = parent::wpdb()->query(
+            "INSERT INTO $table (date, optin_id, stat_type, dimension, value, value_hash, count)
+             SELECT * FROM (
+                SELECT date, $campaign_id AS optin_id, stat_type, dimension, MIN(value) AS value, value_hash, SUM(count) AS total
+                FROM $table WHERE optin_id IN ($versions) GROUP BY date, stat_type, dimension, value_hash
+             ) AS versions
+             ON DUPLICATE KEY UPDATE count = $table.count + VALUES(count)"
+        );
+        if (false !== $added) parent::wpdb()->query("DELETE FROM $table WHERE optin_id IN ($versions)");
+
+        delete_option($lock);
+
+        // Its reports are cached for a few minutes.
+        update_option('mo_advance_analytics_cache_gen', (int)get_option('mo_advance_analytics_cache_gen', 0) + 1, false);
     }
 
     /**
@@ -898,29 +1003,9 @@ class OptinCampaignsRepository extends AbstractRepository
     }
 
     /**
-     * Check to determine if optin should be shown base on whether global success and interaction cookie is set and active
-     *
-     * @return bool
-     */
-    public static function global_cookie_check_result()
-    {
-        $global_exit_cookie = Settings::instance()->global_cookie();
-        $global_exit_cookie = ! empty($global_exit_cookie) ? absint($global_exit_cookie) : 0;
-
-        $global_success_cookie = Settings::instance()->global_success_cookie();
-        $global_success_cookie = ! empty($global_success_cookie) ? absint($global_success_cookie) : 0;
-
-        // Do not show if global interaction/exit cookie is set
-        if (isset($_COOKIE['mo_global_cookie']) && $_COOKIE['mo_global_cookie'] === 'true' && $global_exit_cookie > 0) return false;
-
-        // Do not show if global success cookie is set
-        if (isset($_COOKIE['mo_global_success_cookie']) && $_COOKIE['mo_global_success_cookie'] === 'true' && $global_success_cookie > 0) return false;
-
-        return true;
-    }
-
-    /**
-     * True if optin form has successfully received opt-in from current visitor/user.
+     * Whether a site's own code says the current visitor already subscribed to an optin form.
+     * The visitor's cookies are read in the browser instead (mailoptin.js), because a page made here may be
+     * cached and shown to everyone.
      *
      * @param int $optin_campaign_uuid
      *
@@ -928,9 +1013,7 @@ class OptinCampaignsRepository extends AbstractRepository
      */
     public static function user_has_successful_optin($optin_campaign_uuid)
     {
-        $result = isset($_COOKIE['mo_success_' . $optin_campaign_uuid]) && $_COOKIE['mo_success_' . $optin_campaign_uuid] === 'true';
-
-        return apply_filters('mo_user_has_successful_optin', $result, $optin_campaign_uuid);
+        return apply_filters('mo_user_has_successful_optin', false, $optin_campaign_uuid);
     }
 
     /**
@@ -984,6 +1067,15 @@ class OptinCampaignsRepository extends AbstractRepository
         $campaign_settings = cache_transform($cache_key, $callback);
 
         return isset($campaign_settings['test_mode']) && ($campaign_settings['test_mode'] === true);
+    }
+
+    /**
+     * Whether a campaign is in test mode and this visitor isn't someone who manages MailOptin, so it
+     * mustn't be shown to them.
+     */
+    public static function is_hidden_by_test_mode($optin_campaign_id)
+    {
+        return self::is_test_mode($optin_campaign_id) && ! \MailOptin\Core\current_user_has_privilege();
     }
 
     /**

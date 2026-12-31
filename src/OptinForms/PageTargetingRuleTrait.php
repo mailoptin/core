@@ -94,7 +94,9 @@ trait PageTargetingRuleTrait
         $exclusive_post_types_posts_load = self::normalize_page_targeting_list(OCR::get_customizer_value($id, 'exclusive_post_types_posts_load'));
         $post_types_load                 = self::normalize_page_targeting_list(OCR::get_customizer_value($id, 'exclusive_post_types_load'));
 
-        if (OCR::get_customizer_value($id, 'click_launch_status') || OCR::get_merged_customizer_value($id, 'load_optin_globally')) {
+        $click_launch = OCR::get_customizer_value($id, 'click_launch_status');
+
+        if ($click_launch || OCR::get_merged_customizer_value($id, 'load_optin_globally')) {
             // if current post should never contain optin, return false.
             if ( ! empty($posts_never_load) && self::page_targeting_ids_match($post_ids, $posts_never_load)) {
                 return false;
@@ -127,7 +129,8 @@ trait PageTargetingRuleTrait
                 }
             }
 
-            return true;
+            // Conditions such as WooCommerce's still apply on all pages. Not to a form opened by a click: its link is always there.
+            return $click_launch || false !== apply_filters('mailoptin_page_targeting_optin_rule_short_circuit', null, $id, $post_id);
         }
 
         // useful for display rules such as woo cart conditions where if rule doesn't match, return false

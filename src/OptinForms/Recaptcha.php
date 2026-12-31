@@ -28,11 +28,9 @@ class Recaptcha
 
     public function enqueue_script()
     {
-        $site_key    = Settings::instance()->recaptcha_site_key();
-        $site_secret = Settings::instance()->recaptcha_site_secret();
-        $api_key     = Settings::instance()->recaptcha_api_key();
+        $site_key = Settings::instance()->recaptcha_site_key();
 
-        if (empty($site_key) || (empty($site_secret) && empty($api_key))) return;
+        if ( ! self::is_set_up()) return;
 
         $type = Settings::instance()->recaptcha_type();
 
@@ -51,6 +49,17 @@ class Recaptcha
         wp_enqueue_script('mo-recaptcha-script', $src, ['mailoptin'], MAILOPTIN_VERSION_NUMBER, true);
     }
 
+    /**
+     * Whether every key is saved. Enterprise has no secret key.
+     *
+     * @return bool
+     */
+    public static function is_set_up()
+    {
+        return ! empty(Settings::instance()->recaptcha_site_key())
+               && (self::is_enterprise_api_platform() || ! empty(Settings::instance()->recaptcha_site_secret()));
+    }
+
     public function render_field($output, $field_type, $field, $atts)
     {
         if ( ! in_array($field_type, ['recaptcha_v2', 'recaptcha_v3'])) return $output;
@@ -58,11 +67,10 @@ class Recaptcha
         $recaptcha_style = ! empty($field['recaptcha_v2_style']) ? $field['recaptcha_v2_style'] : 'light';
         $recaptcha_size  = ! empty($field['recaptcha_v2_size']) ? $field['recaptcha_v2_size'] : 'normal';
 
-        $site_key    = Settings::instance()->recaptcha_site_key();
-        $site_secret = Settings::instance()->recaptcha_site_secret();
+        $site_key = Settings::instance()->recaptcha_site_key();
 
         $output .= $atts['tag_start'];
-        if (\MailOptin\Core\current_user_has_privilege() && (empty($site_key) || empty($site_secret))) {
+        if (\MailOptin\Core\current_user_has_privilege() && ! self::is_set_up()) {
             $output .= '<div style="margin:5px 0;color:#31708f;background-color: #d9edf7;border-color: #bcdff1;">' . esc_html__('To use reCAPTCHA, you need to add the API Key and complete the setup process in Dashboard > MailOptin > Settings > reCAPTCHA.', 'mailoptin') . '</div>';
         } elseif ($field_type == 'recaptcha_v2') {
             $output .= "<div style='margin: 5px 0' class=\"mo-g-recaptcha mo-optin-form-custom-field\" data-type=\"v2\" data-sitekey=\"$site_key\" data-theme='$recaptcha_style' data-size='$recaptcha_size'></div>";
@@ -196,11 +204,11 @@ $("#recaptcha_api_platform").on("change", function() {
         $recaptcha_type  = Settings::instance()->recaptcha_type();
         $api_key         = Settings::instance()->recaptcha_api_key();
         $project_id      = Settings::instance()->recaptcha_project_id();
-        $threshold_score = Settings::instance()->recaptcha_score();
+        $threshold_score = Settings::instance()->recaptcha_score() ?: '0.5';
 
         $token = $conversion_data->payload['g-recaptcha-response'] ?? '';
 
-        if (!defined('MAILOPTIN_DETACH_LIBSODIUM') || empty($site_key) || empty($site_secret)) return $response;
+        if (!defined('MAILOPTIN_DETACH_LIBSODIUM') || ! self::is_set_up()) return $response;
 
         $optin_campaign_id = $conversion_data->optin_campaign_id;
         $fields            = OptinCampaignsRepository::form_custom_fields($optin_campaign_id);
@@ -283,9 +291,6 @@ $("#recaptcha_api_platform").on("change", function() {
 
             if ($recaptcha_type == 'v3') {
                 $score = $body['score'];
-                if (empty($threshold_score)) {
-                    $threshold_score = '0.5';
-                }
                 if ($score < $threshold_score) {
                     return new WP_Error('mo-empty-captcha', esc_html__('Google reCAPTCHA verification failed, please try again.', 'mailoptin'));
                 }

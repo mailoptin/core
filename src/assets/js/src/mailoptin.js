@@ -441,6 +441,37 @@ var mailoptin_optin = {
     },
 
     /**
+     * Take away the campaigns this visitor's cookies keep off the page, and show "Thanks" over the forms they
+     * already filled in. Done here rather than by the site, because a cached page is the same for everyone.
+     */
+    apply_visitor_cookies: function () {
+        var self = this;
+
+        if ($.MailOptin.is_customize_preview === true) return;
+
+        $('.moOptinForm').each(function () {
+            var $form = $(this), config = self.optin_js_config(this.id);
+
+            if (!config) return;
+
+            if ($.grep(config.gone_with || [], function (name) { return Cookies.get(name); }).length) {
+                // With its widget, whose title would otherwise stay behind.
+                var $widget = $form.closest('.widget_mo_optin_widgets');
+                ($widget.length ? $widget : $form).remove();
+                return;
+            }
+
+            if (config.state_after_conversion !== 'success_message_shown' || !Cookies.get('mo_success_' + this.id)) return;
+
+            self.addProcessingOverlay.call($form);
+            self.removeSpinner.call($form);
+            self.displaySuccessContent.call($form);
+            // One in the page stays there; the others only open from a click.
+            if ($form.is('.mo-optin-form-inpost, .mo-optin-form-sidebar')) $form.show();
+        });
+    },
+
+    /**
      * Determine if optin variants should display or not.
      *
      * @param {object} optin_config
@@ -488,9 +519,12 @@ var mailoptin_optin = {
 
         if (self.is_adblock_rule_active(optin_js_config) === true) {
             // we're gonna wait until page is loaded so we can detect if adblock is enabled or not
-            $(window).on('load', function () {
+            var show = function () {
                 self.rule_base_show_optin_form.call(_this, optin_js_config, optin_type, skip_display_checks);
-            });
+            };
+
+            // An optimizer that delays scripts can run this one after the page has loaded.
+            if (document.readyState === 'complete') show(); else $(window).on('load', show);
         } else {
             self.rule_base_show_optin_form.call(_this, optin_js_config, optin_type, skip_display_checks);
         }
@@ -575,9 +609,11 @@ var mailoptin_optin = {
 
             var actual_referrer_url = document.referrer.toLowerCase() || false;
 
-            if (!actual_referrer_url) return false;
-
             var display_type = optin_config.referrer_detection_settings;
+
+            // Someone who came straight to the site came from none of the sites to hide from.
+            if (!actual_referrer_url && display_type !== 'hide_from') return false;
+
             var referrers = optin_config.referrer_detection_values;
 
             if (display_type === 'show_to') {
@@ -596,9 +632,9 @@ var mailoptin_optin = {
             if (display_type === 'hide_from') {
                 var is_display = true;
                 $.each(referrers, function (index, referrer) {
-                    referrer = remove_trailing_slash(referrer);
+                    referrer = remove_trailing_slash(referrer).toLowerCase();
                     // if list of referrer entered by admin in MailOptin matches actual referral.
-                    if (actual_referrer_url.indexOf(referrer) !== -1) {
+                    if (actual_referrer_url && actual_referrer_url.indexOf(referrer) !== -1) {
                         is_display = false;
                         // return false to stop loop.
                         return false;
@@ -877,11 +913,11 @@ var mailoptin_optin = {
 
             if (self.split_test_cookie_test(optin_config) === false) return;
 
+            // While this one waited for its trigger or a gate, another bar or slide-in may have taken its position.
+            if ((optin_type === 'bar' || optin_type === 'slidein') && self.is_flag_optin_type_active(optin_config, optin_type)) return;
+
             // Add-ons' last say, e.g. checks that need the visitor's cart on a cached page.
-            if (gates_passed === true) {
-                // While the gate waited, another bar or slide-in may have taken this position.
-                if ((optin_type === 'bar' || optin_type === 'slidein') && self.is_flag_optin_type_active(optin_config, optin_type)) return;
-            } else {
+            if (gates_passed !== true) {
                 var gate = self.display_gate(optin_config, optin_type);
 
                 if (gate === false) return;
@@ -905,6 +941,10 @@ var mailoptin_optin = {
             // stop further execution
             return;
         }
+
+        // Already on screen: a trigger that fires again, such as each exit, isn't another view.
+        if ($.MailOptin.is_customize_preview === false && this.data('mo-on-screen') === true) return;
+        this.data('mo-on-screen', true);
 
         self.animate_optin_display.call(this, optin_config.effects);
         self.flag_optin_type_displayed(optin_config, optin_type);
@@ -1080,6 +1120,8 @@ var mailoptin_optin = {
      * @private
      */
     _close_optin: function (optin_container) {
+        optin_container.removeData('mo-on-screen');
+
         optin_container.fadeOut(400, function () {
             $(this).trigger('moOptin:close', [this]);
 
@@ -1392,7 +1434,13 @@ var mailoptin_optin = {
                 }
             },
             'json'
-        );
+        ).fail(function (xhr) {
+            // The connection dropped, or the site refused or broke. A refusal says why, e.g. too many attempts.
+            var reason = xhr.responseJSON && xhr.responseJSON.data;
+            self.displayErrorMessage.call(optin_container, typeof reason === 'string' && reason !== '' ? reason : optin_js_config.unexpected_error);
+            self.removeProcessingOverlay.call(optin_container);
+            self.removeSuccessCloseIcon.call(optin_container);
+        });
     },
 
     /**
@@ -1723,14 +1771,18 @@ var mailoptin_optin = {
     },
 
     add_query_args: function (uri, params) {
+        // They go before a #fragment.
+        var hash_at = uri.indexOf('#'), hash = hash_at === -1 ? '' : uri.slice(hash_at);
+        if (hash) uri = uri.slice(0, hash_at);
+
         var separator = uri.indexOf('?') !== -1 ? '&' : '?';
         for (var key in params) {
             if (params.hasOwnProperty(key)) {
-                uri += separator + key + '=' + params[key];
+                uri += separator + encodeURIComponent(key) + '=' + encodeURIComponent(params[key]);
                 separator = '&';
             }
         }
-        return uri;
+        return uri + hash;
     },
 
     /**
@@ -1748,13 +1800,17 @@ var mailoptin_optin = {
 
             if (typeof optin_uuid !== 'undefined') {
 
-                var selector = [
-                    "#" + optin_uuid + ".mo-optin-form-lightbox",
-                    "#" + optin_uuid + ".mo-optin-form-bar",
-                    "#" + optin_uuid + ".mo-optin-form-slidein"
-                ];
+                $('.mo-optin-form-lightbox, .mo-optin-form-bar, .mo-optin-form-slidein').filter(function () {
+                    if (this.id === optin_uuid) return true;
 
-                $(selector.join(',')).not('[data-mo-held]').mailoptin(true);
+                    // In a split test the page has one of the test's campaigns, not always the one the link names.
+                    var config = mailoptin_optin.optin_js_config(this.id), in_test = false;
+                    $.each((config && config.split_test_variants) || {}, function (id, variant) {
+                        if (variant.optin_uuid === optin_uuid) in_test = true;
+                    });
+
+                    return in_test;
+                }).not('[data-mo-held]').mailoptin(true);
             }
         }
 
@@ -1803,30 +1859,28 @@ var mailoptin_optin = {
                 mailoptin_optin.is_defined_not_empty(schedule_end) &&
                 mailoptin_optin.is_defined_not_empty(schedule_timezone)
             ) {
-                var d = new Date(), timezone_offset, now, start, end, result;
+                var now, start, end, result, timestamp = function (date) {
+                    var time = Date.parse(date + ' GMT');
 
-                if (schedule_timezone === 'visitors_local_time') {
-                    // d.getTimezoneOffset is in minutes. so 60 * 1000 converts it to milliseconds
-                    timezone_offset = d.getTimezoneOffset() * 60 * 1000;
-                } else {
-                    // convert timezone offset in seconds to milliseconds
-                    timezone_offset = schedule_timezone * 1000;
-                }
+                    if (schedule_timezone === 'visitors_local_time') {
+                        // The same date and time on the visitor's own clock, daylight saving time included.
+                        time = new Date(time);
+                        return new Date(time.getUTCFullYear(), time.getUTCMonth(), time.getUTCDate(), time.getUTCHours(), time.getUTCMinutes(), time.getUTCSeconds()).getTime();
+                    }
 
-                // getTime return time in UTC/GMT
-                now = d.getTime();
-                // we substracting time offset to convert the time to UTC/GMT
-                start = Date.parse(schedule_start + ' GMT') - timezone_offset;
-                end = Date.parse(schedule_end + ' GMT') - timezone_offset;
+                    // The timezone is its offset from UTC in seconds.
+                    return time - schedule_timezone * 1000;
+                };
+
+                now = new Date().getTime();
+                start = timestamp(schedule_start);
+                end = timestamp(schedule_end);
 
                 // return true of optin should display or false otherwise
                 result = (now >= start && now <= end);
 
-                if (result === false) {
-                    $(this).remove();
-                } else {
-                    $(this).mailoptin();
-                }
+                // The rest start with every other campaign, once countdowns and two steps are set up.
+                if (result === false) $(this).remove();
             }
         });
     },
@@ -2181,6 +2235,7 @@ var mailoptin_optin = {
             if (_this.countdown_init) _this.countdown_init();
             // Before they show: a two-step campaign opens on its question.
             if (_this.init_twostep) _this.init_twostep();
+            _this.apply_visitor_cookies();
             _this.initOptinForms();
             _this.init_launchers();
             _this.optin_conversion();

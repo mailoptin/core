@@ -2,6 +2,22 @@ import $ from 'jquery';
 
 export default function () {
 
+    // Tab goes round inside the popup rather than to the page behind it.
+    var keepFocus = function (e) {
+        var elm = $('.moModal');
+        if (e.keyCode !== 9 || !elm.length) return;
+
+        var stops = elm.find('a[href], button, input, select, textarea, iframe, [tabindex]').filter(':visible').not(':disabled, [tabindex="-1"]'),
+            inside = stops.index(document.activeElement), last = stops.length - 1;
+
+        if (stops.length && inside > (e.shiftKey ? 0 : -1) && (e.shiftKey || inside < last)) return;
+        // The popup itself has the keyboard, or an element that isn't a stop: the browser finds the next one.
+        if (stops.length && !e.shiftKey && inside === -1 && elm[0].contains(document.activeElement)) return;
+
+        e.preventDefault();
+        if (stops.length) stops[e.shiftKey ? last : 0].focus();
+    };
+
     var methods = {
         open: function (option) {
             option = $.extend({}, $.MoModalBox.defaults, option);
@@ -75,6 +91,18 @@ export default function () {
             // add flag to determine if a modal is currently active.
             $.MoModalBox.isActive = true;
 
+            // Say it's a dialog, and move the keyboard into it. Not in the Customizer, where the controls have it.
+            if ($.MailOptin.is_customize_preview !== true) {
+                elm.data('returnFocus', document.activeElement).css('outline', 'none').attr({
+                    role: 'dialog',
+                    'aria-modal': 'true',
+                    'aria-label': $.trim(elm.find('.mo-optin-form-headline').first().text()) || option.optin_campaign_name,
+                    tabindex: '-1'
+                });
+                elm[0].focus({preventScroll: true});
+                $(document).off('keydown.moModalFocus').on('keydown.moModalFocus', keepFocus);
+            }
+
             //call callback function
             option.onOpen.call(this);
             elm.data('closeFun', option.onClose);
@@ -101,6 +129,11 @@ export default function () {
                         .removeClass('moModal'); //remove class
 
                     elm.trigger($.MoModalBox.CLOSE, [elm]);
+
+                    var came_from = elm.data('returnFocus');
+                    $(document).off('keydown.moModalFocus');
+                    elm.removeData('returnFocus');
+                    if (came_from && came_from.focus && document.contains(came_from)) came_from.focus({preventScroll: true});
 
                     //if all modal box is closed unbind all events.
                     if ($('.moModal').length === 0) {
