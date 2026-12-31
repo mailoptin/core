@@ -39,7 +39,8 @@ class SendingScreen
 
     public static function service_cards($current)
     {
-        $notice = self::notice_text(sanitize_key($_GET['mo_sending_notice'] ?? ''));
+        // Saving keeps the address of the page, and with it the last action's notice.
+        $notice = isset($_GET['settings-updated']) ? null : self::notice_text(sanitize_key($_GET['mo_sending_notice'] ?? ''));
         if ($notice) {
             printf('<div class="notice notice-%s inline mo-sending-notice"><p>%s</p></div>', esc_attr($notice[0]), esc_html($notice[1]));
         }
@@ -335,7 +336,7 @@ class SendingScreen
         ob_start();
         ?>
         <div class="mo-email-log">
-            <p class="description"><?php echo esc_html(sprintf(__('Every email the site sent while "Send all of this site\'s emails" was on, for %d days: who it went to, the subject and the result. The content isn\'t kept. Campaigns have their own reports.', 'mailoptin'), EmailLog::KEEP_DAYS)); ?></p>
+            <p class="description"><?php echo esc_html(sprintf(__('Emails the site sent through the sending service while "Send all of this site\'s emails" was on, for %d days: who it went to, the subject and the result. The content isn\'t kept. Campaigns have their own reports.', 'mailoptin'), EmailLog::KEEP_DAYS)); ?></p>
             <ul class="subsubsub">
                 <li><a href="<?php echo $link(['log_view' => 'all']); ?>" <?php echo 'all' === $view ? 'class="current" aria-current="page"' : ''; ?>><?php esc_html_e('All', 'mailoptin'); ?> <span class="count">(<?php echo esc_html(number_format_i18n($all)); ?>)</span></a> |</li>
                 <li><a href="<?php echo $link(['log_view' => 'failed']); ?>" <?php echo 'failed' === $view ? 'class="current" aria-current="page"' : ''; ?>><?php esc_html_e('Failed', 'mailoptin'); ?> <span class="count">(<?php echo esc_html(number_format_i18n($failed)); ?>)</span></a></li>
@@ -378,6 +379,7 @@ class SendingScreen
             .mo-log-wrap{overflow-x:auto;max-width:100%}
             .mo-log-table{min-width:640px;table-layout:fixed}
             .form-table .mo-log-table th,.form-table .mo-log-table td{width:auto;padding:8px 12px;vertical-align:top;line-height:1.5}
+            #email_log .form-table .mo-log-table th{padding:10px} /* over the settings screen's own: in line with the cells */
             .mo-log-when{color:#646970;font-variant-numeric:tabular-nums}
             .mo-log-to{overflow-wrap:break-word}
             .mo-log-error{display:block;color:#b32d2e;font-size:12px;margin-top:4px;overflow-wrap:anywhere}

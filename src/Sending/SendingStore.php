@@ -325,7 +325,7 @@ class SendingStore
         self::update_state([
             'tests'     => [$service => ['ok' => $test->ok, 'message' => $test->message, 'at' => time()]],
             'connected' => [$service => $test->ok],
-        ]);
+        ] + ($test->ok ? [] : ['test_email' => [$service => null]])); // An earlier "Test email sent" no longer holds.
 
         return $test;
     }

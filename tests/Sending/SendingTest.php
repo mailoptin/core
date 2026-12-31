@@ -417,4 +417,12 @@ class SendingTest extends WP_UnitTestCase
         $this->assertStringContainsString('a@example.com', $log);
         $this->assertStringNotContainsString('<script>x', $log);
     }
+
+    public function test_a_failed_connection_clears_the_earlier_test_email()
+    {
+        SendingStore::update_state(['test_email' => ['nothing' => ['ok' => true, 'message' => 'Test email sent.']]]);
+
+        $this->assertFalse(SendingStore::connect('nothing')->ok);
+        $this->assertEmpty(SendingStore::state()['test_email']['nothing']);
+    }
 }

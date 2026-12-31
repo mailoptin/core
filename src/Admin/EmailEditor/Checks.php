@@ -131,6 +131,9 @@ class Checks
             case 'text':
                 $warn = array_merge($warn, self::html_warnings((string)($s['text_content'] ?? '')));
                 break;
+            case 'posts':
+                if (empty(array_filter((array)($s['post_list'] ?? [])))) $warn[] = __('The Posts element has no posts chosen, so nothing shows there.', 'mailoptin');
+                break;
             case 'discount_code':
                 if ('existing' === ($s['code_mode'] ?? '') && '' === trim((string)($s['existing_code'] ?? ''))) {
                     $warn[] = __('The discount code element has no coupon code.', 'mailoptin');
@@ -213,7 +216,21 @@ class Checks
             $warn[] = __('A link goes nowhere ("#" or empty).', 'mailoptin');
         }
 
+        if (self::has_sample_text($html)) $warn[] = __('Some of the text is still the sample text.', 'mailoptin');
+
         return $warn;
+    }
+
+    /** What a new email starts with, to be written over. */
+    protected static function has_sample_text($text)
+    {
+        return false !== stripos($text, 'lorem ipsum') || false !== strpos(html_entity_decode($text, ENT_QUOTES, 'UTF-8'), __('Write your message here.', 'mailoptin'));
+    }
+
+    /** Whether an email still says "Write your message here." or the like. */
+    public static function is_unwritten($email_campaign_id)
+    {
+        return self::has_sample_text(implode("\n", self::texts(EmailEditor::state($email_campaign_id))));
     }
 
     /**

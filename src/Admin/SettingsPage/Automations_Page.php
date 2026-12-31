@@ -1402,7 +1402,7 @@ class Automations_Page
 
             case 'test':
                 $step = self::step_of($automation_id, $step_id, Repo::STEP_EMAIL);
-                $to   = sanitize_email(wp_unslash($_POST['test_email'] ?? ''));
+                $to   = trim(wp_unslash((string)($_POST['test_email'] ?? '')));
                 $sent = $step && is_email($to) && Engine::send_test($automation, $step, $to);
                 self::redirect(self::edit_url($automation_id, ['mo_notice' => $sent ? 'test_sent' : 'test_fail']));
 
@@ -1631,6 +1631,11 @@ class Automations_Page
             if ( ! $email_id || ! ER::get_email_campaign_by_id($email_id)) return __('One of its emails was deleted. Remove that step first.', 'mailoptin');
 
             if ('' === trim((string)ER::get_customizer_value($email_id, 'email_campaign_title'))) return __('Give every email a subject first ("Edit email", then Settings).', 'mailoptin');
+
+            if (\MailOptin\Core\Admin\EmailEditor\EmailEditor::edits($email_id) && \MailOptin\Core\Admin\EmailEditor\Checks::is_unwritten($email_id)) {
+                /* translators: %s: an email's subject */
+                return sprintf(__('"%s" still has the sample text it started with. Write it first.', 'mailoptin'), ER::get_customizer_value($email_id, 'email_campaign_title'));
+            }
 
             $emails++;
         }

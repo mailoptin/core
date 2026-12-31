@@ -1261,7 +1261,7 @@
             $.when(dirty() ? save(false) : null).then(function () {
                 return $.post(cfg.ajax, {action: 'mo_email_editor_test', id: cfg.id, nonce: cfg.nonce, email: email});
             }).done(function (res) {
-                status(res && res.success ? i18n.testSent : i18n.testFailed);
+                status(res && res.success ? i18n.testSent : (res && res.data && res.data.message) || i18n.testFailed);
             }).fail(function () { status(i18n.testFailed); });
         });
 

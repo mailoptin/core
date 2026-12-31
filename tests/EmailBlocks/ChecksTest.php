@@ -68,4 +68,17 @@ class ChecksTest extends \WP_UnitTestCase
         $this->assertTrue($warned('<img src="a.png" data-alt="Tulips">'), 'data-alt is not alt.');
         $this->assertTrue($warned('<img src="a.png">'));
     }
+
+    public function test_sample_text_and_an_empty_posts_element_are_flagged()
+    {
+        $found = function ($type, $settings) {
+            return in_array('element:x', $this->kinds(Checks::run(['settings' => ['email_campaign_title' => 'S'], 'content' => [['id' => 'x', 'type' => $type, 'settings' => $settings]]], '{{unsubscribe}}', [])), true);
+        };
+
+        $this->assertTrue($found('text', ['text_content' => '<p>Lorem Ipsum dolor</p>']));
+        $this->assertTrue($found('text', ['text_content' => '<p>Write your message here.</p>']));
+        $this->assertFalse($found('text', ['text_content' => '<p>Tulips are in.</p>']));
+        $this->assertTrue($found('posts', ['post_list' => []]));
+        $this->assertFalse($found('posts', ['post_list' => ['7']]));
+    }
 }

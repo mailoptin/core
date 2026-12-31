@@ -444,7 +444,9 @@ class Broadcast_Page
     protected static function send_html($email_campaign_id, $status, $checks)
     {
         $scheduled = $status['scheduled_at'];
-        $local     = $scheduled ? get_date_from_gmt($scheduled, 'Y-m-d H:i') : current_time('Y-m-d') . ' 09:00';
+        // Back from "Schedule this broadcast?": the time they had chosen.
+        $chosen    = 'later' === ($_GET['when'] ?? '') && ! empty($_GET['at']) ? gmdate('Y-m-d H:i:s', absint($_GET['at'])) : $scheduled;
+        $local     = $chosen ? get_date_from_gmt($chosen, 'Y-m-d H:i') : current_time('Y-m-d') . ' 09:00';
         list($date, $time) = explode(' ', $local);
 
         ob_start();
@@ -456,8 +458,8 @@ class Broadcast_Page
                 <p><button type="submit" class="button" name="mo_broadcast_action" value="cancel_schedule" formnovalidate><?php esc_html_e('Cancel the scheduled send', 'mailoptin'); ?></button></p>
             <?php endif; ?>
             <div class="mo-when">
-                <label><input type="radio" name="when" value="now" <?php checked( ! $scheduled); ?>> <?php esc_html_e('Send now', 'mailoptin'); ?></label>
-                <label><input type="radio" name="when" value="later" <?php checked((bool)$scheduled); ?>> <?php echo $scheduled ? esc_html__('Change the time', 'mailoptin') : esc_html__('Schedule', 'mailoptin'); ?></label>
+                <label><input type="radio" name="when" value="now" <?php checked( ! $chosen); ?>> <?php esc_html_e('Send now', 'mailoptin'); ?></label>
+                <label><input type="radio" name="when" value="later" <?php checked((bool)$chosen); ?>> <?php echo $scheduled ? esc_html__('Change the time', 'mailoptin') : esc_html__('Schedule', 'mailoptin'); ?></label>
                 <div class="mo-when-at">
                     <label class="screen-reader-text" for="mo-send-date"><?php esc_html_e('Date', 'mailoptin'); ?></label>
                     <input type="date" id="mo-send-date" name="send_date" value="<?php echo esc_attr($date); ?>">
@@ -519,7 +521,7 @@ class Broadcast_Page
                 <?php wp_nonce_field('mo_broadcast_' . $email_campaign_id); ?>
                 <input type="hidden" name="id" value="<?php echo absint($email_campaign_id); ?>">
                 <input type="hidden" name="at" value="<?php echo absint($_GET['at'] ?? 0); ?>">
-                <a class="button" href="<?php echo esc_url(self::url($email_campaign_id)); ?>"><?php esc_html_e('Cancel', 'mailoptin'); ?></a>
+                <a class="button" href="<?php echo esc_url(self::url($email_campaign_id, $later ? ['when' => 'later', 'at' => absint($_GET['at'] ?? 0)] : [])); ?>"><?php esc_html_e('Cancel', 'mailoptin'); ?></a>
                 <?php if ( ! $blocked) : ?>
                     <button type="submit" class="button button-primary" name="mo_broadcast_action" value="<?php echo $later ? 'schedule' : 'send_now'; ?>" autofocus><?php
                         echo esc_html($later
@@ -666,7 +668,7 @@ class Broadcast_Page
                 break;
 
             case 'send_test':
-                $sent = Broadcasts::send_test($email_campaign_id, sanitize_email(wp_unslash($_POST['test_email'] ?? '')));
+                $sent = Broadcasts::send_test($email_campaign_id, trim(wp_unslash((string)($_POST['test_email'] ?? ''))));
                 self::redirect(self::url($email_campaign_id, ['mo_notice' => $sent ? 'test_sent' : 'test_fail']));
                 break;
 

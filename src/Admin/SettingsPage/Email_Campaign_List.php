@@ -488,7 +488,7 @@ class Email_Campaign_List extends \WP_List_Table
             foreach ($delete_ids as $id) {
                 self::delete_email_campaign($id);
             }
-            \MailOptin\Core\do_admin_redirect(esc_url_raw(add_query_arg()));
+            \MailOptin\Core\do_admin_redirect(esc_url_raw(add_query_arg([])));
         }
     }
 

@@ -232,6 +232,21 @@ class BroadcastsTest extends WP_UnitTestCase
         $tomorrow = (new \DateTimeImmutable('tomorrow 09:30', wp_timezone()));
         $location = $this->post('review', ['when' => 'later', 'send_date' => $tomorrow->format('Y-m-d'), 'send_time' => '09:30']);
         $this->assertStringContainsString('review=1', $location);
+
+        // Cancel keeps the time.
+        $page = function ($args) {
+            $_GET = $_REQUEST = $args + ['page' => MAILOPTIN_EMAIL_CAMPAIGNS_SETTINGS_SLUG, 'view' => Broadcast_Page::VIEW, 'id' => $this->campaign_id];
+            $html = Broadcast_Page::html();
+            $_GET = $_REQUEST = [];
+
+            return $html;
+        };
+        $this->assertSame(1, preg_match('/href="([^"]+)">Cancel</', $page(['review' => 1, 'when' => 'later', 'at' => $tomorrow->setTime(9, 30)->getTimestamp()]), $m));
+        parse_str(wp_parse_url(html_entity_decode($m[1]), PHP_URL_QUERY), $back);
+        $html = $page(array_intersect_key($back, ['when' => 1, 'at' => 1]));
+        $this->assertStringContainsString('name="send_date" value="' . $tomorrow->format('Y-m-d') . '"', $html);
+        $this->assertStringContainsString('name="send_time" value="09:30"', $html);
+        $this->assertMatchesRegularExpression("/value=\"later\"\s+checked/", $html);
         $this->assertStringContainsString('at=' . $tomorrow->getTimestamp(), $location);
 
         $this->assertStringContainsString('mo_notice=scheduled', $this->post('schedule', ['at' => (string)$tomorrow->getTimestamp()]));

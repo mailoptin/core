@@ -55,6 +55,16 @@ class EmailEditorTest extends \WP_Ajax_UnitTestCase
         return array_replace_recursive(EmailEditor::state($this->email), $changes);
     }
 
+    public function test_a_test_goes_to_one_address()
+    {
+        reset_phpmailer_instance();
+
+        $refused = $this->call('test', ['email' => 'maya@example.org, ben@example.org']);
+        $this->assertFalse($refused['success']);
+        $this->assertStringContainsString('one valid email address', $refused['data']['message']);
+        $this->assertSame([], tests_retrieve_phpmailer_instance()->mock_sent);
+    }
+
     public function test_only_built_emails_are_edited_here()
     {
         $this->assertTrue(EmailEditor::edits($this->email));

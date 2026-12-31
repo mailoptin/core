@@ -470,7 +470,7 @@ class Campaign_Log_List extends \WP_List_Table
     {
         $actions = array(
             'bulk-delete'     => __('Delete', 'mailoptin'),
-            'bulk-delete-all' => __('Delete All Log', 'mailoptin'),
+            'bulk-delete-all' => __('Delete all logs', 'mailoptin'),
         );
 
         return $actions;
@@ -559,7 +559,7 @@ class Campaign_Log_List extends \WP_List_Table
             foreach ($delete_ids as $id) {
                 self::delete_a_campaign_log($id);
             }
-            \MailOptin\Core\do_admin_redirect(esc_url_raw(add_query_arg()));
+            \MailOptin\Core\do_admin_redirect(esc_url_raw(add_query_arg([])));
         }
 
         /**
@@ -568,7 +568,7 @@ class Campaign_Log_List extends \WP_List_Table
         if ('bulk-delete-all' === $this->current_action()) {
             check_admin_referer('bulk-campaign_logs');
             self::delete_all_campaign_log();
-            \MailOptin\Core\do_admin_redirect(esc_url_raw(add_query_arg()));
+            \MailOptin\Core\do_admin_redirect(esc_url_raw(add_query_arg([])));
         }
     }
 

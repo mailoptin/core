@@ -164,9 +164,9 @@ body.mo-ee-fullscreen .notice, body.mo-ee-fullscreen .update-nag { display: none
 
 /* "+" between elements: shown on hover and focus. */
 .mo-ee-insert { list-style: none; display: flex; justify-content: center; height: 10px; margin: -2px 0 4px; }
-.mo-ee-insert-add { opacity: 0; width: 34px; min-height: 22px; height: 22px; padding: 0 4px; font-weight: 700; color: #2271b1; border: 1px dashed #2271b1; border-radius: 99px; background: #fff; transform: translateY(-6px); cursor: pointer; }
-.mo-ee-insert:hover .mo-ee-insert-add, .mo-ee-insert-add:focus { opacity: 1; }
-#mo-ee-blocks:hover .mo-ee-insert-add { opacity: .35; }
+.mo-ee-insert .mo-ee-insert-add { opacity: 0; width: 34px; min-height: 22px; height: 22px; padding: 0 4px; font-weight: 700; color: #2271b1; border: 1px dashed #2271b1; border-radius: 99px; background: #fff; transform: translateY(-6px); cursor: pointer; }
+.mo-ee-insert:hover .mo-ee-insert-add, .mo-ee-insert .mo-ee-insert-add:focus { opacity: 1; }
+#mo-ee-blocks:hover .mo-ee-insert .mo-ee-insert-add { opacity: .35; }
 #mo-ee-blocks .mo-ee-insert:hover .mo-ee-insert-add { opacity: 1; }
 
 /* Searched lists (the Posts block's posts, the Products block's products) */

@@ -318,9 +318,10 @@ class RegisterScripts
             'split_test_start_label'            => __('Start Test', 'mailoptin'),
             'split_test_pause_label'            => __('Pause Test', 'mailoptin'),
             'chosen_search_placeholder'         => __('Type to search', 'mailoptin'),
-            'js_confirm_text'                   => __('Are you sure you?', 'mailoptin'),
+            'js_confirm_text'                   => __('Are you sure?', 'mailoptin'),
             'js_clear_stat_text'                => __('Are you sure you want to do this? Clicking OK will delete all your optin analytics records.', 'mailoptin'),
             'custom_field_label'                => sprintf(__('Field %s', 'mailoptin'), '#{ID}'),
+            'js_delete_all_logs_text'           => __('Delete every log, on every page of this list? Their reports go too, and emails still waiting to be sent are canceled. This can\'t be undone.', 'mailoptin'),
             'sidebar'                           => 0,
             'js_required_title'                 => __('Title is required.', 'mailoptin'),
             // Spin to win: the prize, after the spin.
@@ -341,6 +342,7 @@ class RegisterScripts
             unset($localize_strings['nonce']);
             unset($localize_strings['chosen_search_placeholder']);
             unset($localize_strings['js_confirm_text']);
+            unset($localize_strings['js_delete_all_logs_text']);
             unset($localize_strings['js_clear_stat_text']);
             unset($localize_strings['custom_field_label']);
             unset($localize_strings['split_test_start_label']);
