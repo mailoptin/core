@@ -26,6 +26,23 @@ class LegacySuppressionTest extends WP_UnitTestCase
         $this->assertCount(4, get_option('mo_leadbank_unsubscribers'), 'The option is kept so a downgrade still honours it.');
     }
 
+    public function test_lists_the_unsubscribers_add_on_rewrote_still_count()
+    {
+        update_option('mo_leadbank_unsubscribers', ['lena@example.com', base64_encode('kim@example.com')]);
+        update_option('mo_wp_user_unsubscribers', ['Sam@example.com']);
+        update_option('mo_memberpress_unsubscribers', ['ola@example.com']);
+
+        // What everything that sends to these people looks for.
+        $this->assertSame([base64_encode('lena@example.com'), base64_encode('kim@example.com')], get_option('mo_leadbank_unsubscribers'));
+        $this->assertSame([base64_encode('ola@example.com')], get_option('mo_memberpress_unsubscribers'));
+
+        DBUpdates::get_instance()->update_routine_18();
+
+        foreach (['lena@example.com', 'kim@example.com', 'sam@example.com'] as $email) {
+            $this->assertSame(SuppressionRepository::REASON_UNSUBSCRIBED, SuppressionRepository::get_reason($email));
+        }
+    }
+
     public function test_existing_suppression_keeps_its_reason()
     {
         SuppressionRepository::add('bounce@example.com', SuppressionRepository::REASON_BOUNCED, 'test');
