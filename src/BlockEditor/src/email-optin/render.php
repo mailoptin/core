@@ -1,8 +1,9 @@
-<?php if (empty($attributes['id'])) return; ?>
+<?php
+// "id" is where blocks saved before "optin" existed keep the optin's uuid or numeric id.
+$mo_optin_id = ! empty($attributes['optin']) ? $attributes['optin'] : ($attributes['id'] ?? '');
+
+if (empty($mo_optin_id)) return;
+?>
 <div <?php echo get_block_wrapper_attributes(); ?>>
-	<?php
-	// older blocks saved the numeric optin id; newer ones save the optin uuid.
-	$mo_optin_id = is_numeric($attributes['id']) ? absint($attributes['id']) : sanitize_text_field($attributes['id']);
-	echo do_shortcode(sprintf('[mo-optin-form id="%s"]', esc_attr($mo_optin_id)));
-	?>
+	<?php echo do_shortcode(sprintf('[mo-optin-form id="%s"]', esc_attr(sanitize_text_field($mo_optin_id)))); ?>
 </div>

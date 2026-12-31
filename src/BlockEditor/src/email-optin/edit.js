@@ -42,19 +42,21 @@ function OptinSelectField({attributes, setAttributes}) {
             {label: "––––"},
             ...optin_options
         ]}
-        onChange={(id) => setAttributes({id})}
-        value={attributes.id}
+        onChange={(optin) => setAttributes({optin})}
+        value={attributes.optin}
     />
 }
 
 export default function Edit({attributes, setAttributes}) {
-    // blocks saved before the uuid switch store the numeric optin id; swap it for the uuid
-    // so the optin can be translated by multilingual plugins such as WPML.
+    // Blocks used to keep the optin in "id", as its numeric ID and later as its UUID. WPML never sends an
+    // attribute named "id" to translation, so move it to "optin". This runs here, not as a block
+    // migration, because WordPress only saves a migrated block if something else in the content changes.
     useEffect(() => {
+        const {id, optin} = attributes;
+        if (!id) return;
+
         const idToUuid = moBlockOptinCampaigns.idToUuid || {};
-        if (attributes.id && /^\d+$/.test(String(attributes.id)) && idToUuid[attributes.id]) {
-            setAttributes({id: idToUuid[attributes.id]});
-        }
+        setAttributes({optin: optin || idToUuid[id] || id, id: undefined});
     }, [attributes.id]);
 
     return (
@@ -68,7 +70,7 @@ export default function Edit({attributes, setAttributes}) {
                     </PanelBody>
                 </Panel>
             </InspectorControls> {
-            (optin_options.length === 0 || !attributes.id) ?
+            (optin_options.length === 0 || !attributes.optin) ?
                 <EditorContent setAttributes={setAttributes} attributes={attributes}/> :
                 <ServerSideRender
                     LoadingResponsePlaceholder={Spinner}
