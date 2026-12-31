@@ -124,11 +124,54 @@ class MjmlTest extends \WP_UnitTestCase
 
                 $html = (new \MailOptin\Core\EmailBlocks\Builtin\Columns())->render_columns($settings, $children, 'x', $s['container']);
 
-                $this->assertSame('<tr><td style="padding:0;">' . $case['html'] . '</td></tr>', $html, $fixture);
+                // Where MJML's Outlook cells add up to more than the section (50/50 in 525px: 2 x 263),
+                // the block rounds them down: test_outlook_cells_fit_the_section. All else is MJML's.
+                $expected = $case['html'];
+                $inner    = $s['container'] - $s['pad_l'] - $s['pad_r'];
+                $ours     = array_column(\MailOptin\Core\EmailBlocks\Builtin\Columns::outlook_widths($m[1], $inner), 'width');
+                $mjml     = array_map(function ($width) use ($inner) { return (int)round($inner * $width / 100); }, \MailOptin\Core\EmailBlocks\Builtin\Columns::widths($m[1]));
+                if ($ours !== $mjml) {
+                    $this->assertGreaterThan($inner, array_sum($mjml), $fixture);
+                    $i        = 0;
+                    $expected = preg_replace_callback('/vertical-align:(top|middle);width:\d+px;/', function ($v) use (&$i, $ours) {
+                        return 'vertical-align:' . $v[1] . ';width:' . $ours[$i++] . 'px;';
+                    }, $expected);
+                    $this->assertSame(count($ours), $i, $fixture);
+                }
+
+                $this->assertSame('<tr><td style="padding:0;">' . $expected . '</td></tr>', $html, $fixture);
                 $checked++;
             }
         }
 
         $this->assertSame(16, $checked);
+    }
+
+    /**
+     * Outlook's cells never add up to more than the space they share. MJML rounds a third of 530px
+     * up to 177px, three of which make 531px; those are rounded down. Every other width keeps MJML's
+     * rounding, as the samples above check.
+     */
+    public function test_outlook_cells_fit_the_section()
+    {
+        $columns = \MailOptin\Core\EmailBlocks\Builtin\Columns::class;
+
+        foreach (array_keys($columns::LAYOUTS) as $layout) {
+            for ($inner = 200; $inner <= 600; $inner++) {
+                $cells = array_column($columns::outlook_widths($layout, $inner), 'width');
+                $this->assertLessThanOrEqual($inner, array_sum($cells), "$layout in {$inner}px");
+                $this->assertGreaterThanOrEqual($inner - count($cells), array_sum($cells), "$layout in {$inner}px");
+            }
+        }
+
+        $this->assertSame([176, 176, 176], array_column($columns::outlook_widths('33-33-33', 530), 'width'));
+        $this->assertSame([175, 355], array_column($columns::outlook_widths('33-67', 530), 'width'));
+
+        // Drawn with the default 20px padding each side of a 570px email, for both kinds of section.
+        foreach ([true, false] as $stack) {
+            $html = (new $columns())->render_columns(['columns_layout' => '33-33-33', 'columns_stack' => $stack, 'block_padding' => ['top' => 10, 'right' => 20, 'bottom' => 10, 'left' => 20]], [], 'x', 570);
+            $this->assertSame(3, substr_count($html, 'width:176px;'));
+            $this->assertStringNotContainsString('width:177px', $html);
+        }
     }
 }
