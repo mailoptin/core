@@ -98,4 +98,20 @@ class AbstractConnectTest extends WP_UnitTestCase
         $this->assertCount(1, $sent_emails);
         $this->assertNotFalse(strpos($sent_emails[0]['subject'], 'Unknown optin campaign'));
     }
+
+
+    public function test_a_refresh_token_arrives_as_it_was_issued()
+    {
+        $asked = '';
+        add_filter('pre_http_request', function ($reply, $args, $url) use (&$asked) {
+            $asked = $url;
+
+            return ['headers' => [], 'cookies' => [], 'response' => ['code' => 200, 'message' => 'OK'], 'body' => '{"success":true,"data":{}}'];
+        }, 10, 3);
+
+        AbstractConnect::static_oauth_token_refresh('testservice', 'a+b/c&d=e%2B', ['location' => 'e+u']);
+
+        parse_str(wp_parse_url($asked, PHP_URL_QUERY), $query);
+        $this->assertSame(['refresh_token' => 'a+b/c&d=e%2B', 'location' => 'e+u'], $query);
+    }
 }
