@@ -169,7 +169,7 @@ class Sending
         if (QueueRunner::blocked()) return null;
 
         $message = ServiceSender::message($args['to'], $args['subject'], $args['html'], (string)$args['text'], (array)$args['headers']);
-        $sent    = current($client->send([$message]));
+        $sent    = current($client->send([ServiceSender::from_account($message, $client)]));
 
         if ( ! $sent instanceof SendResult) return new \WP_Error('mo_sending_service_failed', __('The sending service returned no result.', 'mailoptin'));
 
@@ -205,7 +205,8 @@ class Sending
 
         (new SiteMailer(self::OWNER, [self::class, 'site_sender'], [
             'from_email' => (string)($settings[self::SITE_FROM_EMAIL] ?? ''),
-            'from_name'  => (string)($settings[self::SITE_FROM_NAME] ?? ''),
+            // The site's name, as the empty field shows.
+            'from_name'  => (string)($settings[self::SITE_FROM_NAME] ?? '') ?: wp_specialchars_decode(get_option('blogname'), ENT_QUOTES),
             'force_from' => '1' === ($settings[self::SITE_FORCE_FROM] ?? ''),
         ], [EmailLog::class, 'add']))->register();
     }

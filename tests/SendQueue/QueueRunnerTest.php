@@ -5,6 +5,7 @@ namespace MailOptin\Tests\Core\SendQueue;
 use MailOptin\Core\AsyncHandler\AsyncHandler;
 use MailOptin\Core\AsyncHandler\BGProcess;
 use MailOptin\Core\Core;
+use MailOptin\Core\Repositories\AbstractCampaignLogMeta;
 use MailOptin\Core\Repositories\SendQueueRepository as Queue;
 use MailOptin\Core\Repositories\SuppressionRepository;
 use MailOptin\Core\SendQueue\QueueRunner;
@@ -270,6 +271,24 @@ class QueueRunnerTest extends WP_UnitTestCase
         $this->assertSame('Mailbox does not exist', $this->row('a@example.com')['error']);
     }
 
+    public function test_the_admin_gets_one_warning_for_a_campaign_not_one_per_recipient()
+    {
+        $this->sender->fail_with = new \WP_Error('bad', 'Mailbox does not exist');
+        $warnings                = [];
+        add_filter('pre_wp_mail', function ($pre, $atts) use (&$warnings) {
+            $warnings[] = $atts['subject'];
+
+            return true;
+        }, 10, 2);
+
+        $this->runner->start($this->campaign_log_id, 0, $this->recipients(['a@example.com', 'b@example.com', 'c@example.com']));
+        $this->runner->process($this->campaign_log_id);
+
+        $this->assertSame(3, Queue::counts($this->campaign_log_id)['failed']);
+        $this->assertCount(1, $warnings);
+        $this->assertStringContainsString('November Planting Notes', $warnings[0]);
+    }
+
     public function test_crashed_worker_rows_are_recovered_without_double_sending()
     {
         global $wpdb;
@@ -322,6 +341,79 @@ class QueueRunnerTest extends WP_UnitTestCase
 
         $this->assertSame(2, $this->runner->run_all());
         $this->assertSame('processed', $this->log_status());
+    }
+
+    public function test_a_run_that_dies_leaves_the_next_one_scheduled()
+    {
+        $this->runner->start($this->campaign_log_id, 7, $this->recipients(['a@example.com']));
+        wp_clear_scheduled_hook(QueueRunner::CRON_HOOK); // as WordPress does before it runs the event
+
+        add_filter('mo_send_queue_skip_reason', $die = function () {
+            throw new \Exception('The request ends here.');
+        });
+
+        try {
+            $this->runner->run_all();
+            $this->fail('It should have died.');
+        } catch (\Exception $e) {
+            $this->assertNotFalse(wp_next_scheduled(QueueRunner::CRON_HOOK));
+        }
+
+        // Lost anyway: the hourly job brings it back, but not for a campaign that's paused.
+        wp_clear_scheduled_hook(QueueRunner::CRON_HOOK);
+        $this->runner->pause($this->campaign_log_id);
+        $this->runner->watchdog();
+        $this->assertFalse(wp_next_scheduled(QueueRunner::CRON_HOOK));
+
+        AbstractCampaignLogMeta::update_campaignlog_meta($this->campaign_log_id, QueueRunner::STATE_META_KEY, QueueRunner::STATE_SENDING);
+        $this->runner->watchdog();
+        $this->assertNotFalse(wp_next_scheduled(QueueRunner::CRON_HOOK));
+    }
+
+    public function test_a_small_send_does_not_wait_behind_a_large_one()
+    {
+        global $wpdb;
+
+        $this->runner->start($this->campaign_log_id, 7, $this->recipients(['a@example.com', 'b@example.com', 'c@example.com']));
+        $wpdb->insert($wpdb->prefix . Core::campaign_log_table_name, ['email_campaign_id' => 0, 'title' => 'Welcome', 'content_html' => 'Hi', 'content_text' => 'Hi', 'status' => 'draft']);
+        $this->runner->start($wpdb->insert_id, 0, $this->recipients(['new@example.com']));
+
+        add_filter('mo_send_queue_hourly_limit', function () {
+            return 2;
+        });
+        $this->runner->run_all();
+
+        $this->assertSame(['new@example.com', 'a@example.com'], $this->sender->sent);
+    }
+
+    public function test_resend_retries_the_failed_emails_of_a_log_without_a_campaign_to_send_again()
+    {
+        $this->sender->fail_with = new \WP_Error('bad', 'Refused');
+        $this->runner->start($this->campaign_log_id, 0, $this->recipients(['a@example.com']));
+        $this->runner->process($this->campaign_log_id);
+        $this->assertSame(1, Queue::counts($this->campaign_log_id)['failed']);
+
+        require_once ABSPATH . 'wp-admin/includes/admin.php';
+        add_filter('wp_redirect', function () {
+            throw new \Exception('Redirected');
+        });
+
+        // An import's confirmation emails, for example.
+        $class = new \ReflectionClass(\MailOptin\Core\Admin\SettingsPage\Campaign_Log_List::class);
+        $list  = $class->newInstanceWithoutConstructor();
+        foreach (['wpdb' => $GLOBALS['wpdb'], 'table' => $GLOBALS['wpdb']->prefix . Core::campaign_log_table_name] as $name => $value) {
+            $property = $class->getProperty($name);
+            $property->setAccessible(true);
+            $property->setValue($list, $value);
+        }
+
+        try {
+            $list->resend_email_campaign($this->campaign_log_id);
+        } catch (\Exception $e) {
+            $this->assertSame('Redirected', $e->getMessage());
+        }
+
+        $this->assertSame(1, Queue::counts($this->campaign_log_id)['pending']);
     }
 
     public function test_run_key_is_stable_until_regenerated()

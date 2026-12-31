@@ -103,7 +103,7 @@ class Brevo extends AbstractHttpSender implements WebhookSetupInterface
     {
         $data = [
             'url'         => $url,
-            'description' => 'MailOptin bounces and complaints',
+            'description' => $this->app_name() . ' bounces and complaints',
             'events'      => ['hardBounce', 'softBounce', 'blocked', 'invalid', 'spam'],
             'type'        => 'transactional',
             'headers'     => [['key' => 'X-Webhook-Secret', 'value' => (string)$secret]],

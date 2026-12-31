@@ -24,7 +24,10 @@ class Mailer
         // A sending service returns true or a WP_Error here; null leaves it to wp_mail().
         $result = apply_filters('mo_send_email_now', null, $args);
 
-        if (null !== $result) return $result;
+        // Not sent, but it could be later: there is no later here, so WordPress sends it now.
+        $busy = is_wp_error($result) && is_array($result->get_error_data()) && ! empty($result->get_error_data()['retryable']);
+
+        if (null !== $result && ! $busy) return $result;
 
         $error   = null;
         $capture = function ($wp_error) use (&$error) {

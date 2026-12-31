@@ -97,20 +97,22 @@ class Smtp implements SenderInterface
         $failure = '';
         try {
             $connected = $mailer->smtpConnect($this->stream_options());
-        } catch (\MailOptin\Core\EmailSenders\OAuth\OAuthException $e) {
-            $mailer->smtpClose();
-
-            return new ConnectionResult(false, $e->getMessage(), $details);
         } catch (\Throwable $e) {
+            if (self::sign_in_failure($e)) {
+                $this->disconnect($mailer);
+
+                return new ConnectionResult(false, self::sign_in_failure($e)->getMessage(), $details);
+            }
+
             $connected = false;
             $failure   = $e->getMessage();
         }
 
-        $error = $this->connect_error($mailer, $failure);
-        try {
-            $mailer->smtpClose();
-        } catch (\Throwable $e) {
-        }
+        $error   = $this->connect_error($mailer, $failure);
+        $refused = $connected ? $this->sender_refused($mailer) : '';
+        $this->disconnect($mailer);
+
+        if ('' !== $refused) return new ConnectionResult(false, $refused, $details);
 
         if ($connected) {
             return new ConnectionResult(true, sprintf(
@@ -179,14 +181,17 @@ class Smtp implements SenderInterface
             $failure = '';
             try {
                 $connected = $mailer->smtpConnect($mailer->SMTPOptions);
-            } catch (\MailOptin\Core\EmailSenders\OAuth\OAuthException $e) {
-                // Refreshing the sign-in failed: revoked needs the account connected again,
-                // anything else (the provider unreachable) is worth another try.
-                $this->disconnect($mailer);
-                $stop = $e->revoked ? SendResult::auth($e->getMessage()) : SendResult::retry($e->getMessage());
-
-                return $stop;
             } catch (\Throwable $e) {
+                $sign_in = self::sign_in_failure($e);
+                if ($sign_in) {
+                    // Refreshing the sign-in failed: revoked needs the account connected again,
+                    // anything else (the provider unreachable) is worth another try.
+                    $this->disconnect($mailer);
+                    $stop = $sign_in->revoked ? SendResult::auth($sign_in->getMessage()) : SendResult::retry($sign_in->getMessage());
+
+                    return $stop;
+                }
+
                 $connected = false;
                 $failure   = $e->getMessage();
             }
@@ -201,7 +206,7 @@ class Smtp implements SenderInterface
 
         // The envelope sender.
         if ( ! $smtp->mail($mailer->Sender ?: $mailer->From)) {
-            return $this->refused($mailer, 'The SMTP server refused the sender ' . ($mailer->Sender ?: $mailer->From), false);
+            return $this->refused($mailer, 'The SMTP server refused the sender ' . ($mailer->Sender ?: $mailer->From));
         }
 
         // Each recipient. Some may be refused while others are taken.
@@ -232,10 +237,14 @@ class Smtp implements SenderInterface
             $text = 'The SMTP server refused every recipient. ' . implode('; ', $refused);
             // Any temporary refusal means trying again later may work.
             foreach ($codes as $code) {
-                if ($code >= 400 && $code < 500) return $this->temporary($code, $text);
+                if ($code < 400 || $code >= 500) continue;
+
+                // Usually about this address (a full mailbox, an unknown domain, a server that wants us
+                // to come back later), so it counts as an attempt. 421 closes the connection on everyone.
+                return 421 === $code ? SendResult::throttled($text) : SendResult::retry($text, self::RECIPIENT_WAIT);
             }
 
-            return SendResult::failed($text);
+            return $this->by_code(max($codes), $text);
         }
 
         // The email itself.
@@ -273,9 +282,21 @@ class Smtp implements SenderInterface
     }
 
     /**
+     * The OAuth failure behind an exception, if any. PHPMailer 7.1 (WordPress 7.1) wraps it in one of its own.
+     *
+     * @return \MailOptin\Core\EmailSenders\OAuth\OAuthException|null
+     */
+    protected static function sign_in_failure(\Throwable $e)
+    {
+        while ($e && ! $e instanceof \MailOptin\Core\EmailSenders\OAuth\OAuthException) $e = $e->getPrevious();
+
+        return $e;
+    }
+
+    /**
      * After MAIL FROM was refused: by the reply code, or a lost connection.
      */
-    protected function refused($mailer, $what, $delivered)
+    protected function refused($mailer, $what)
     {
         $error = (array)$mailer->getSMTPInstance()->getError();
         $code  = (int)($error['smtp_code'] ?? 0);
@@ -288,15 +309,52 @@ class Smtp implements SenderInterface
 
         $this->rset($mailer);
 
-        return $this->by_code($code, trim($what . ': ' . ($error['detail'] ?? '')) . ' (SMTP ' . $code . ')');
+        $result = $this->by_code($code, trim($what . ': ' . ($error['detail'] ?? '')) . ' (SMTP ' . $code . ')');
+
+        // Only the sender has been named so far, so every email from it would be refused.
+        return SendResult::FAILED === $result->status ? SendResult::auth($result->error) : $result;
     }
 
     /**
-     * 421 and 45x: the server is busy or limiting us; other 4xx: try later; 5xx: it won't take this.
+     * Why the server won't send for this account, though it let us connect, or '' when it does.
+     */
+    protected function sender_refused($mailer)
+    {
+        $smtp = $mailer->getSMTPInstance();
+        $from = $this->default_from();
+        if ($smtp->mail($from)) return '';
+
+        $error = (array)$smtp->getError();
+        $code  = (int)($error['smtp_code'] ?? 0);
+
+        // Without an address of our own to try, only an answer about signing in says anything.
+        if ($code < 500 || ('' === $from && 530 !== $code)) return '';
+
+        return trim(sprintf('Connected to %s, but it refused to send%s: %s', $this->where(), '' === $from ? '' : ' from ' . $from, $error['detail'] ?? '')) . ' (SMTP ' . $code . ')';
+    }
+
+    /**
+     * 421 and 45x: the server is busy or limiting us; other 4xx: try later; 5xx: it won't take this,
+     * because of the account, its sending limit or the email.
      */
     protected function by_code($code, $text)
     {
         if ($code >= 400 && $code < 500) return $this->temporary($code, $text);
+
+        // An address can hold any of these words.
+        $words = preg_replace('/\S+@\S+/', '', $text);
+
+        // Gmail's 5.4.5 and Microsoft's 5.1.90, or the same in words.
+        if (preg_match('/\b5\.(4\.5|1\.90)\b|\b(sending|submission|daily|hourly) ?(?!receiv|[\w ]*size)(\w+ ){0,2}(limit|quota)/i', $words)) {
+            return SendResult::throttled($text, self::LIMIT_WAIT);
+        }
+
+        if (in_array($code, [530, 535, 538], true) || preg_match(
+            '/\b5\.(7\.57|7\.60|2\.252)\b|SendAsDenied|sender (address )?(rejected|denied|verify failed)|not owned by|(allowed|authori[sz]ed|permitted|permissions?) to send (as|from)'
+            . '|relay(ing)? (access )?(denied|not permitted|prohibited)|unable to relay|authentication (is )?required|must (be )?authenticate/i', $words
+        )) {
+            return SendResult::auth($text);
+        }
 
         return SendResult::failed($text);
     }
@@ -327,6 +385,12 @@ class Smtp implements SenderInterface
     {
         return $this->config['host'] . ':' . $this->config['port'];
     }
+
+    /** Seconds to wait before trying a temporarily refused recipient again: long enough for greylisting. */
+    const RECIPIENT_WAIT = 900;
+
+    /** Seconds to wait when the account has sent as much as it's allowed to: usually a daily limit. */
+    const LIMIT_WAIT = 3600;
 
     /** Headers PHPMailer writes itself; a second copy from the message would be a duplicate. */
     const RESERVED_HEADERS = Message::RESERVED_HEADERS;

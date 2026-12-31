@@ -4,6 +4,7 @@ namespace MailOptin\Core\SendQueue;
 
 use MailOptin\Core\AsyncHandler\AsyncHandler;
 use MailOptin\Core\Connections\AbstractConnect;
+use MailOptin\Core\EmailCampaigns\Newsletter\Broadcasts;
 use MailOptin\Core\Logging\CampaignLogRepository;
 use MailOptin\Core\PluginSettings\Settings;
 use MailOptin\Core\Repositories\AbstractCampaignLogMeta;
@@ -23,6 +24,8 @@ class QueueRunner
     const RUN_KEY_OPTION = 'mo_send_queue_run_key';
     const STATE_META_KEY = 'mo_send_queue_state';
 
+    const WARNED_META_KEY = 'mo_send_queue_warned_at';
+
     const STATE_SENDING = 'sending';
     const STATE_PAUSED = 'paused';
 
@@ -33,6 +36,9 @@ class QueueRunner
     const BLOCKED_OPTION = 'mo_send_queue_blocked';
 
     const BLOCK_SECONDS = 900;
+
+    /** When sending may go on after the service asked us to slow down (a Unix timestamp). */
+    const WAIT_OPTION = 'mo_send_queue_wait_until';
 
     /** @var float start of the current second, for the sending service's per-second limit */
     protected $window_start = 0.0;
@@ -48,6 +54,7 @@ class QueueRunner
 
         add_action('mailoptin_async_handler_job', [$this, 'async_job'], 10, 2);
         add_action(self::CRON_HOOK, [$this, 'run_all']);
+        add_action('mo_hourly_recurring_job', [$this, 'watchdog']);
         add_action('init', [$this, 'cron_url_handler']);
 
         if (defined('WP_CLI') && WP_CLI) {
@@ -106,6 +113,9 @@ class QueueRunner
 
     public function is_sending($campaign_log_id)
     {
+        // Another request may have paused it since this one started.
+        wp_cache_delete($campaign_log_id, 'campaign_log_meta');
+
         return self::STATE_SENDING === AbstractCampaignLogMeta::get_campaignlog_meta($campaign_log_id, self::STATE_META_KEY);
     }
 
@@ -126,7 +136,7 @@ class QueueRunner
         // Keep going straight away while there is ready work and room under the hourly limit.
         // Otherwise the cron tick picks it up later (retries waiting, or limit reached).
         // While sending is stopped, the cron tick picks it back up; dispatching would only spin.
-        if ( ! self::blocked() && $this->is_sending($campaign_log_id) && Queue::has_ready($campaign_log_id) && $this->hourly_allowance() > 0) {
+        if ( ! self::blocked() && ! self::waiting() && $this->is_sending($campaign_log_id) && Queue::has_ready($campaign_log_id) && $this->hourly_allowance() > 0) {
             $this->dispatch($campaign_log_id);
         }
     }
@@ -141,19 +151,31 @@ class QueueRunner
         $handled  = 0;
         $deadline = $this->deadline();
 
-        foreach (Queue::campaigns_with_work() as $campaign_log_id) {
+        // The next run, before this one starts: if this request dies, sending still goes on.
+        $campaigns = $this->watchdog();
+
+        foreach ($campaigns as $campaign_log_id) {
             if (time() >= $deadline) break;
 
-            if ($this->is_sending($campaign_log_id)) {
-                $handled += $this->process($campaign_log_id, $deadline);
-            }
-        }
-
-        if ( ! empty(Queue::campaigns_with_work())) {
-            $this->schedule_tick();
+            $handled += $this->process($campaign_log_id, $deadline);
         }
 
         return $handled;
+    }
+
+    /**
+     * Make sure a run is scheduled while a campaign has emails to send. Also hourly, in case the
+     * scheduled one was lost.
+     *
+     * @return int[] those campaigns
+     */
+    public function watchdog()
+    {
+        $campaigns = array_values(array_filter(Queue::campaigns_with_work(), [$this, 'is_sending']));
+
+        if ($campaigns) $this->schedule_tick();
+
+        return $campaigns;
     }
 
     /**
@@ -166,7 +188,7 @@ class QueueRunner
      */
     public function process($campaign_log_id, $deadline = null)
     {
-        if ( ! $this->is_sending($campaign_log_id) || self::blocked()) return 0;
+        if ( ! $this->is_sending($campaign_log_id) || self::blocked() || self::waiting()) return 0;
 
         $deadline   = $deadline ?: $this->deadline();
         $chunk_size = max(1, (int)apply_filters('mo_send_queue_chunk_size', 50));
@@ -220,7 +242,7 @@ class QueueRunner
                 $handled += $this->send_rows($type_rows, $campaign_log_id, $deadline);
             }
 
-            if (self::blocked()) break;
+            if (self::blocked() || self::waiting()) break;
         }
 
         $this->maybe_complete($campaign_log_id);
@@ -257,7 +279,7 @@ class QueueRunner
 
         while ( ! empty($rows)) {
 
-            if (time() >= $deadline || self::blocked()) {
+            if (time() >= $deadline || self::blocked() || self::waiting() || ! $this->is_sending($campaign_log_id)) {
                 // Hand back unstarted rows now rather than waiting for the lease to expire.
                 foreach ($rows as $row) Queue::release($row['id'], $this->worker_id);
                 break;
@@ -334,9 +356,12 @@ class QueueRunner
             return;
         }
 
-        // A rate limit isn't the email's fault either: wait, without using up an attempt.
+        // A rate limit isn't the email's fault either: wait, without using up an attempt. The other
+        // emails wait too, or each would only be refused in turn.
         if (is_array($data) && ! empty($data['throttled'])) {
-            Queue::requeue($row['id'], $message, Queue::now(max(MINUTE_IN_SECONDS, (int)($data['retry_after'] ?? 0))));
+            $wait = max(MINUTE_IN_SECONDS, (int)($data['retry_after'] ?? 0));
+            Queue::requeue($row['id'], $message, Queue::now($wait));
+            update_option(self::WAIT_OPTION, time() + $wait, false);
 
             return;
         }
@@ -353,10 +378,24 @@ class QueueRunner
         AbstractConnect::save_campaign_error_log(
             sprintf('Email address: %s; Note: %s', $row['email'], $message),
             $campaign_log_id,
-            $row['email_campaign_id']
+            $row['email_campaign_id'],
+            $this->should_warn($campaign_log_id)
         );
 
         do_action('mo_send_queue_email_failed', $row, $campaign_log_id, $message);
+    }
+
+    /**
+     * Whether to email the admin about a failed recipient: the first of a campaign, then at most once a
+     * day. The campaign's error log has every one.
+     */
+    protected function should_warn($campaign_log_id)
+    {
+        if ((int)AbstractCampaignLogMeta::get_campaignlog_meta($campaign_log_id, self::WARNED_META_KEY) > time() - DAY_IN_SECONDS) return false;
+
+        AbstractCampaignLogMeta::update_campaignlog_meta($campaign_log_id, self::WARNED_META_KEY, time());
+
+        return true;
     }
 
     /**
@@ -377,6 +416,7 @@ class QueueRunner
         $blocked = get_option(self::BLOCKED_OPTION, false);
 
         delete_option(self::BLOCKED_OPTION);
+        delete_option(self::WAIT_OPTION);
 
         if ( ! is_array($blocked) || ! isset($blocked['error'])) return;
 
@@ -386,6 +426,12 @@ class QueueRunner
         foreach (Queue::campaigns_with_work() as $campaign_log_id) {
             if (self::get_instance()->is_sending($campaign_log_id)) self::get_instance()->dispatch($campaign_log_id);
         }
+    }
+
+    /** Whether the sending service asked us to slow down, and it's too early to go on. */
+    public static function waiting()
+    {
+        return (int)get_option(self::WAIT_OPTION) > time();
     }
 
     /**
@@ -526,6 +572,8 @@ class QueueRunner
         if ( ! hash_equals(self::run_key(), $key)) {
             wp_send_json_error(['message' => 'Invalid key'], 403);
         }
+
+        Broadcasts::run_due();
 
         wp_send_json_success(['handled' => $this->run_all()]);
     }

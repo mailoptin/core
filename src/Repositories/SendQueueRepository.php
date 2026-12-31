@@ -100,8 +100,8 @@ class SendQueueRepository extends AbstractRepository
 
         // Two small steps rather than one UPDATE ... ORDER BY id LIMIT: MySQL runs that as a read of
         // every pending row of every campaign plus a sort, and locks each row it reads. Here a plain
-        // read walks the (campaign_log_id, status, id) key for the first $limit ready rows, and the
-        // UPDATE locks only those, re-checking they are still pending so two workers never both take
+        // read walks the claim_order (campaign_log_id, status, id) key for the first $limit ready rows
+        // (left to itself, MariaDB walks the whole table by id instead), and the UPDATE locks only those, re-checking they are still pending so two workers never both take
         // one. A worker that lost every row to another tries the next ones.
         for ($attempt = 0; $attempt < 5; $attempt++) {
 
@@ -109,7 +109,7 @@ class SendQueueRepository extends AbstractRepository
 
             $ids = array_map('intval', (array)self::wpdb()->get_col(
                 self::wpdb()->prepare(
-                    "SELECT id FROM $table WHERE campaign_log_id = %d AND status = %s AND next_attempt_at <= %s ORDER BY id LIMIT %d",
+                    "SELECT id FROM $table IGNORE INDEX (PRIMARY) WHERE campaign_log_id = %d AND status = %s AND next_attempt_at <= %s ORDER BY id LIMIT %d",
                     $campaign_log_id,
                     self::STATUS_PENDING,
                     $now,
@@ -532,7 +532,8 @@ class SendQueueRepository extends AbstractRepository
     }
 
     /**
-     * @return int[] campaign log IDs that still have rows to send.
+     * @return int[] campaign log IDs that still have rows to send, the fewest first, so a welcome email
+     *               or an automation doesn't wait behind a large broadcast at the hourly limit.
      */
     public static function campaigns_with_work()
     {
@@ -540,7 +541,7 @@ class SendQueueRepository extends AbstractRepository
 
         return array_map('absint', self::wpdb()->get_col(
             self::wpdb()->prepare(
-                "SELECT DISTINCT campaign_log_id FROM $table WHERE status IN (%s, %s, %s)",
+                "SELECT campaign_log_id FROM $table WHERE status IN (%s, %s, %s) GROUP BY campaign_log_id ORDER BY COUNT(*), campaign_log_id",
                 self::STATUS_PENDING,
                 self::STATUS_CLAIMED,
                 self::STATUS_SENDING

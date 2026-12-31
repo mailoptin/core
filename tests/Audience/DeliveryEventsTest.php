@@ -45,6 +45,21 @@ class DeliveryEventsTest extends WP_UnitTestCase
         return (int)$wpdb->get_var($wpdb->prepare('SELECT id FROM ' . SendQueueRepository::table() . ' WHERE email = %s AND campaign_log_id = %d', $email, $log_id ?: $this->log_id));
     }
 
+    public function test_a_bounce_after_the_address_was_allowed_again_counts()
+    {
+        $id     = $this->subscriber('sam@old.example');
+        $bounce = function ($message_id) use ($id) {
+            return DeliveryEvents::record(['type' => 'hard_bounce', 'email' => 'sam@old.example', 'provider' => 'postmark', 'message_id' => $message_id, 'metadata' => ['mo_q' => (string)$this->queued('sam@old.example', $id)]]);
+        };
+
+        $this->assertSame('suppressed', $bounce('one'));
+        $this->assertSame('duplicate', $bounce('one'));
+
+        DeliveryEvents::resubscribe($id);
+        $this->assertSame('suppressed', $bounce('two'), 'The next email of the same automation or welcome campaign.');
+        $this->assertSame(SuppressionRepository::REASON_BOUNCED, SuppressionRepository::get_reason('sam@old.example'));
+    }
+
     public function test_hard_bounce_suppresses_and_logs_against_the_campaign()
     {
         $id    = $this->subscriber('sam@old.example');

@@ -10,6 +10,7 @@ use MailOptin\Core\EmailSenders\SiteMailer;
 use MailOptin\Core\Sending\EmailLog;
 use MailOptin\Core\Sending\Sending;
 use MailOptin\Core\Sending\SendingStore;
+use MailOptin\Core\Sending\ServiceSender;
 use MailOptin\Core\Sending\SendingScreen;
 use WP_UnitTestCase;
 
@@ -201,6 +202,33 @@ class SendingTest extends WP_UnitTestCase
         $this->assertSame(Sending::OWNER, SiteMailer::owner());
     }
 
+    public function test_another_requests_changes_are_kept()
+    {
+        global $wpdb;
+
+        $write = function ($option, $value) use ($wpdb) {
+            $wpdb->query($wpdb->prepare("REPLACE INTO $wpdb->options (option_name, option_value, autoload) VALUES (%s, %s, 'no')", $option, maybe_serialize($value)));
+        };
+
+        delete_option(SendingStore::STATE_OPTION);
+        $this->assertSame([], SendingStore::state());
+        $write(SendingStore::STATE_OPTION, ['ses' => ['configuration_set' => 'mailoptin-1']]);
+        SendingStore::update_state(['webhooks' => ['ses' => ['ok' => true]]]);
+        $this->assertSame('mailoptin-1', SendingStore::state()['ses']['configuration_set']);
+
+        // A token refreshed while the password was changed, then while the account was signed out.
+        SendingStore::save_credentials(['smtp' => ['password' => 'old'], 'gmail' => ['token' => ['access_token' => 'one', 'email' => 'me@example.com']]]);
+        $on_token = SendingStore::config('gmail')['on_token'];
+        $write(SendingStore::CREDENTIALS_OPTION, SendingStore::encrypt(['smtp' => ['password' => 'new']] + SendingStore::credentials()));
+        $on_token(\MailOptin\Core\EmailSenders\OAuth\Token::from_array(['access_token' => 'two']));
+        $this->assertSame('new', SendingStore::credentials()['smtp']['password']);
+        $this->assertSame('two', SendingStore::credentials()['gmail']['token']['access_token']);
+
+        $write(SendingStore::CREDENTIALS_OPTION, SendingStore::encrypt(['smtp' => ['password' => 'new'], 'gmail' => ['client_id' => 'x']]));
+        $on_token(\MailOptin\Core\EmailSenders\OAuth\Token::from_array(['access_token' => 'three']));
+        $this->assertArrayNotHasKey('token', SendingStore::credentials()['gmail']);
+    }
+
     public function test_sign_up_emails_fall_back_to_wordpress_while_sending_is_stopped()
     {
         SendingStore::save_credentials(['smtp' => ['host' => '127.0.0.1', 'port' => '1', 'encryption' => 'none']]);
@@ -267,6 +295,32 @@ class SendingTest extends WP_UnitTestCase
         $this->assertSame('', SiteMailer::owner());
     }
 
+    public function test_a_campaign_goes_out_as_the_signed_in_account()
+    {
+        $account = new class extends FakeSiteSender {
+            public function sends_as_account()
+            {
+                return true;
+            }
+
+            public function default_from()
+            {
+                return 'me@company.example';
+            }
+        };
+        $headers = ['From: Acme News <news@acme.example>'];
+
+        $sent = ServiceSender::from_account(ServiceSender::message('a@example.com', 'Hi', '<p>Hi</p>', '', $headers), $account);
+        $this->assertSame(['me@company.example', 'Acme News'], [$sent->from->email, $sent->from->name]);
+        $this->assertSame('news@acme.example', $sent->reply_to->email);
+
+        $sent = ServiceSender::from_account(ServiceSender::message('a@example.com', 'Hi', '<p>Hi</p>', '', array_merge($headers, ['Reply-To: help@acme.example'])), $account);
+        $this->assertSame('help@acme.example', $sent->reply_to->email);
+
+        $sent = ServiceSender::from_account(ServiceSender::message('a@example.com', 'Hi', '<p>Hi</p>', '', $headers), new FakeSiteSender());
+        $this->assertSame('news@acme.example', $sent->from->email, 'Other services send from any address.');
+    }
+
     public function test_site_emails_go_through_the_service_and_are_logged()
     {
         SiteMailer::claim(Sending::OWNER, 'MailOptin');
@@ -280,6 +334,7 @@ class SendingTest extends WP_UnitTestCase
 
         $this->assertTrue(wp_mail('a@example.com', 'Order received', 'Thanks'));
         $this->assertSame('shop@example.com', $fake->sent[0]->from->email);
+        $this->assertSame(get_option('blogname'), $fake->sent[0]->from->name);
 
         $fake->result = SendResult::failed('No such user');
         $this->assertFalse(wp_mail('b@example.com', 'Password reset', 'Hi'));
