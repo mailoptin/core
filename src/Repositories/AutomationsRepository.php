@@ -270,16 +270,19 @@ class AutomationsRepository extends AbstractRepository
      */
     public static function step_sent_counts($automation_id)
     {
-        $steps = wp_list_pluck(self::steps($automation_id, true), 'id');
+        $steps  = array_column(self::steps($automation_id, true), null, 'id');
+        $counts = array_filter(array_map(function ($step) { return (int)($step['settings']['sent_before'] ?? 0); }, $steps));
 
         if (empty($steps)) return [];
 
         $rows = self::wpdb()->get_results(self::wpdb()->prepare(
-            'SELECT step_id, COUNT(*) n FROM ' . self::run_steps_table() . ' WHERE step_id IN (' . implode(',', array_map('absint', $steps)) . ') AND status = %s GROUP BY step_id',
+            'SELECT step_id, COUNT(*) n FROM ' . self::run_steps_table() . ' WHERE step_id IN (' . implode(',', array_map('absint', array_keys($steps))) . ') AND status = %s GROUP BY step_id',
             self::RUN_STEP_SENT
         ), 'ARRAY_A');
 
-        return array_map('intval', wp_list_pluck((array)$rows, 'n', 'step_id'));
+        foreach ((array)$rows as $row) $counts[(int)$row['step_id']] = ($counts[(int)$row['step_id']] ?? 0) + (int)$row['n'];
+
+        return $counts;
     }
 
     /**
@@ -404,7 +407,8 @@ class AutomationsRepository extends AbstractRepository
         $where = $with_deleted ? '' : ' AND deleted = 0';
 
         return array_map([__CLASS__, 'inflate'], (array)self::wpdb()->get_results(
-            self::wpdb()->prepare("SELECT * FROM $table WHERE automation_id = %d$where ORDER BY position, id", $automation_id),
+            // A removed step comes after the kept one whose place it shares (see save_steps()).
+            self::wpdb()->prepare("SELECT * FROM $table WHERE automation_id = %d$where ORDER BY position, deleted, id", $automation_id),
             'ARRAY_A'
         ));
     }
@@ -626,6 +630,51 @@ class AutomationsRepository extends AbstractRepository
     }
 
     /**
+     * An automation goes live again: whoever's next step came due while it was stopped takes it now,
+     * rather than being left out as overdue.
+     */
+    public static function resume_runs($automation_id)
+    {
+        $now = self::now();
+
+        self::wpdb()->query(self::wpdb()->prepare(
+            'UPDATE ' . self::runs_table() . ' SET next_run_at = %s WHERE automation_id = %d AND status = %s AND next_run_at < %s',
+            $now, $automation_id, self::RUN_ACTIVE, $now
+        ));
+    }
+
+    /**
+     * Point automations at the tag another was merged into: the one that starts them, and those left out.
+     * People part-way through were started by the old tag, and leave when they lose it: now by the new one.
+     */
+    public static function replace_tag($from_id, $into_id)
+    {
+        if ( ! self::is_ready()) return;
+
+        $swap = function ($id) use ($from_id, $into_id) {
+            return (int)$id === (int)$from_id ? (int)$into_id : $id;
+        };
+
+        foreach (self::all() as $automation) {
+            $settings = $automation['trigger_settings'];
+            $audience = $automation['audience'];
+
+            if (isset($settings['tag_id'])) $settings['tag_id'] = $swap($settings['tag_id']);
+            if ( ! empty($audience['exclude_tag_ids'])) $audience['exclude_tag_ids'] = array_values(array_unique(array_map($swap, (array)$audience['exclude_tag_ids'])));
+
+            if ($settings !== $automation['trigger_settings'] || $audience !== $automation['audience']) {
+                self::update($automation['id'], ['trigger_settings' => $settings, 'audience' => $audience]);
+            }
+
+            self::wpdb()->update(
+                self::runs_table(),
+                ['context' => wp_json_encode(['tag_id' => (int)$into_id])],
+                ['automation_id' => $automation['id'], 'status' => self::RUN_ACTIVE, 'context' => wp_json_encode(['tag_id' => (int)$from_id])]
+            );
+        }
+    }
+
+    /**
      * Delete finished runs, and their run steps, older than $days. Runs of "once" automations
      * (empty trigger_ref) are kept: they are what stops the person starting again.
      *
@@ -645,6 +694,16 @@ class AutomationsRepository extends AbstractRepository
         if (empty($ids)) return 0;
 
         $in = implode(',', $ids);
+
+        // The report counts every email ever sent: what goes from the table is added up on its step.
+        foreach ((array)$wpdb->get_results($wpdb->prepare("SELECT step_id, COUNT(*) n FROM $run_steps WHERE run_id IN ($in) AND status = %s GROUP BY step_id", self::RUN_STEP_SENT), 'ARRAY_A') as $row) {
+            $step = self::get_step($row['step_id']);
+            if ( ! $step) continue;
+
+            $step['settings']['sent_before'] = (int)($step['settings']['sent_before'] ?? 0) + (int)$row['n'];
+            $wpdb->update(self::steps_table(), ['settings' => wp_json_encode($step['settings'])], ['id' => $step['id']]);
+        }
+
         $wpdb->query("DELETE FROM $run_steps WHERE run_id IN ($in)");
         $wpdb->query("DELETE FROM $runs WHERE id IN ($in)");
 
@@ -816,20 +875,23 @@ class AutomationsRepository extends AbstractRepository
     }
 
     /**
-     * When this address was last sent an automation email, or had one waiting in the send queue.
-     * Emails the queue skipped or gave up on don't count.
+     * When this address was last sent an automation email. For one still in the send queue, that is now when
+     * it is an earlier email of the same run, which the next may not overtake; for another automation's,
+     * when it was queued. That one can be held for long (its automation stopped, sending paused), and
+     * mustn't hold up the person's other automations. Emails the queue skipped or gave up on don't count.
      *
      * @return string|null UTC datetime
      */
-    public static function last_email_at($email, $except_run_step_id = 0)
+    public static function last_email_at($email, $run_id = 0)
     {
         $table = self::run_steps_table();
         $queue = SendQueueRepository::table();
 
         return self::wpdb()->get_var(self::wpdb()->prepare(
-            "SELECT MAX(rs.created_at) FROM $table rs INNER JOIN $queue q ON q.id = rs.queue_id
-            WHERE rs.email = %s AND rs.id <> %d AND q.status IN (%s, %s, %s, %s)",
-            strtolower(trim($email)), $except_run_step_id,
+            "SELECT MAX(CASE WHEN q.status = %s THEN COALESCE(q.sent_at, rs.created_at) WHEN rs.run_id = %d THEN %s ELSE rs.created_at END) FROM $table rs INNER JOIN $queue q ON q.id = rs.queue_id
+            WHERE rs.email = %s AND q.status IN (%s, %s, %s, %s)",
+            SendQueueRepository::STATUS_SENT, $run_id, self::now(),
+            strtolower(trim($email)),
             SendQueueRepository::STATUS_PENDING, SendQueueRepository::STATUS_CLAIMED, SendQueueRepository::STATUS_SENDING, SendQueueRepository::STATUS_SENT
         ));
     }

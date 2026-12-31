@@ -83,7 +83,9 @@ class WooNoOrder extends AbstractTrigger
 
         // Only orders that crossed the line since the last scan; the first scan (or one after a long
         // gap) looks back a week. Without this every order in the week was checked again every hour.
-        $cursor = (int)Repo::get_cursor($automation['id']);
+        // Kept with the number of days it was for: with another number the line is somewhere else.
+        list($cursor, $for_days) = array_map('intval', explode('|', Repo::get_cursor($automation['id']) . '|0'));
+        if ($for_days !== $days) $cursor = 0;
         $from   = max($cursor, $line - self::WINDOW_DAYS * DAY_IN_SECONDS) + 1;
 
         if ($from > $line) return;
@@ -105,7 +107,7 @@ class WooNoOrder extends AbstractTrigger
             $this->start_for_orders($automation, (array)$order_ids);
         } while (count($order_ids) === self::BATCH);
 
-        Repo::set_cursor($automation['id'], $line);
+        Repo::set_cursor($automation['id'], $line . '|' . $days);
     }
 
     protected function start_for_orders($automation, $order_ids)

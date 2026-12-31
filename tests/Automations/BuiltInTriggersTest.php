@@ -700,4 +700,104 @@ class BuiltInTriggersTest extends EngineTest
         $this->assertLessThanOrEqual(60, mb_strlen($run['context']['name']));
         $this->assertSame($campaign, $run['context']['signup_campaign_id']);
     }
+
+    public function test_a_date_whose_time_fell_between_two_scans_is_not_missed()
+    {
+        $list  = ListsRepository::create(['name' => 'Birthdays', 'double_optin' => 0]);
+        $field = Fields::create(['label' => 'Birthday', 'type' => Fields::TYPE_DATE]);
+        $field = is_array($field) ? $field['id'] : $field;
+        $day   = new \DateTimeImmutable('yesterday', wp_timezone());
+
+        Subscription::subscribe('yesterday@example.org', $list);
+        Fields::set_values(Subscribers::get_by_email('yesterday@example.org')['id'], [$field => $day->format('1990-m-d')]);
+
+        $id      = $this->automation_for('date_field', ['field_id' => $field, 'days_before' => 0, 'time' => '23:30']);
+        $trigger = Triggers::get_instance()->get('date_field');
+
+        // Just made: only from today on.
+        $trigger->scan(Repo::get($id));
+        $this->assertCount(0, $this->runs($id));
+
+        // Last looked at 23:10 yesterday, before the time: they start now, once.
+        Repo::set_cursor($id, $day->setTime(23, 10)->getTimestamp());
+        $trigger->scan(Repo::get($id));
+        $trigger->scan(Repo::get($id));
+        $this->assertSame(['yesterday@example.org'], array_column($this->runs($id), 'email'));
+        $this->assertSame($day->format('Y'), $this->runs($id)[0]['trigger_ref']);
+
+        // Looked at 23:40 yesterday: that day was done.
+        $other = $this->automation_for('date_field', ['field_id' => $field, 'days_before' => 0, 'time' => '23:30']);
+        Repo::set_cursor($other, $day->setTime(23, 40)->getTimestamp());
+        $trigger->scan(Repo::get($other));
+        $this->assertCount(0, $this->runs($other));
+    }
+
+    public function test_merging_a_tag_keeps_the_automations_that_use_it()
+    {
+        $list = ListsRepository::create(['name' => 'All', 'double_optin' => 0]);
+        $old  = TagsRepository::create('customer');
+        $new  = TagsRepository::create('customers');
+        $id   = $this->automation_for('tag_added', ['tag_id' => $old]);
+        $not  = Repo::create(['name' => 'Others', 'trigger_id' => 'list_joined', 'trigger_settings' => ['list_id' => $list], 'audience' => ['exclude_tag_ids' => [$old]], 'status' => Repo::STATUS_LIVE]);
+
+        Subscription::subscribe('before@example.org', $list);
+        TagsRepository::add_to_subscribers([$old], [Subscribers::get_by_email('before@example.org')['id']]);
+        $this->assertCount(1, $this->runs($id));
+
+        TagsRepository::merge($old, $new);
+        Repo::flush_cache();
+
+        $this->assertSame($new, (int)Repo::get($id)['trigger_settings']['tag_id']);
+        $this->assertSame([$new], Repo::get($not)['audience']['exclude_tag_ids']);
+
+        // Someone part-way through carries on; someone tagged now starts.
+        $this->make_due($this->runs($id)[0]['id']);
+        Engine::get_instance()->run(time() + 5);
+        $this->assertSame('', Repo::get_run($this->runs($id)[0]['id'])['stop_reason']);
+
+        Subscription::subscribe('after@example.org', $list);
+        TagsRepository::add_to_subscribers([$new], [Subscribers::get_by_email('after@example.org')['id']]);
+        $this->assertContains('after@example.org', array_column($this->runs($id), 'email'));
+    }
+
+    public function test_people_who_confirmed_are_not_held_to_the_limit_per_address()
+    {
+        $list     = ListsRepository::create(['name' => 'Confirmed', 'double_optin' => 1]);
+        $campaign = \MailOptin\Core\Repositories\OptinCampaignsRepository::add_optin_campaign(wp_generate_password(10, false), 'Office', 'BareMetal', 'inpost');
+        $id       = $this->automation_for('optin_signup', ['optin_campaign_id' => $campaign], [$this->email_step('Hi')]);
+        $_SERVER['REMOTE_ADDR'] = '203.0.113.77';
+        $limit = function () { return 1; };
+        add_filter('mailoptin_optin_signup_trigger_ip_limit', $limit);
+
+        foreach (['a@example.org', 'b@example.org', 'c@example.org'] as $email) {
+            Subscription::subscribe($email, $list);
+            Subscribers::confirm(Subscribers::get_by_email($email)['id']);
+            $this->signup($campaign, $email);
+        }
+        $this->assertCount(3, $this->runs($id));
+        $this->assertFalse(get_transient(Engine::IP_LIMIT_NOTICE));
+
+        $this->signup($campaign, 'x@example.org');
+        $this->signup($campaign, 'y@example.org');
+        $this->assertCount(4, $this->runs($id));
+        $this->assertNotFalse(get_transient(Engine::IP_LIMIT_NOTICE), 'And the Automations screen says so.');
+
+        remove_filter('mailoptin_optin_signup_trigger_ip_limit', $limit);
+        unset($_SERVER['REMOTE_ADDR']);
+    }
+
+    public function test_the_hour_of_the_limit_ends_an_hour_after_it_began()
+    {
+        $this->assertTrue(Engine::ip_allows('mo_test_ip_', '203.0.113.5', 2));
+        $key = 'mo_test_ip_' . md5('203.0.113.5');
+        list(, $ends) = get_transient($key);
+
+        set_transient($key, [1, $ends - 600]);
+        $this->assertTrue(Engine::ip_allows('mo_test_ip_', '203.0.113.5', 2));
+        $this->assertSame($ends - 600, get_transient($key)[1], 'Another one does not start it over.');
+        $this->assertFalse(Engine::ip_allows('mo_test_ip_', '203.0.113.5', 2));
+
+        set_transient($key, [2, time() - 1]);
+        $this->assertTrue(Engine::ip_allows('mo_test_ip_', '203.0.113.5', 2));
+    }
 }

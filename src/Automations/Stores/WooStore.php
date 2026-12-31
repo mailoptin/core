@@ -35,13 +35,14 @@ class WooStore extends Store
         return Woo::active();
     }
 
-    /** A code from a link, kept until there's something in the cart to apply it to. */
+    /** A code from a link, kept until there's enough in the cart to apply it to. */
     const SESSION_PENDING = 'mo_pending_coupon';
 
     public function init()
     {
         add_action('template_redirect', [$this, 'apply_from_link']);
-        add_action('woocommerce_add_to_cart', [$this, 'apply_pending'], 20);
+        // Not only when something is added: raising a quantity can reach the minimum too.
+        add_action('woocommerce_after_calculate_totals', [$this, 'apply_pending']);
     }
 
     public function money($amount, $currency = '')
@@ -320,12 +321,13 @@ class WooStore extends Store
             // A visitor with nothing in the cart has no session yet: start one, so the code is kept.
             if ( ! WC()->session->has_session()) WC()->session->set_customer_session_cookie(true);
 
-            if (WC()->cart->is_empty()) {
-                // Applied when they add something (or restore their cart).
-                WC()->session->set(self::SESSION_PENDING, $code);
-            } elseif ( ! WC()->cart->has_discount($code)) {
-                WC()->cart->apply_coupon($code);
-            }
+            $under = self::under_minimum($code);
+
+            // Applied when they add something (or restore their cart), or when they reach its minimum spend.
+            WC()->session->set(self::SESSION_PENDING, WC()->cart->is_empty() || $under ? $code : null);
+
+            // Under the minimum, WooCommerce says how much it is.
+            if ( ! WC()->cart->is_empty() && ! WC()->cart->has_discount($code)) WC()->cart->apply_coupon($code);
         }
 
         wp_safe_redirect(remove_query_arg(self::APPLY_ARG));
@@ -333,17 +335,25 @@ class WooStore extends Store
     }
 
     /**
-     * On woocommerce_add_to_cart: a code from a link that came while the cart was empty.
+     * On woocommerce_after_calculate_totals: a code from a link that came while the cart was empty, or
+     * under the code's minimum spend.
      */
     public function apply_pending()
     {
         if ( ! function_exists('WC') || ! WC()->session || ! WC()->cart) return;
 
         $code = (string)WC()->session->get(self::SESSION_PENDING);
-        if ('' === $code) return;
+        if ('' === $code || self::under_minimum($code)) return;
 
+        // First: applying it calculates the totals again.
         WC()->session->set(self::SESSION_PENDING, null);
+
         if ( ! WC()->cart->has_discount($code)) WC()->cart->apply_coupon($code);
+    }
+
+    protected static function under_minimum($code)
+    {
+        return (float)(new \WC_Coupon($code))->get_minimum_amount() > (float)WC()->cart->get_displayed_subtotal();
     }
 
     /**

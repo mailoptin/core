@@ -674,4 +674,66 @@ class AdminPageTest extends EngineTest
 
         $this->assertTrue(\MailOptin\Core\Repositories\OptinCampaignsRepository::is_activated($id));
     }
+
+    public function test_going_live_again_after_a_long_stop_keeps_the_people_part_way_through()
+    {
+        global $wpdb;
+
+        $id  = $this->automation([$this->email_step('Hello')]);
+        $run = Repo::start_run($id, 'maya@example.org', 'r1', []);
+        $this->post($id, 'stop');
+        $wpdb->update(Repo::runs_table(), ['next_run_at' => Repo::now(-10 * DAY_IN_SECONDS)], ['id' => $run]);
+
+        $this->assertStringContainsString('mo_notice=live', $this->post($id, 'go_live'));
+        Engine::get_instance()->run(time() + 5);
+
+        $this->assertSame(Repo::RUN_COMPLETED, Repo::get_run($run)['status']);
+    }
+
+    public function test_saving_while_the_plugin_is_off_keeps_the_choices()
+    {
+        $id = $this->automation([$this->email_step('Hi')], ['only' => 'x'], [], ['category_ids' => [15], 'exclude_tag_ids' => []]);
+        TestEventTrigger::$available = false;
+
+        $this->assertStringContainsString('kept as they are', $this->render(['screen' => 'edit', 'id' => $id]));
+        $this->post($id, 'save', ['name' => 'Renamed']);
+
+        $saved = Repo::get($id);
+        $this->assertSame('Renamed', $saved['name']);
+        $this->assertSame(['only' => 'x'], $saved['trigger_settings']);
+        $this->assertSame([15], $saved['audience']['category_ids']);
+    }
+
+    public function test_a_deleted_segment_or_tag_is_pointed_out_and_never_opens_it_to_everyone()
+    {
+        $tag     = TagsRepository::create('vip');
+        $segment = \MailOptin\Core\Repositories\SegmentsRepository::create('VIPs', ['tag_ids' => [$tag]]);
+        $this->assertIsInt($segment);
+        $id      = $this->automation([$this->email_step('Hi')], [], [], ['segment_id' => $segment]);
+        Repo::update($id, ['name' => 'For VIPs']);
+
+        $this->assertSame(['automation-' . $id => 'For VIPs'], \MailOptin\Core\Repositories\SegmentsRepository::used_by($segment), 'So it isn\'t deleted from its screen.');
+        $this->assertStringNotContainsString('was deleted', $this->render(['screen' => 'edit', 'id' => $id]));
+
+        \MailOptin\Core\Repositories\SegmentsRepository::delete($segment);
+
+        $html = $this->render(['screen' => 'edit', 'id' => $id]);
+        $this->assertStringContainsString('(deleted segment)', $html);
+        $this->assertStringContainsString('was deleted', $html);
+        $this->assertStringContainsString('was deleted', $this->render([]), 'On the list too.');
+
+        $this->post($id, 'save', ['name' => 'Renamed', 'audience' => ['segment_id' => $segment]]);
+        $this->assertSame($segment, Repo::get($id)['audience']['segment_id']);
+
+        // Another that doesn't exist is still refused; everyone is the owner's choice.
+        $this->post($id, 'save', ['name' => 'Renamed', 'audience' => ['segment_id' => 99999]]);
+        $this->assertSame(0, Repo::get($id)['audience']['segment_id']);
+
+        // A tag it leaves out.
+        $this->post($id, 'save', ['name' => 'Renamed', 'audience' => ['exclude_tag_ids' => [$tag]]]);
+        TagsRepository::delete($tag);
+        $html = $this->render(['screen' => 'edit', 'id' => $id]);
+        $this->assertStringContainsString('(deleted tag)', $html);
+        $this->assertStringContainsString('A tag it leaves out was deleted', $html);
+    }
 }

@@ -123,9 +123,12 @@ class Woo
         return true;
     }
 
+    /**
+     * @param \WC_Order|string|null $order whose currency it is in, or the currency itself
+     */
     public static function money($amount, $order = null)
     {
-        $args = $order ? ['currency' => $order->get_currency()] : [];
+        $args = $order ? ['currency' => is_string($order) ? $order : $order->get_currency()] : [];
 
         return html_entity_decode(wp_strip_all_tags(wc_price($amount, $args)), ENT_QUOTES, 'UTF-8');
     }

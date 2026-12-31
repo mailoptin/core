@@ -54,6 +54,9 @@ class Engine
 
     /** On an automation email's campaign log: the email campaign it was rendered from. */
     const LOG_META_KEY = 'mo_automation_email_campaign_id';
+
+    /** Set for a day when the limit per IP address kept an automation from starting. */
+    const IP_LIMIT_NOTICE = 'mo_automation_ip_limit_reached';
     const LOG_RENDERED_KEY = 'mo_automation_rendered_at';
 
     /**
@@ -178,6 +181,31 @@ class Engine
         if ( ! empty($started)) self::ensure_tick();
 
         return $started;
+    }
+
+    /**
+     * Count one more start from the visitor's IP address, unless it has had its share for the hour.
+     *
+     * @param string $prefix transient name, without the address
+     *
+     * @return bool whether it may go ahead
+     */
+    public static function ip_allows($prefix, $ip, $limit)
+    {
+        $key  = $prefix . md5((string)$ip);
+        $seen = get_transient($key);
+        // Counted from the first: a steady trickle of visitors doesn't keep the hour from ending.
+        $seen = is_array($seen) && $seen[1] > time() ? $seen : [0, time() + HOUR_IN_SECONDS];
+
+        if ($seen[0] >= $limit) {
+            set_transient(self::IP_LIMIT_NOTICE, 1, DAY_IN_SECONDS);
+
+            return false;
+        }
+
+        set_transient($key, [$seen[0] + 1, $seen[1]], max(1, $seen[1] - time()));
+
+        return true;
     }
 
     /**
@@ -443,7 +471,7 @@ class Engine
                 // Already queued for this run (a step moved, or a second worker): never sent again.
                 // One recorded but not queued (the request died in between) is finished off below.
                 if ( ! $done || ! $done['queue_id']) {
-                    $send_at = $done ? $now : self::send_time($automation, $run['email'], $now);
+                    $send_at = $done ? $now : self::send_time($automation, $run['email'], $now, $run['id']);
 
                     if ($send_at > $now) {
                         Repo::release_run($run['id'], [
@@ -559,12 +587,12 @@ class Engine
      *
      * @return int unix time; $now when it can go straight away
      */
-    public static function send_time($automation, $email, $now)
+    public static function send_time($automation, $email, $now, $run_id = 0)
     {
         $at = $now;
 
         if (apply_filters('mailoptin_automation_daily_cap', true, $automation)) {
-            $last = Repo::last_email_at($email);
+            $last = Repo::last_email_at($email, $run_id);
 
             if ($last) {
                 $next = strtotime($last . ' UTC') + DAY_IN_SECONDS;
@@ -695,6 +723,12 @@ class Engine
             Repo::update_run_step($run_step_id, ['status' => Repo::RUN_STEP_FAILED]);
 
             return false;
+        }
+
+        // Marked as sending before the first is queued: should this request die before start_queued(), the
+        // queue's own schedule still finds them.
+        if ( ! isset(self::$to_start[$log_id]) && ! AbstractCampaignLogMeta::get_campaignlog_meta($log_id, QueueRunner::STATE_META_KEY)) {
+            AbstractCampaignLogMeta::update_campaignlog_meta($log_id, QueueRunner::STATE_META_KEY, QueueRunner::STATE_SENDING);
         }
 
         Queue::enqueue($log_id, $email_campaign_id, [[
@@ -963,7 +997,8 @@ class Engine
         }
 
         // Queued, then held back (defer()) for longer than OVERDUE_DAYS while automations were unavailable.
-        if (self::is_overdue($context['run_step']['created_at'] ?? '')) {
+        // Only then: one waiting for the hourly limit or for the sending service to work still goes out.
+        if (self::unavailable_reason() === ($row['error'] ?? '') && self::is_overdue($context['run_step']['created_at'] ?? '')) {
             Repo::finish_run($run['id'], Repo::RUN_STOPPED, 'overdue', true);
             Repo::update_run_step($context['run_step']['id'], ['status' => Repo::RUN_STEP_SKIPPED]);
 
@@ -998,18 +1033,29 @@ class Engine
 
     /**
      * An automation email queued before automations became unavailable (MailOptin Pro lapsed) waits in
-     * the queue rather than going out, or being dropped: it's sent if they come back.
+     * the queue rather than going out, or being dropped: it's sent if they come back. So does one whose
+     * automation was stopped, until it is live again.
      *
      * @param array|null $defer seconds and reason, from an earlier filter
      */
     public function defer($defer, $row, $campaign_log_id)
     {
-        if (null !== $defer || self::RECIPIENT_TYPE !== ($row['recipient_type'] ?? '') || self::is_available()) return $defer;
+        if (null !== $defer || self::RECIPIENT_TYPE !== ($row['recipient_type'] ?? '')) return $defer;
 
-        return [
-            'seconds' => self::UNAVAILABLE_WAIT,
-            'reason'  => sprintf(__('Waiting: automations need %s.', 'mailoptin'), \MailOptin\Core\Admin\UI::upgrade_name()),
-        ];
+        if ( ! self::is_available()) return ['seconds' => self::UNAVAILABLE_WAIT, 'reason' => self::unavailable_reason()];
+
+        $context = self::row_context($row);
+
+        if ($context && ! in_array($context['automation']['id'], array_column(Repo::live_for_trigger($context['trigger']->id()), 'id'), true)) {
+            return ['seconds' => self::UNAVAILABLE_WAIT, 'reason' => __('Waiting: the automation is stopped.', 'mailoptin')];
+        }
+
+        return $defer;
+    }
+
+    protected static function unavailable_reason()
+    {
+        return sprintf(__('Waiting: automations need %s.', 'mailoptin'), \MailOptin\Core\Admin\UI::upgrade_name());
     }
 
     public function row_subscriber_id($subscriber_id, $row)

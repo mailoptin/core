@@ -34,6 +34,9 @@ class Carts
     const IP_HOURLY_LIMIT = 5;
     const SESSION_EMAIL_LIMIT = 3;
 
+    /** An order not gone through: an emptied cart isn't down to it. */
+    const OPEN_ORDER_STATUSES = ['checkout-draft', 'pending', 'failed', 'cancelled'];
+
     public function __construct()
     {
         add_action('mailoptin_automations_changed', [__CLASS__, 'refresh_live_flag']);
@@ -201,8 +204,21 @@ class Carts
 
         if ('' === $key) return;
 
-        // Still being shopped: forgotten. Abandoned: its emails stop ("emptied their cart").
-        Carts_Repo::release_session($key, true);
+        $cart  = Carts_Repo::get_by_session($key);
+        $order = $cart && $cart['order_id'] ? Woo::order($cart['order_id']) : null;
+
+        // Emptied by checking out, for payment later (a check, a bank transfer): its emails stop because
+        // they ordered, and its products stay for the carts screen.
+        if ($order && Carts_Repo::STATUS_ABANDONED === $cart['status'] && ! in_array($order->get_status(), self::OPEN_ORDER_STATUSES, true)) {
+            Carts_Repo::release_session($key, false);
+            foreach (Carts_Repo::run_ids($cart['id']) as $run_id) {
+                $run = Repo::get_run($run_id);
+                if ($run && Repo::RUN_ACTIVE === $run['status']) Repo::finish_run($run_id, Repo::RUN_STOPPED, 'ordered');
+            }
+        } else {
+            // Still being shopped: forgotten. Abandoned: its emails stop ("emptied their cart").
+            Carts_Repo::release_session($key, true);
+        }
 
         if (self::session()) self::session()->set(self::SESSION_HASH, null);
     }
@@ -239,15 +255,7 @@ class Carts
     protected static function ip_allows()
     {
         // The connecting address, as the other rate limits use: forwarded-for headers are the sender's to set.
-        $ip  = Subscription::request_ip();
-        $key = 'mo_cart_ip_' . md5((string)$ip);
-        $n   = (int)get_transient($key);
-
-        if ($n >= self::IP_HOURLY_LIMIT) return false;
-
-        set_transient($key, $n + 1, HOUR_IN_SECONDS);
-
-        return true;
+        return Engine::ip_allows('mo_cart_ip_', Subscription::request_ip(), self::IP_HOURLY_LIMIT);
     }
 
     public function checkout_script()
@@ -288,7 +296,14 @@ class Carts
 
         if ( ! $trigger || ! $trigger->is_available() || ! Engine::is_available()) return;
 
-        foreach (self::automations() as $automation) $trigger->scan($automation);
+        foreach (self::automations() as $automation) {
+            $trigger->scan($automation);
+
+            // Then the next cart's turn: an earlier check stood in for the one it asked for.
+            $delay = WooCartAbandoned::delay_minutes($automation['trigger_settings']) * MINUTE_IN_SECONDS;
+            $next  = Carts_Repo::next_change(Carts_Repo::now(-$delay));
+            if ($next) self::schedule_check(strtotime($next . ' UTC') + $delay + MINUTE_IN_SECONDS);
+        }
     }
 
     /* ---------------------------------------------------------------------------------------------

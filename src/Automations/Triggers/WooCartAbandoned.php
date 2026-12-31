@@ -124,8 +124,8 @@ class WooCartAbandoned extends AbstractTrigger
 
                 $runs = $this->start($cart['email'], 'cart-' . $cart['id'], ['cart_id' => $cart['id']], $automation['id']);
 
-                // Every cart is looked at once per automation, whether it started (left out by the
-                // audience, suppressed, already part-way through): never again on later scans.
+                // Looked at once per automation, unless it started nobody (left out by the audience,
+                // suppressed, already part-way through) and changes later.
                 Carts_Repo::mark_seen($cart['id'], $automation['id'], $runs ? (int)$runs[0] : 0);
 
                 if ($runs && Carts_Repo::STATUS_ACTIVE === $cart['status']) {

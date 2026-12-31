@@ -169,8 +169,11 @@ class OptinSignup extends AbstractTrigger
         }
 
         // Elsewhere (Mailchimp, Kit…) the service handles consent; still, one address can't fill a form
-        // with hundreds of strangers' addresses and start emails to all of them.
-        if ( ! self::under_ip_limit()) return;
+        // with hundreds of strangers' addresses and start emails to all of them. Someone who confirmed
+        // their address on a built-in list agreed to emails themselves, and isn't counted.
+        $confirmed = Subscribers::STATUS_SUBSCRIBED === ($subscriber['status'] ?? '') && ! empty($subscriber['confirmed_at']);
+
+        if ( ! $confirmed && ! self::under_ip_limit()) return;
 
         $this->begin($email, $context);
     }
@@ -221,14 +224,8 @@ class OptinSignup extends AbstractTrigger
         if ('' === $ip) return true;
 
         $limit = (int)apply_filters('mailoptin_optin_signup_trigger_ip_limit', self::IP_LIMIT);
-        $key   = 'mo_optin_signup_ip_' . md5($ip);
-        $count = (int)get_transient($key);
 
-        if ($limit > 0 && $count >= $limit) return false;
-
-        set_transient($key, $count + 1, HOUR_IN_SECONDS);
-
-        return true;
+        return $limit <= 0 || \MailOptin\Core\Automations\Engine::ip_allows('mo_optin_signup_ip_', $ip, $limit);
     }
 
     public function matches($context, $settings, $audience)

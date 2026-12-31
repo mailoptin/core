@@ -217,8 +217,12 @@ class CartsTest extends EngineTest
 
         $this->assertSame(['' => 3, 'in_progress' => 1, 'recovered' => 1, 'lost' => 1], Carts::view_counts());
         $this->assertSame([$going], wp_list_pluck(Carts::page('in_progress')[0], 'id'));
-        $this->assertSame(['abandoned' => 3, 'recovered' => 1, 'revenue' => 40.0], Carts::recovery_stats($automation, Carts::now(-DAY_IN_SECONDS)));
-        $this->assertSame(['abandoned' => 0, 'recovered' => 0, 'revenue' => 0.0], Carts::recovery_stats($automation + 1000, Carts::now(-DAY_IN_SECONDS)));
+        $this->assertSame(['abandoned' => 3, 'recovered' => 1, 'revenue' => ['GBP' => 40.0]], Carts::recovery_stats($automation, Carts::now(-DAY_IN_SECONDS)));
+        $this->assertSame(['abandoned' => 0, 'recovered' => 0, 'revenue' => []], Carts::recovery_stats($automation + 1000, Carts::now(-DAY_IN_SECONDS)));
+
+        // Another currency isn't added to the first.
+        $GLOBALS['wpdb']->update(Carts::table(), ['currency' => 'JPY', 'status' => Carts::STATUS_RECOVERED, 'recovered_total' => 15000], ['id' => $lost]);
+        $this->assertEquals(['GBP' => 40.0, 'JPY' => 15000.0], Carts::recovery_stats($automation, Carts::now(-DAY_IN_SECONDS))['revenue']);
         $this->assertSame([], Carts::sent_counts([$won, $going, $lost]), 'Nothing sent yet: their first step is a wait.');
     }
 
@@ -278,5 +282,39 @@ class CartsTest extends EngineTest
         $this->assertFalse($allows->invoke(null), 'A new X-Real-IP does not reset the limit.');
 
         unset($_SERVER['HTTP_X_REAL_IP']);
+    }
+
+    public function test_a_cart_under_the_minimum_is_looked_at_again_once_it_grows()
+    {
+        global $wpdb;
+
+        $id   = $this->cart_automation([], ['min_total' => 50]);
+        $cart = $this->cart('one', 'maya@example.org', 90, null, 45);
+
+        $this->carts->scan(Repo::get($id));
+        $this->assertCount(0, $this->runs($id));
+
+        // As the first look was an hour and a half ago, then more was added.
+        $wpdb->query('UPDATE ' . Carts::runs_table() . " SET created_at = '" . Carts::now(-85 * MINUTE_IN_SECONDS) . "'");
+        $this->cart('one', 'maya@example.org', 70, null, 102);
+        $this->carts->scan(Repo::get($id));
+        $this->assertCount(1, $this->runs($id));
+        $this->assertSame([(int)$this->runs($id)[0]['id']], Carts::run_ids($cart));
+
+        // Emailed about once, whatever changes after.
+        $wpdb->query('UPDATE ' . Repo::runs_table() . " SET status = 'completed'");
+        $this->cart('one', 'maya@example.org', 65, null, 150);
+        $this->carts->scan(Repo::get($id));
+        $this->assertCount(1, $this->runs($id));
+    }
+
+    public function test_the_next_cart_to_look_at()
+    {
+        $this->cart('old', 'a@example.org', 90);
+        $next = $this->cart('recent', 'b@example.org', 40);
+        $this->cart('newest', 'c@example.org', 5);
+
+        $this->assertSame(Carts::get($next)['updated_at'], Carts::next_change(Carts::now(-HOUR_IN_SECONDS)));
+        $this->assertNull(Carts::next_change(Carts::now()));
     }
 }

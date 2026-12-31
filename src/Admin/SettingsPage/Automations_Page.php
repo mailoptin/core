@@ -198,6 +198,10 @@ class Automations_Page
             $html .= UI::note(esc_html($warning), 'warn');
         }
 
+        if (get_transient(Engine::IP_LIMIT_NOTICE)) {
+            $html .= UI::note(esc_html__('In the last day, more sign-ups or guest carts came from one IP address in an hour than an automation starts for, so it left some out. This is often a bot, or people sharing a connection. If it keeps happening, your site may be behind a proxy that hides visitors\' own addresses: ask your host.', 'mailoptin'), 'warn');
+        }
+
         $error = get_transient('mo_automation_error_' . get_current_user_id());
 
         if ($error) {
@@ -288,6 +292,8 @@ class Automations_Page
                                 echo '<span class="dashicons dashicons-email-alt' . ( ! empty($step['settings']['paused']) ? ' off' : '') . '"></span>';
                             }
                             ?></div>
+                        <?php $problem = $live ? self::live_problem($automation) : ''; ?>
+                        <?php if ($problem) : ?><p class="mo-auto-warn"><?php echo esc_html($problem); ?></p><?php endif; ?>
                     </td>
                     <td><?php echo esc_html(self::starts_when($automation, $trigger)); ?></td>
                     <td class="num"><?php echo esc_html(number_format_i18n($stats[$id]['active'] ?? 0)); ?></td>
@@ -483,7 +489,7 @@ class Automations_Page
                                         <?php endif; ?>
                                     </td>
                                 </tr>
-                                <?php if ($trigger) echo self::fields_html($trigger->settings_fields(), 'trigger', $automation['trigger_settings']); ?>
+                                <?php if ($trigger && $trigger->is_available()) echo self::fields_html($trigger->settings_fields(), 'trigger', $automation['trigger_settings']); ?>
                             </table>
                         </div>
                     </section>
@@ -491,7 +497,11 @@ class Automations_Page
                     <section class="postbox">
                         <h2 class="mo-auto-box-h"><?php esc_html_e("2. Who's included", 'mailoptin'); ?></h2>
                         <div class="inside">
-                            <?php echo self::audience_html($automation, $trigger); ?>
+                            <?php if ( ! $trigger || ! $trigger->is_available()) : ?>
+                                <p class="description"><?php esc_html_e('The plugin its trigger needs isn\'t active. The choices here and in step 1 are kept as they are until it is.', 'mailoptin'); ?></p>
+                            <?php else : ?>
+                                <?php echo self::audience_html($automation, $trigger); ?>
+                            <?php endif; ?>
                         </div>
                     </section>
 
@@ -510,6 +520,8 @@ class Automations_Page
                         <h2 class="mo-auto-box-h"><?php esc_html_e('Status', 'mailoptin'); ?></h2>
                         <div class="inside">
                             <p><?php echo $live ? UI::badge(__('Live', 'mailoptin'), 'ok') : UI::badge(__('Draft', 'mailoptin')); ?></p>
+                            <?php $problem = $live ? self::live_problem($automation) : ''; ?>
+                            <?php if ($problem) : ?><p class="mo-auto-warn"><?php echo esc_html($problem); ?></p><?php endif; ?>
                             <p class="description"><?php echo $live
                                     ? esc_html__('Changes apply to people part-way through from their next step; someone already in a wait keeps the time it was set for. Emails already sent are never sent again.', 'mailoptin')
                                     : esc_html__('Nothing is sent while it is a draft.', 'mailoptin'); ?></p>
@@ -677,6 +689,11 @@ class Automations_Page
         $tags     = TagsRepository::is_ready() ? TagsRepository::names() : [];
         $excluded = array_map('absint', (array)($audience['exclude_tag_ids'] ?? []));
 
+        // Deleted since, and still chosen: shown as such, or saving would let everyone in.
+        $segment_id = absint($audience['segment_id'] ?? 0);
+        if ($segment_id && ! in_array($segment_id, array_map('absint', array_column($segments, 'id')), true)) $segments[] = ['id' => $segment_id, 'name' => __('(deleted segment)', 'mailoptin')];
+        foreach (array_diff($excluded, array_keys($tags)) as $tag_id) $tags[$tag_id] = __('(deleted tag)', 'mailoptin');
+
         ob_start();
         ?>
         <table class="form-table" role="presentation">
@@ -688,7 +705,7 @@ class Automations_Page
                         <select id="mo-auto-segment" name="audience[segment_id]">
                             <option value="0"><?php esc_html_e('None: everyone', 'mailoptin'); ?></option>
                             <?php foreach ($segments as $segment) : ?>
-                                <option value="<?php echo absint($segment['id']); ?>" <?php selected(absint($segment['id']), absint($audience['segment_id'] ?? 0)); ?>><?php echo esc_html($segment['name']); ?></option>
+                                <option value="<?php echo absint($segment['id']); ?>" <?php selected(absint($segment['id']), $segment_id); ?>><?php echo esc_html($segment['name']); ?></option>
                             <?php endforeach; ?>
                         </select>
                         <?php if ($trigger && ! $trigger->requires_subscription()) : ?>
@@ -1080,9 +1097,12 @@ class Automations_Page
 
         $stats = Carts::recovery_stats($automation_id, Carts::now(-30 * DAY_IN_SECONDS));
         $share = $stats['abandoned'] ? round(100 * $stats['recovered'] / $stats['abandoned']) : 0;
+        // Each currency by itself; none at all is nothing in the store's own.
+        $money = [];
+        foreach ($stats['revenue'] ?: [get_woocommerce_currency() => 0] as $currency => $revenue) $money[] = Woo::money($revenue, $currency);
 
         return '<div class="mo-auto-recovery"><p><b>' . esc_html(number_format_i18n($stats['recovered'])) . '</b> ' . esc_html__('carts recovered', 'mailoptin')
-               . ' · <b>' . esc_html(Woo::money($stats['revenue'])) . '</b></p>'
+               . ' · <b>' . esc_html(implode(' + ', $money)) . '</b></p>'
                . '<p class="description">' . esc_html(sprintf(__('Last 30 days · %s%% of the carts it emailed', 'mailoptin'), number_format_i18n($share))) . '</p>'
                . '<p><a href="' . esc_url(self::url(['screen' => 'carts'])) . '">' . esc_html__('View abandoned carts', 'mailoptin') . '</a></p></div>';
     }
@@ -1346,7 +1366,9 @@ class Automations_Page
                     return;
                 }
 
+                if (Repo::STATUS_LIVE !== $automation['status']) Repo::resume_runs($automation_id);
                 Repo::update($automation_id, ['status' => Repo::STATUS_LIVE]);
+                Engine::ensure_tick();
                 self::redirect(self::edit_url($automation_id, ['mo_notice' => 'live']));
 
                 return;
@@ -1457,6 +1479,7 @@ class Automations_Page
         $automation_id = $automation['id'];
         $data          = ['name' => sanitize_text_field(wp_unslash($_POST['name'] ?? '')) ?: $automation['name']];
         $trigger       = Triggers::get_instance()->get($automation['trigger_id']);
+        $audience      = [];
 
         // The trigger can change only on a draft; its settings then start from its defaults.
         if (Repo::STATUS_LIVE !== $automation['status'] && isset($_POST['trigger_id'])) {
@@ -1480,20 +1503,22 @@ class Automations_Page
             }
         }
 
-        if ($trigger) {
+        // With its plugin off the form can't show the choices, so what is saved stays.
+        $available = $trigger && $trigger->is_available();
+
+        if ($available) {
             $data['trigger_settings'] = self::clean_fields($trigger->settings_fields(), wp_unslash((array)($_POST['trigger'] ?? [])));
             $audience                 = self::clean_fields($trigger->audience_fields(), wp_unslash((array)($_POST['audience'] ?? [])));
-        } else {
-            $audience = [];
         }
 
         $posted_audience             = wp_unslash((array)($_POST['audience'] ?? []));
         $audience['segment_id']      = absint($posted_audience['segment_id'] ?? 0);
         $audience['exclude_tag_ids'] = array_values(array_unique(array_filter(array_map('absint', array_filter((array)($posted_audience['exclude_tag_ids'] ?? []), 'is_scalar')))));
 
-        if ($audience['segment_id'] && ! Segments::get($audience['segment_id'])) $audience['segment_id'] = 0;
+        // A segment deleted since stays, so the automation says so rather than opening to everyone.
+        if ($audience['segment_id'] && $audience['segment_id'] !== absint($automation['audience']['segment_id'] ?? 0) && ! Segments::get($audience['segment_id'])) $audience['segment_id'] = 0;
 
-        $data['audience'] = $audience;
+        if ($available) $data['audience'] = $audience;
 
         $posted_settings  = wp_unslash((array)($_POST['settings'] ?? []));
         $data['settings'] = array_merge($automation['settings'], [
@@ -1614,6 +1639,14 @@ class Automations_Page
             if ('select' === $field['type'] && ! array_key_exists((string)($automation['trigger_settings'][$key] ?? ''), array_flip(array_map('strval', array_keys(AbstractTrigger::field_options($field)))))) {
                 return sprintf(__('Choose "%s" under "What starts it" first.', 'mailoptin'), $field['label']);
             }
+        }
+
+        $segment_id = absint($automation['audience']['segment_id'] ?? 0);
+
+        if ($segment_id && ! Segments::get($segment_id)) return __('The segment under "Who\'s included" was deleted. Choose another, or everyone.', 'mailoptin');
+
+        if (array_diff(array_filter(array_map('absint', (array)($automation['audience']['exclude_tag_ids'] ?? []))), TagsRepository::is_ready() ? array_keys(TagsRepository::names()) : [])) {
+            return __('A tag it leaves out was deleted. Take it off under "Who\'s included".', 'mailoptin');
         }
 
         $emails = 0;
@@ -1795,6 +1828,7 @@ class Automations_Page
                 $email = self::clone_email(absint($step['settings']['email_campaign_id'] ?? 0), $copy);
                 if ( ! $email) continue;
                 $step['settings']['email_campaign_id'] = $email;
+                unset($step['settings']['sent_before']);
             }
 
             $steps[] = ['type' => $step['type'], 'settings' => $step['settings']];
@@ -1862,7 +1896,7 @@ JS;
 .mo-auto{max-width:1200px}
 .mo-auto .mo-back{margin:12px 0 4px}
 .mo-auto .num{text-align:right;font-variant-numeric:tabular-nums}
-.mo-auto-list .mo-col-status{width:80px}.mo-auto-list .mo-col-name{width:22%}.mo-auto-list .mo-col-starts{width:24%}.mo-auto-list .mo-col-actions{width:170px}
+.mo-auto-list .mo-col-status{width:60px}.mo-auto-list .num{width:62px}.mo-auto-list .mo-col-actions{width:170px}
 .mo-auto-envelopes{margin-top:4px}.mo-auto-envelopes .dashicons{color:#2271b1;font-size:16px;width:16px;height:16px;margin-right:2px}.mo-auto-envelopes .dashicons.off{color:#c3c4c7}
 .mo-auto .mo-inline-form{display:inline}
 .mo-auto-empty{background:#fff;border:1px solid #c3c4c7;border-radius:4px;padding:24px 28px;max-width:640px;margin-top:16px}
