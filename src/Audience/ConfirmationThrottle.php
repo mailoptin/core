@@ -20,16 +20,20 @@ class ConfirmationThrottle
     /**
      * @param int $subscriber_id
      * @param string $ip_address IP of the signup, empty when not known
+     * @param string[] $lists names of the lists the email would confirm
      *
      * @return true|string true when an email may be sent, otherwise one of the REASON_* constants
      */
-    public static function check($subscriber_id, $ip_address = '')
+    public static function check($subscriber_id, $ip_address = '', $lists = [])
     {
         $cooldown  = (int)apply_filters('mo_confirmation_email_cooldown', 10 * MINUTE_IN_SECONDS);
         $last_sent = Subscribers::last_event_at($subscriber_id, Subscribers::EVENT_CONFIRMATION_SENT);
 
         if ($last_sent && strtotime($last_sent . ' UTC') > time() - $cooldown) {
-            return self::REASON_COOLDOWN;
+            $last_lists = Subscribers::last_event_meta($subscriber_id, Subscribers::EVENT_CONFIRMATION_SENT)['lists'] ?? [];
+
+            // The link in the last email can't confirm a list they joined after it.
+            if ( ! array_diff($lists, (array)$last_lists)) return self::REASON_COOLDOWN;
         }
 
         $address_limit = (int)apply_filters('mo_confirmation_email_daily_limit_per_address', 3);

@@ -19,6 +19,9 @@ class Subscription
     /** A double opt-in signup's tags, held until it confirms that list: by subscriber id, list id => tag ids. */
     const HELD_TAGS_PREFIX = 'mo_signup_tags_';
 
+    /** @var array|null subscriber id => IP of the signup, while hold_confirmations() is on */
+    private static $held_confirmations = null;
+
     const RESULT_SUBSCRIBED = 'subscribed';
     const RESULT_PENDING = 'pending';
     const RESULT_ALREADY_SUBSCRIBED = 'already_subscribed';
@@ -148,7 +151,11 @@ class Subscription
         Subscribers::sync_status($subscriber_id);
         self::hold_tags($subscriber_id, $list_id, $tag_ids);
 
-        self::send_confirmation($subscriber_id, self::request_ip());
+        if (is_array(self::$held_confirmations)) {
+            self::$held_confirmations[$subscriber_id] = self::request_ip();
+        } else {
+            self::send_confirmation($subscriber_id, self::request_ip());
+        }
 
         return ['subscriber_id' => $subscriber_id, 'result' => self::RESULT_PENDING];
     }
@@ -355,6 +362,26 @@ class Subscription
     }
 
     /**
+     * Hold the double opt-in emails of the signups that follow, for a form that adds someone to several
+     * lists: send_held_confirmations() then sends one email for all of them.
+     */
+    public static function hold_confirmations()
+    {
+        self::$held_confirmations = [];
+    }
+
+    public static function send_held_confirmations()
+    {
+        $held = (array)self::$held_confirmations;
+
+        self::$held_confirmations = null;
+
+        foreach ($held as $subscriber_id => $ip_address) {
+            self::send_confirmation($subscriber_id, $ip_address);
+        }
+    }
+
+    /**
      * Send the double opt-in email, within the limits in ConfirmationThrottle.
      *
      * @param int $subscriber_id
@@ -379,8 +406,12 @@ class Subscription
             return false;
         }
 
+        $email = self::confirmation_email($subscriber);
+
+        if ( ! $email) return false;
+
         if ( ! $by_admin) {
-            $allowed = ConfirmationThrottle::check($subscriber_id, $ip_address);
+            $allowed = ConfirmationThrottle::check($subscriber_id, $ip_address, $email['lists']);
 
             if (true !== $allowed) {
                 // The cooldown is routine (a double click); the other limits are worth a note on the timeline.
@@ -391,10 +422,6 @@ class Subscription
                 return false;
             }
         }
-
-        $email = self::confirmation_email($subscriber);
-
-        if ( ! $email) return false;
 
         list($subject, $html, $text, $list_names) = [$email['subject'], $email['html'], $email['text'], $email['lists']];
 

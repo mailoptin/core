@@ -11,6 +11,7 @@ use MailOptin\Core\Admin\Customizer\EmailCampaign\SolitaryDummyContent;
 use MailOptin\Core\Admin\SettingsPage\Email_Campaign_List;
 use MailOptin\Core\Admin\SettingsPage\OptinCampaign_List;
 use MailOptin\Core\Admin\SettingsPage\SplitTestOptinCampaign;
+use MailOptin\Core\Audience\Subscription;
 use MailOptin\Core\Connections\AbstractConnect;
 use MailOptin\Core\Connections\ConnectionFactory;
 use MailOptin\Core\EmailCampaigns\Misc;
@@ -756,7 +757,7 @@ class AjaxHandler
     {
         if ( ! isset($_REQUEST['optin_data']) || ! is_array($_REQUEST['optin_data'])) wp_send_json_error();
 
-        $payload = apply_filters('mailoptin_optin_subscription_request_body', sanitize_data($_REQUEST['optin_data']));
+        $payload = apply_filters('mailoptin_optin_subscription_request_body', sanitize_data(wp_unslash($_REQUEST['optin_data'])));
 
         $payload = self::strip_reserved_payload_keys($payload);
 
@@ -997,7 +998,13 @@ class AjaxHandler
         // kick-in if only lead bank should be used
         if ($lead_bank_only === true) {
 
-            if ( ! self::is_leadbank_disabled() && $conversionRepoResponse) self::track_conversion($optin_campaign_id, $lead_data);
+            if ( ! self::is_leadbank_disabled()) {
+
+                // nothing else has it, so don't tell the visitor it went through.
+                if ( ! $conversionRepoResponse) return AbstractConnect::ajax_failure();
+
+                self::track_conversion($optin_campaign_id, $lead_data);
+            }
 
             do_action('mailoptin_optin_subscription_succeeded', $optin_campaign_id, $conversion_data, $lead_data);
 
@@ -1039,70 +1046,77 @@ class AjaxHandler
 
         $responses = [];
 
-        foreach ($integrations as $index => $integration) {
+        // someone added to several built-in lists gets one email to confirm them all.
+        Subscription::hold_confirmations();
 
-            if (empty($integration['connection_service'])) continue;
+        try {
+            foreach ($integrations as $index => $integration) {
 
-            $conversion_data->payload['index'] = $index;
+                if (empty($integration['connection_service'])) continue;
 
-            $conversion_data->payload['integration_data'] = $integration;
+                $conversion_data->payload['index'] = $index;
 
-            // list subscription shim starts here
-            $ls_integration = moVar($conversion_data->payload, 'mo-list-subscription-integration');
-            $ls_lists       = moVar($conversion_data->payload, 'mo-list-subscription');
+                $conversion_data->payload['integration_data'] = $integration;
 
-            if ( ! empty($ls_integration) && ! empty($ls_lists) && $ls_integration == $integration['connection_service']) {
+                // list subscription shim starts here
+                $ls_integration = moVar($conversion_data->payload, 'mo-list-subscription-integration');
+                $ls_lists       = moVar($conversion_data->payload, 'mo-list-subscription');
 
-                // check if form has list selection custom field
-                $fields = OptinCampaignsRepository::form_custom_fields($optin_campaign_id);
-                $valid_options = [];
+                if ( ! empty($ls_integration) && ! empty($ls_lists) && $ls_integration == $integration['connection_service']) {
 
-                $has_list_selection_field = false;
-                foreach ($fields as $field) {
-                    if ($field['field_type'] === 'list_subscription') {
-                        $has_list_selection_field = true;
-                        $valid_options = $field['list_subscription_lists'] ?? [];
-                        break;
+                    // check if form has list selection custom field
+                    $fields = OptinCampaignsRepository::form_custom_fields($optin_campaign_id);
+                    $valid_options = [];
+
+                    $has_list_selection_field = false;
+                    foreach ($fields as $field) {
+                        if ($field['field_type'] === 'list_subscription') {
+                            $has_list_selection_field = true;
+                            $valid_options = $field['list_subscription_lists'] ?? [];
+                            break;
+                        }
                     }
-                }
 
-                if ($has_list_selection_field) {
+                    if ($has_list_selection_field) {
 
-                    if (is_array($ls_lists)) {
-                        foreach ($ls_lists as $ls_list) {
-                            if (in_array($ls_list, $valid_options)) {
+                        if (is_array($ls_lists)) {
+                            foreach ($ls_lists as $ls_list) {
+                                if (in_array($ls_list, $valid_options)) {
+                                    $responses[] = SubmissionSync::send(
+                                            (int)$conversionRepoResponse,
+                                            $integration['connection_service'],
+                                            $ls_list,
+                                            $conversion_data
+                                    );
+                                }
+                            }
+                        } else {
+
+                            if (in_array($ls_lists, $valid_options)) {
                                 $responses[] = SubmissionSync::send(
                                         (int)$conversionRepoResponse,
                                         $integration['connection_service'],
-                                        $ls_list,
+                                        $ls_lists,
                                         $conversion_data
                                 );
                             }
                         }
-                    } else {
-
-                        if (in_array($ls_lists, $valid_options)) {
-                            $responses[] = SubmissionSync::send(
-                                    (int)$conversionRepoResponse,
-                                    $integration['connection_service'],
-                                    $ls_lists,
-                                    $conversion_data
-                            );
-                        }
                     }
+
+                    // list subscription shim ends here
+
+                } else {
+
+                    $responses[] = SubmissionSync::send(
+                        (int)$conversionRepoResponse,
+                        $integration['connection_service'],
+                        $integration['connection_email_list'] ?? '',
+                        $conversion_data
+                    );
                 }
-
-                // list subscription shim ends here
-
-            } else {
-
-                $responses[] = SubmissionSync::send(
-                    (int)$conversionRepoResponse,
-                    $integration['connection_service'],
-                    $integration['connection_email_list'] ?? '',
-                    $conversion_data
-                );
             }
+        } finally {
+            Subscription::send_held_confirmations();
         }
 
         // if we get here, it means we have multiple integration tied to the optin campaign
